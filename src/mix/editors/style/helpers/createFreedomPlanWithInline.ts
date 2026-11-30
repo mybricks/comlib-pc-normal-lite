@@ -5,7 +5,7 @@ import { prepareFreedomInlineWrite } from './prepareFreedomInlineWrite';
 import type { InlineStyleBatch } from './createInlineStyleHistory';
 
 export type FreedomPlan = {
-  changes: Array<{ target: HTMLElement; selector: string; lessFile: string; style: Record<string, any> }>;
+  changes: Array<{ target: HTMLElement; selector: string; lessFile: string; sourceProperty?: string; style: Record<string, any> }>;
 };
 
 /** 准备含 inline 项的 freeform 文件补丁和节点变更，统一交给 inline 历史入口提交。 */
