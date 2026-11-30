@@ -92,6 +92,7 @@ export const i18n = {
   taskGuideSuggestions: (suggestions: number) => getI18n({ zh: `另有 ${suggestions} 条建议`, en: `${suggestions} ${suggestions === 1 ? 'suggestion' : 'suggestions'}` }),
   taskGuideVerifyAction: () => getI18n({ zh: '验证通过', en: 'Mark verified' }),
   reviewRemainingAction: () => getI18n({ zh: '审查剩余改动', en: 'Review the rest' }),
+  reviewRemainingMessage: (task: string) => getI18n({ zh: `[$mbs-template:code-review] 请结合 Git diff 和任务文档，审查任务「${task}」关联的剩余未审查改动点（overview.yaml 中尚无 checks 字段的改动点），并更新其审查结果。`, en: `[$mbs-template:code-review] Review the remaining unreviewed changes linked to task "${task}" using the Git diff and task document. Review changes without a checks field in overview.yaml and update their review results.` }),
   overviewNoImpact: () => getI18n({ zh: '图中暂无关联节点', en: 'No linked nodes in this diagram' }),
   overviewLocate: () => getI18n({ zh: '定位到关系图', en: 'Locate diagram' }),
   overviewClear: () => getI18n({ zh: '清除关联高亮', en: 'Clear highlights' }),

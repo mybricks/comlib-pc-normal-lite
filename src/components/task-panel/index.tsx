@@ -811,6 +811,12 @@ function TaskRow({
               {displayTitle}
             </button>
           ) : <span className={css['task-title']} title={displayTitle}>{displayTitle}</span>}
+          {task.handoverTo && (
+            <span className={css['task-handover-inline']} data-mybricks-tip={task.handoverReason}>
+              <span className={css['task-handover-label']}>{taskPanelI18n.handoverTo()}</span>
+              <span className={css['task-handover-name']}>{task.handoverTo}</span>
+            </span>
+          )}
         </div>
         <div className={css['task-card-actions']}>
           <button
@@ -900,7 +906,6 @@ function TaskRow({
 
       {hasDetail && expanded && (
         <div className={css['task-detail-wrapper']}>
-          {task.handoverTo && <div className={css['task-meta-item']}><span className={css['task-meta-label']}>{taskPanelI18n.handoverTo()}</span><span className={css['task-meta-value']}>{task.handoverTo}</span></div>}
           {task.handoverReason && <div className={css['task-meta-item']}><span className={css['task-meta-label']}>{taskPanelI18n.metadataLabel('交接原因')}</span><span className={css['task-meta-value']}>{task.handoverReason}</span></div>}
           {detailMetadata.map(item => <div key={item.label} className={`${css['task-meta-item']} ${item.label === '风险与决策' ? css['task-meta-item-stacked'] : ''} ${item.label === '验证进展' && highlightProgress ? css['task-meta-item-highlight'] : ''}`}><span className={css['task-meta-label']}>{taskPanelI18n.metadataLabel(item.label)}</span><span className={css['task-meta-value']}>{item.value}</span></div>)}
           {task.verificationCondition && (
@@ -1014,7 +1019,7 @@ function TaskPanel({ content, overviewContent = null, allowDelete = false, updat
         run: () => sendTaskMessage(taskPanelI18n.reviewTasksMessage()),
       } : canReviewRest ? {
         label: taskPanelI18n.reviewRemainingAction(),
-        run: () => sendTaskMessage(taskPanelI18n.reviewTasksMessage()),
+        run: () => sendTaskMessage(taskPanelI18n.reviewRemainingMessage(selectedTask.title)),
       } : null,
     }
   }, [selectedTask, selectedReviewCounts, overview.invalid, updateFiles])
