@@ -176,11 +176,12 @@ export default function (props: Props, actions: Actions) {
     'img': {
       items: buildImgEditorItems(comId),
     },
+    // 带 data-zone-icon 的 SVG 已有专用图标面板，尺寸调整仍适用于页面内所有 SVG。
+    '[data-zone-type="page"] svg:not([data-zone-icon])': {
+      items: buildSvgEditorItems(comId),
+    },
     '[data-zone-type="page"] svg': {
-      items: [
-        ...buildSvgEditorItems(comId),
-        genSvgResizer(),
-      ],
+      items: [genSvgResizer()],
     },
     // 为带有[data-zone-icon]的三方图标的svg节点增加样式面板
     '[data-zone-type="page"] [data-zone-icon] svg:not([class],[data-zone-noselector],[data-zone-selector])': {
