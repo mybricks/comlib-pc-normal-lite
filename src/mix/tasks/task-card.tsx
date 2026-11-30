@@ -23,7 +23,7 @@ export function TaskCardHeading({ task, statusLabel, statusClass }: {
           {getTaskDisplayTitle(task.title)}
         </span>
       </div>
-      {task.desc ? <div className={css['mb-tv-desc']} title={task.desc}>{task.desc}</div> : null}
+      {task.desc ? <div className={css['mb-tv-desc']} data-mybricks-tip={task.desc}>{task.desc}</div> : null}
     </>
   )
 }
