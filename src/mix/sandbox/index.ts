@@ -898,12 +898,14 @@ export function createDesignerLoading(
 
   // success 表示同步调用正常返回，不代表 UI 已完成渲染。
   const callAPI = <T,>(api: string, args: unknown[], invoke: () => T): T => {
+    // console.log('callAPI', { api, args })
     logState('api.begin', { api, args });
     try {
       const result = invoke();
       logState('api.success', { api, resultType: typeof result });
       return result;
     } catch (error) {
+      // console.error('callAPI', error)
       logState('api.error', {
         api,
         error: error instanceof Error
@@ -954,12 +956,18 @@ export function createDesignerLoading(
         notifyProgress('complete');
       };
     } else {
-      const lockResult = callAPI('actions.lock', [lockId, focusArea], () => actions.lock(lockId, focusArea));
+      const lockResult = callAPI('actions.lock', [lockId, focusArea], () => {
+        // console.log('actions.lock')
+        actions.lock(lockId, focusArea)
+      });
       releaseLock = () => {
         if (typeof lockResult === 'function') {
           callAPI('lockResult.release', [], () => lockResult());
         } else {
-          callAPI('actions.unlock', [lockId, focusArea], () => actions.unlock(lockId, focusArea));
+          callAPI('actions.unlock', [lockId, focusArea], () => {
+            // console.log('actions.unlock')
+            actions.unlock(lockId, focusArea)
+          });
         }
       }
     }
@@ -1225,6 +1233,7 @@ async function registerSandboxInternal(comId: string): Promise<void> {
     ),
     hooks: {
       async beforeRequest({ extra }) {
+        // console.log('hooks:beforeRequest', extra)
         sandboxLogger.log(comId, 'hooks.beforeRequest', ...arguments);
         (window as any).__vibeCodingCallbacks__?.onStart?.();
 
@@ -1265,6 +1274,7 @@ async function registerSandboxInternal(comId: string): Promise<void> {
         //    唤醒已结束实例的 syncLock 重新上锁（AI 结束 loading 不结束）
         // 2) 引用守卫：若并发 turn 的 beforeTurn 已抢先覆盖 loadingRef.current，只释放本 turn 实例，
         //    不误伤新实例（AI 未结束 loading 提前结束）
+        // console.log('hooks:afterTurn', loadingRef.current)
         const loading = loadingRef.current
         loading?.dispose();
         if (loadingRef.current === loading) {
