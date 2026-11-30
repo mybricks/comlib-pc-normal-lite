@@ -260,7 +260,6 @@ function FlowFilterBar({
   onFilter,
   reviewMode,
   failedReviewCount,
-  showReviewTasks,
   reviewFilter,
   onReviewFilter,
   onReviewTasks,
@@ -274,7 +273,6 @@ function FlowFilterBar({
   onFilter: (s: string | null) => void
   reviewMode: 'hidden' | 'unreviewed' | 'available'
   failedReviewCount: number
-  showReviewTasks: boolean
   reviewFilter: boolean
   onReviewFilter: (filter: boolean) => void
   onReviewTasks: () => void
@@ -313,15 +311,15 @@ function FlowFilterBar({
             </React.Fragment>
           )
         })}
-        {reviewMode !== 'hidden' && <div className={css['review-filter-group']}>
-          {reviewMode === 'available' && <button type="button" className={`${css['flow-node']} ${css['review-filter-button']} ${reviewFilter ? css['flow-node-active'] : ''}`}
+        {reviewMode === 'available' && <div className={css['review-filter-group']}>
+          <button type="button" className={`${css['flow-node']} ${css['review-filter-button']} ${reviewFilter ? css['flow-node-active'] : ''}`}
             aria-pressed={reviewFilter} onClick={() => onReviewFilter(!reviewFilter)}>
             <span className={css['flow-node-label']}>{taskPanelI18n.filterReviewFailed()}</span>
             <span className={css['flow-node-count']}>{failedReviewCount}</span>
-          </button>}
-          {showReviewTasks && <button type="button" className={css['review-filter-empty']} disabled={isVibing} onClick={onReviewTasks}>{taskPanelI18n.reviewTasks()}</button>}
+          </button>
         </div>}
       </div>
+      <button type="button" className={css['review-filter-empty']} disabled={isVibing} onClick={onReviewTasks}>{taskPanelI18n.reviewTasks()}</button>
       {updatedAt && (
         <span className={css['summary-updated-at']}>{updatedAt}</span>
       )}
@@ -681,7 +679,9 @@ function TaskRow({
   const [revertConfirmVisible, setRevertConfirmVisible] = useState(false)
   const [actionHint, setActionHint] = useState<string | null>(null)
   const displayTitle = getTaskDisplayTitle(task)
-  const hasDetail = !!task.detail || !!task.verificationCondition
+  const timeMetadata = task.metadata.filter(item => item.label.endsWith('时间'))
+  const detailMetadata = task.metadata.filter(item => !item.label.endsWith('时间'))
+  const hasDetail = !!task.detail || !!task.verificationCondition || !!task.handoverTo || !!task.handoverReason || detailMetadata.length > 0
   const transitions = getTaskTransitions(task)
   const detailToggle = hasDetail && (
     <button type="button" className={css['task-detail-toggle']} aria-expanded={expanded}
@@ -811,26 +811,19 @@ function TaskRow({
               {displayTitle}
             </button>
           ) : <span className={css['task-title']} title={displayTitle}>{displayTitle}</span>}
-          {task.handoverTo && (
-            <span className={css['task-handover-inline']}>
-              <span className={css['task-handover-label']}>{taskPanelI18n.handoverTo()}</span>
-              <UserIcon />
-              <span className={css['task-handover-name']}>{task.handoverTo}</span>
-              {task.handoverReason && (
-                <span className={css['task-handover-tooltip']}>{task.handoverReason}</span>
-              )}
-            </span>
-          )}
         </div>
         <div className={css['task-card-actions']}>
-          <span
+          <button
+            type="button"
             className={`${css['task-action-icon']} ${isVibing ? css['task-action-disabled'] : ''}`}
-            aria-disabled={isVibing}
+            disabled={isVibing}
+            aria-label={taskPanelI18n.addToChat()}
+            title={taskPanelI18n.addToChat()}
             data-mybricks-tip={taskPanelI18n.addToChat()}
             onClick={handleAddToChat}
           >
             <AtIcon />
-          </span>
+          </button>
           {allowDelete && (
             <Popconfirm
               title={onRevert && canRevert?.(task) ? taskPanelI18n.revertConfirm() : taskPanelI18n.deleteConfirm()}
@@ -885,9 +878,9 @@ function TaskRow({
         <div className={css['task-summary']}>{task.summary}</div>
       )}
 
-      {task.metadata.length > 0 && (
+      {timeMetadata.length > 0 && (
         <div className={css['task-meta-list']}>
-          {task.metadata.map((item) => {
+          {timeMetadata.map((item, index) => {
             const isProgress = item.label === '验证进展'
             const hl = isProgress && highlightProgress
             return (
@@ -897,16 +890,19 @@ function TaskRow({
               >
                 <span className={css['task-meta-label']}>{taskPanelI18n.metadataLabel(item.label)}</span>
                 <span className={css['task-meta-value']}>{item.value}</span>
-                {item.label === '更新时间' && detailToggle}
+                {index === timeMetadata.length - 1 && detailToggle}
               </div>
             )
           })}
         </div>
       )}
-      {!task.updatedAt && detailToggle}
+      {!timeMetadata.length && detailToggle}
 
       {hasDetail && expanded && (
         <div className={css['task-detail-wrapper']}>
+          {task.handoverTo && <div className={css['task-meta-item']}><span className={css['task-meta-label']}>{taskPanelI18n.handoverTo()}</span><span className={css['task-meta-value']}>{task.handoverTo}</span></div>}
+          {task.handoverReason && <div className={css['task-meta-item']}><span className={css['task-meta-label']}>{taskPanelI18n.metadataLabel('交接原因')}</span><span className={css['task-meta-value']}>{task.handoverReason}</span></div>}
+          {detailMetadata.map(item => <div key={item.label} className={`${css['task-meta-item']} ${item.label === '风险与决策' ? css['task-meta-item-stacked'] : ''} ${item.label === '验证进展' && highlightProgress ? css['task-meta-item-highlight'] : ''}`}><span className={css['task-meta-label']}>{taskPanelI18n.metadataLabel(item.label)}</span><span className={css['task-meta-value']}>{item.value}</span></div>)}
           {task.verificationCondition && (
             <div className={`${css['task-meta-item']} ${css['task-verification']} ${highlightProgress ? css['task-meta-item-highlight'] : ''}`}>
               <span className={css['task-meta-label']}>{taskPanelI18n.verification()}</span>
@@ -941,6 +937,7 @@ function TaskPanel({ content, overviewContent = null, allowDelete = false, updat
   const [filter, setFilter] = useState<string | null>(null)
   const [reviewFilter, setReviewFilter] = useState(false)
   const [selectedTaskKey, setSelectedTaskKey] = useState<string | null>(null)
+  const [unlinkedSelected, setUnlinkedSelected] = useState(false)
   const splitRef = useRef<HTMLDivElement>(null)
   const resizeRef = useRef<{ pointerId: number; startX: number; startWidth: number } | null>(null)
   const [listWidth, setListWidth] = useState(39)
@@ -958,21 +955,35 @@ function TaskPanel({ content, overviewContent = null, allowDelete = false, updat
 
   const tasks = useMemo(() => content ? parseTasks(content) : [], [content])
   const selectedTask = selectedTaskKey === null ? undefined : tasks.find(task => task.selectionKey === selectedTaskKey)
-  const overviewSelection: OverviewSelection = selectedTask?.id ? { kind: 'task', id: selectedTask.id } : null
   useEffect(() => {
     if (selectedTaskKey !== null && !selectedTask) setSelectedTaskKey(null)
   }, [selectedTaskKey, selectedTask])
   const overview = useMemo(() => readOverview(overviewContent), [overviewContent])
+  const unlinkedChanges = overview.doc?.changes.filter(change => !change.tasks.length) ?? []
+  const unlinkedReviewCounts: TaskReviewCounts = unlinkedChanges.reduce((counts, change) => {
+    counts.total++
+    if (change.checks !== undefined) counts.reviewed++
+    for (const check of change.checks ?? []) counts[check.severity]++
+    return counts
+  }, { total: 0, reviewed: 0, block: 0, critical: 0, suggest: 0 } as TaskReviewCounts)
+  const unlinkedRisks = unlinkedChanges.reduce((count, change) => count + (change.checks?.filter(check => check.severity === 'block' || check.severity === 'critical').length ?? 0), 0)
+  const showUnlinked = unlinkedSelected && unlinkedChanges.length > 0
+  const overviewSelection: OverviewSelection = showUnlinked ? { kind: 'unlinked', id: '' } : selectedTask?.id ? { kind: 'task', id: selectedTask.id } : null
   const hasOverview = tasks.length > 0 || Boolean(overviewContent?.trim())
   const overviews = useMemo(() => [{ key: '', overview }], [overview])
   const taskReviewCounts = useMemo(() => collectTaskReviewCounts(overviews), [overviews])
   const selectedReviewCounts = selectedTask?.id ? taskReviewCounts.get(selectedTask.id) : undefined
+  const reviewTags = (counts?: TaskReviewCounts) => <div className={css['task-detail-review-tags']}>
+    {!counts?.reviewed && <span className={css['task-detail-review-tag']} data-state="pending">{taskPanelI18n.taskReviewPending()}</span>}
+    {!!counts?.block && <span className={css['task-detail-review-tag']} data-state="block">{taskPanelI18n.reviewBlockCount(counts.block)}</span>}
+    {!!counts?.critical && <span className={css['task-detail-review-tag']} data-state="risk">{taskPanelI18n.reviewRiskCount(counts.critical)}</span>}
+    {!!counts?.suggest && <span className={css['task-detail-review-tag']} data-state="suggest">{taskPanelI18n.reviewSuggestCount(counts.suggest)}</span>}
+    {getTaskReviewState(counts) === 'passed' && <span className={css['task-detail-review-tag']} data-state="passed">{taskPanelI18n.taskReviewPassed()}</span>}
+  </div>
   const selectedTaskGuide = useMemo(() => {
     if (!selectedTask || overview.invalid) return null
     const total = selectedReviewCounts?.total ?? 0
     const reviewed = selectedReviewCounts?.reviewed ?? 0
-    const issues = (selectedReviewCounts?.block ?? 0) + (selectedReviewCounts?.critical ?? 0)
-    const suggestions = selectedReviewCounts?.suggest ?? 0
 
     if (selectedTask.status === '处理中') {
       return { text: taskPanelI18n.taskGuideInProgress(), action: null }
@@ -994,19 +1005,10 @@ function TaskPanel({ content, overviewContent = null, allowDelete = false, updat
       }
     }
     if (!total) return null
-    const parts: string[] = [taskPanelI18n.taskChangeCount(total)]
-    if (!reviewed) {
-      parts.push(taskPanelI18n.taskGuideNotReviewed())
-    } else if (reviewed < total) {
-      parts.push(taskPanelI18n.taskGuidePartial(reviewed))
-    } else if (issues) {
-      parts.push(taskPanelI18n.taskGuideIssues(issues))
-    }
-    if (suggestions) parts.push(taskPanelI18n.taskGuideSuggestions(suggestions))
     const canReview = (selectedTask.status === '已完成' || selectedTask.status === '待交接') && !reviewed
     const canReviewRest = reviewed > 0 && reviewed < total
     return {
-      text: parts.join('，'),
+      text: taskPanelI18n.taskChangeCount(total),
       action: canReview ? {
         label: taskPanelI18n.reviewTasksHere(),
         run: () => sendTaskMessage(taskPanelI18n.reviewTasksMessage()),
@@ -1122,7 +1124,6 @@ function TaskPanel({ content, overviewContent = null, allowDelete = false, updat
         onFilter={setFilter}
         reviewMode={reviewMode}
         failedReviewCount={failedReviewCount}
-        showReviewTasks={!hasReviewedTasks}
         reviewFilter={reviewFilter}
         onReviewFilter={setReviewFilter}
         onReviewTasks={() => sendTaskMessage(taskPanelI18n.reviewTasksMessage())}
@@ -1179,12 +1180,16 @@ function TaskPanel({ content, overviewContent = null, allowDelete = false, updat
                       reviewCounts={task.id ? taskReviewCounts.get(task.id) : undefined}
                       reviewAvailable={!overview.invalid}
                       onOverviewSelect={!batchMode ? () => {
+                        setUnlinkedSelected(false)
                         setSelectedTaskKey(current => current === task.selectionKey ? null : task.selectionKey)
                       } : undefined}
                     />
                   ))
               : <div className={css['panel-filter-empty']}>{tasks.length ? taskPanelI18n.noResults() : taskPanelI18n.noItems()}</div>
             }
+            {unlinkedChanges.length > 0 && <button type="button" className={`${css['unlinked-entry']} ${showUnlinked ? css['unlinked-entry-selected'] : ''}`} aria-pressed={showUnlinked} onClick={() => { setSelectedTaskKey(null); setUnlinkedSelected(current => !current) }}>
+              <span>{taskPanelI18n.unlinkedChanges()}</span><span>{taskPanelI18n.unlinkedChangeCount(unlinkedChanges.length)}{unlinkedRisks > 0 && ` · ${taskPanelI18n.taskReviewPendingCount(unlinkedRisks)}`}</span>
+            </button>}
           </div>
         </section>
         {hasOverview && (
@@ -1224,20 +1229,26 @@ function TaskPanel({ content, overviewContent = null, allowDelete = false, updat
           />
         )}
         {hasOverview && (
-          <div className={`${css['task-overview-pane']} ${selectedTask ? css['task-overview-pane-linked'] : ''}`}>
+          <div className={`${css['task-overview-pane']} ${selectedTask || showUnlinked ? css['task-overview-pane-linked'] : ''}`}>
+            {showUnlinked && <div className={css['task-overview-context']}><div className={css['task-detail-heading']}>{reviewTags(unlinkedReviewCounts)}<span className={css['task-overview-context-title']}>{taskPanelI18n.unlinkedChanges()}</span></div><div className={css['task-detail-summary']}><span className={css['task-overview-context-description']}>{taskPanelI18n.taskChangeCount(unlinkedChanges.length)}</span></div></div>}
             {selectedTask && (
               <div className={css['task-overview-context']}>
-                <span className={css['task-overview-context-title']} title={getTaskDisplayTitle(selectedTask)}>{getTaskDisplayTitle(selectedTask)}</span>
+                <div className={css['task-detail-heading']}>
+                  {!overview.invalid && reviewTags(selectedReviewCounts)}
+                  <span className={css['task-overview-context-title']} title={getTaskDisplayTitle(selectedTask)}>{getTaskDisplayTitle(selectedTask)}</span>
+                </div>
+                <div className={css['task-detail-summary']}>
                 {selectedTaskGuide && <span className={css['task-overview-context-description']}>
                   {selectedTaskGuide.text}
                   {selectedTaskGuide.action && <button type="button" className={css['task-overview-review-link']} disabled={isVibing} onClick={() => selectedTaskGuide.action!.run()}>{selectedTaskGuide.action.label}</button>}
                 </span>}
+                </div>
               </div>
             )}
             <div className={css['task-overview-instance']}>
               {selectedTask && !selectedTask.id
                 ? <div className={css['overview-empty']} role="status">{taskPanelI18n.noTaskChanges()}</div>
-                : <TaskOverview key={overviewSelection?.id ?? 'empty'} overviews={overviews} selection={overviewSelection} onFixReview={sendTaskMessage} isVibing={isVibing} />}
+                : <TaskOverview key={overviewSelection ? `${overviewSelection.kind}:${overviewSelection.id}` : 'empty'} overviews={overviews} selection={overviewSelection} onFixReview={sendTaskMessage} isVibing={isVibing} />}
             </div>
           </div>
         )}

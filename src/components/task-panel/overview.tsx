@@ -1,5 +1,5 @@
 import React, { useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { ReactFlow, Handle, Position, PanOnScrollMode, type Edge, type Node, type NodeProps, type ReactFlowInstance } from 'reactflow'
+import { ReactFlow, Handle, Position, PanOnScrollMode, BaseEdge, type Edge, type EdgeProps, type Node, type NodeProps, type ReactFlowInstance } from 'reactflow'
 import 'reactflow/dist/style.css'
 import { attachShadowStyles } from '../../mix/understand-any/shadow-styles'
 import YAML from 'yaml'
@@ -7,8 +7,11 @@ import { parseOverviewYaml } from './overview-yaml'
 import { i18n } from './index.i18n'
 import { getLazyCss } from '../../mix/lowcodeView/utils/css'
 import * as lazyCss from './index.lazy.less'
+import context from '../../mix/context'
+import { randomUUID } from '../../mix/utils/uuid'
 
 const css = getLazyCss(lazyCss)
+const breakAfterSemicolon = (value: string) => value.replace(/；(?=\S)/g, '；\n')
 export type ChangeKind = 'function' | 'component' | 'page' | 'endpoint' | 'config' | 'data'
 const KINDS: ChangeKind[] = ['function', 'component', 'page', 'endpoint', 'config', 'data']
 type OverviewDef = { id: string; title: string; kind: ChangeKind; file?: string; symbol?: string; route?: string; desc?: string; parent?: string[] }
@@ -17,7 +20,7 @@ type ReviewAction = 'ai_fix' | 'prod_decide' | 'dev_collab'
 type ReviewCheck = { title: string; severity: ReviewSeverity; desc: string; action?: ReviewAction; next?: string }
 type OverviewNode = { id: string; ref: string; desc: string; tasks: string[]; type: ChangeKind; file?: string; route?: string; checks?: ReviewCheck[] }
 type OverviewDocument = { root: { title: string }; defs: OverviewDef[]; changes: OverviewNode[] }
-export type OverviewSelection = { kind: 'task'; id: string } | null
+export type OverviewSelection = { kind: 'task'; id: string } | { kind: 'unlinked'; id: string } | null
 const severityLabel = (severity: ReviewSeverity) => ({ block: i18n.severityBlock, critical: i18n.severityCritical, suggest: i18n.severitySuggest })[severity]()
 const actionLabel = (action: ReviewAction) => ({ ai_fix: i18n.reviewActionAiFix, prod_decide: i18n.reviewActionProduct, dev_collab: i18n.reviewActionDev })[action]()
 
@@ -191,8 +194,16 @@ function NodeIcon({ kind }: { kind: ChangeKind | 'root' }) {
 type ChangeRowData = { change: OverviewNode; def: OverviewDef; parents: OverviewDef[]; taskId: string; onFixReview: (message: string) => void; isVibing: boolean }
 function ChangeNode({ data }: NodeProps<ChangeRowData>) {
   const { change, def, parents } = data
+  const addChangeToChat = () => {
+    const appendToSender = (window as any)._sandbox_?.helpers?.appendToSender
+    const componentId = context.comId ?? context.component?.params?.id
+    ;(context.plugins as any)?.showAIDialog?.()
+    if (typeof appendToSender !== 'function' || !componentId) return
+    const chip = { id: randomUUID(), type: 'change', label: i18n.changeChipLabel(def.title), data: { id: change.id, title: def.title, desc: change.desc, file: def.file ?? def.route } }
+    appendToSender(componentId, { message: `[[chip:${chip.id}]]`, meta: { chips: [chip] }, animation: true })
+  }
   return <article className={css['change-view-card']}>
-    <div className={css['change-description']}><span className={css['change-description-label']}>{i18n.changeDescription()}</span><p>{change.desc}</p></div>
+    <div className={css['change-description']}><div className={css['change-card-heading']}><span className={css['change-description-label']}>{i18n.changeDescription()}</span><button type="button" className={`${css['audit-add-chat']} nodrag nopan`} disabled={data.isVibing} title={i18n.addToChat()} aria-label={i18n.addToChat()} onClick={addChangeToChat}>@</button></div><p>{breakAfterSemicolon(change.desc)}</p></div>
     <div className={css['change-paths']}>
       {(parents.length ? parents : [null]).map(parent => {
         const path = parent ? `${parent.title} / ${def.title}` : def.title
@@ -207,14 +218,27 @@ function ChangeNode({ data }: NodeProps<ChangeRowData>) {
 }
 function ReviewNode({ data }: NodeProps<ChangeRowData>) {
   const checks = data.change.checks
+  const addFindingToChat = (check: ReviewCheck) => {
+    const appendToSender = (window as any)._sandbox_?.helpers?.appendToSender
+    const componentId = context.comId ?? context.component?.params?.id
+    ;(context.plugins as any)?.showAIDialog?.()
+    if (typeof appendToSender !== 'function' || !componentId) return
+    const chip = { id: randomUUID(), type: 'risk', label: i18n.riskChipLabel(check.title), data: { title: check.title, desc: check.desc, severity: check.severity, next: check.next, changeId: data.change.id, file: data.def.file } }
+    appendToSender(componentId, { message: `[[chip:${chip.id}]]`, meta: { chips: [chip] }, animation: true })
+  }
   return <article className={`${css['change-view-analysis']} nodrag nopan`}>
     <Handle type="target" position={Position.Left} />
     {checks !== undefined && <div className={css['review-results']}>
-        {checks.map((check, index) => <div className={css['audit-item']} data-severity={check.severity} key={index}><div className={css['audit-heading']}><span className={css['audit-status']}>{severityLabel(check.severity)}</span><strong>{check.title}</strong></div><div className={css['audit-description']}>{check.desc}</div>{check.action && <div className={css['audit-next']}><span className={css['audit-next-label']}>{i18n.reviewNextStep()}</span>{check.action === 'ai_fix' ? <button type="button" className={`${css['audit-action']} ${css['audit-action-button']} nodrag nopan`} disabled={data.isVibing} title={i18n.reviewAiFixLabel()} aria-label={i18n.reviewAiFixLabel()} onClick={() => data.onFixReview(i18n.reviewAiFixMessage(data.taskId, data.change.id, check.title))}>{actionLabel(check.action)}<svg viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M2.5 6h7M6.5 3l3 3-3 3" /></svg></button> : <span className={css['audit-action']}>{actionLabel(check.action)}</span>}{check.action === 'prod_decide' && check.next && <span>{check.next}</span>}</div>}</div>)}
+        {checks.map((check, index) => <div className={css['audit-item']} data-severity={check.severity} key={index}><div className={css['audit-heading']}><span className={css['audit-status']}>{severityLabel(check.severity)}</span><strong>{check.title}</strong><button type="button" className={css['audit-add-chat']} disabled={data.isVibing} title={i18n.addToChat()} aria-label={i18n.addToChat()} onClick={() => addFindingToChat(check)}><svg viewBox="0 0 16 16" width="16" height="16" fill="currentColor" aria-hidden="true"><path d="M13.106 7.222c0-2.967-2.249-5.032-5.482-5.032-3.35 0-5.646 2.318-5.646 5.702 0 3.493 2.235 5.708 5.762 5.708.862 0 1.689-.123 2.304-.335v-.862c-.43.199-1.354.328-2.29.328-2.926 0-4.813-1.88-4.813-4.798 0-2.844 1.921-4.881 4.594-4.881 2.735 0 4.608 1.688 4.608 4.156 0 1.682-.554 2.769-1.416 2.769-.492 0-.772-.28-.772-.76V5.206H8.923v.834h-.11c-.266-.595-.881-.964-1.6-.964-1.4 0-2.378 1.162-2.378 2.823 0 1.737.957 2.809 2.379 2.809.8 0 1.415-.39 1.709-1.087h.11c.081.67.703 1.148 1.503 1.148 1.572 0 2.57-1.415 2.57-3.643zm-7.177.704c0-1.197.54-1.907 1.456-1.907.93 0 1.524.738 1.524 1.907S8.308 9.84 7.371 9.84c-.895 0-1.442-.725-1.442-1.914z" /></svg></button></div><div className={css['audit-description']}>{breakAfterSemicolon(check.desc)}</div>{check.action && <div className={css['audit-next']}><span className={css['audit-next-label']}>{i18n.reviewNextStep()}</span>{check.action === 'ai_fix' ? <button type="button" className={`${css['audit-action']} ${css['audit-action-button']} nodrag nopan`} disabled={data.isVibing} title={i18n.reviewAiFixLabel()} aria-label={i18n.reviewAiFixLabel()} onClick={() => data.onFixReview(i18n.reviewAiFixMessage(data.taskId, data.change.id, check.title))}>{actionLabel(check.action)}<svg viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M2.5 6h7M6.5 3l3 3-3 3" /></svg></button> : <span className={css['audit-action']}>{actionLabel(check.action)}</span>}{check.action === 'prod_decide' && check.next && <span className={css['audit-description']}>{breakAfterSemicolon(check.next)}</span>}</div>}</div>)}
       </div>}
   </article>
 }
 const nodeTypes = { change: ChangeNode, review: ReviewNode }
+function ReviewEdge({ id, sourceX, sourceY, targetX, targetY, markerEnd, style }: EdgeProps) {
+  const middleX = (sourceX + targetX) / 2
+  return <BaseEdge id={id} path={`M ${sourceX} ${sourceY} H ${middleX} V ${targetY} H ${targetX}`} markerEnd={markerEnd} style={style} />
+}
+const edgeTypes = { review: ReviewEdge }
 const COLUMN_GAP = 40
 const ROW_GAP = 16
 
@@ -231,7 +255,7 @@ export default function TaskOverview({ overviews, selection, onFixReview, isVibi
   const [canvasSize, setCanvasSize] = useState({ width: 0, height: 0 })
   const [flow, setFlow] = useState<ReactFlowInstance | null>(null)
   const [positioned, setPositioned] = useState(false)
-  const entries = useMemo(() => selection ? overviews.flatMap(({ key, overview }) => overview.doc ? selectTaskChanges(overview.doc, selection.id, key).map(change => ({ change, key, defs: overview.doc!.defs })) : []) : [], [overviews, selection?.id])
+  const entries = useMemo(() => selection ? overviews.flatMap(({ key, overview }) => overview.doc ? (selection.kind === 'unlinked' ? overview.doc.changes.filter(change => !change.tasks.length) : selectTaskChanges(overview.doc, selection.id, key)).map(change => ({ change, key, defs: overview.doc!.defs })) : []) : [], [overviews, selection?.kind, selection?.id])
   const availableWidth = Math.max(0, canvasSize.width - 24)
   const changeWidth = canvasSize.width ? Math.min(300, Math.max(200, Math.floor((availableWidth - COLUMN_GAP) * 0.44))) : 300
   const reviewWidth = canvasSize.width ? Math.min(340, Math.max(220, availableWidth - COLUMN_GAP - changeWidth)) : 340
@@ -244,21 +268,21 @@ export default function TaskOverview({ overviews, selection, onFixReview, isVibi
       const reviewId = JSON.stringify([key, change.id, 'review'])
       const def = defs.find(item => item.id === change.ref)!
       const parents = (def.parent ?? []).map(id => defs.find(item => item.id === id)!).filter(Boolean)
-      const data = { change, def, parents, taskId: selection?.id ?? '', onFixReview, isVibing }
+      const data = { change, def, parents, taskId: selection?.kind === 'task' ? selection.id : '', onFixReview, isVibing }
       const changeHeight = heights[changeId] ?? 120
       const reviewHeight = change.checks?.length ? heights[reviewId] ?? 120 : 0
       const rowHeight = Math.max(changeHeight, reviewHeight)
-      nodes.push({ id: changeId, type: 'change', position: { x: 12, y: y + (rowHeight - changeHeight) / 2 }, draggable: false, selectable: false, style: { width: changeWidth }, data })
+      nodes.push({ id: changeId, type: 'change', position: { x: 12, y }, draggable: false, selectable: false, style: { width: changeWidth }, data })
       if (change.checks?.length) {
-        nodes.push({ id: reviewId, type: 'review', position: { x: 12 + changeWidth + COLUMN_GAP, y: y + (rowHeight - reviewHeight) / 2 }, draggable: false, selectable: false, style: { width: reviewWidth, pointerEvents: 'all', cursor: 'default' }, data })
+        nodes.push({ id: reviewId, type: 'review', position: { x: 12 + changeWidth + COLUMN_GAP, y }, draggable: false, selectable: false, style: { width: reviewWidth, pointerEvents: 'all', cursor: 'default' }, data })
         const hasRisk = change.checks.some(check => check.severity === 'block' || check.severity === 'critical')
-        edges.push({ id: JSON.stringify([key, change.id, 'edge']), source: changeId, target: reviewId, type: 'straight', className: `${css['review-edge']} ${hasRisk ? css['review-edge-risk'] : ''}` })
+        edges.push({ id: JSON.stringify([key, change.id, 'edge']), source: changeId, target: reviewId, type: 'review', className: `${css['review-edge']} ${hasRisk ? css['review-edge-risk'] : ''}` })
       }
       y += rowHeight + ROW_GAP
     }
     const width = 24 + changeWidth + (edges.length ? COLUMN_GAP + reviewWidth : 0)
     return { nodes, edges, width, height: y }
-  }, [entries, heights, changeWidth, reviewWidth, selection?.id, onFixReview, isVibing])
+  }, [entries, heights, changeWidth, reviewWidth, selection?.kind, selection?.id, onFixReview, isVibing])
   const translateExtent = useMemo<[[number, number], [number, number]]>(() => [
     [0, 0],
     [Math.max(graph.width, canvasSize.width / zoom), Math.max(graph.height, canvasSize.height / zoom)],
@@ -310,7 +334,7 @@ export default function TaskOverview({ overviews, selection, onFixReview, isVibi
       <div className={css['change-view']}>
         {!entries.length ? <div className={css['overview-empty']} role="status"><span>{i18n.noTaskChanges()} <button type="button" className={css['overview-fix-link']} disabled={isVibing} onClick={() => onFixReview(i18n.addTaskChangesMessage(selection.id))}>{i18n.addTaskChangesAction()}</button></span></div> :
           <div className={css['overview-canvas']} ref={canvasRef} data-layout-ready={layoutReady && positioned}>
-            <ReactFlow nodes={graph.nodes} edges={graph.edges} nodeTypes={nodeTypes} nodesDraggable={false} nodesConnectable={false} elementsSelectable={false}
+            <ReactFlow nodes={graph.nodes} edges={graph.edges} nodeTypes={nodeTypes} edgeTypes={edgeTypes} nodesDraggable={false} nodesConnectable={false} elementsSelectable={false}
               onInit={setFlow}
               defaultViewport={{ x: 0, y: 0, zoom: 1 }} panOnDrag={false} panOnScroll panOnScrollMode={PanOnScrollMode.Free}
               zoomOnScroll={false} zoomOnDoubleClick={false} translateExtent={translateExtent} onMove={(_, viewport) => setZoom(viewport.zoom)} minZoom={0.2} maxZoom={2} proOptions={{ hideAttribution: true }} />

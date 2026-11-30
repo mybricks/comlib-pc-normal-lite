@@ -1,5 +1,6 @@
 import { createUnderstandAnyUI } from '../../../mix/understand-any';
 import { understandChipDef } from '../../../mix/understand-any/chip';
+import { i18n as taskPanelI18n } from '../../../components/task-panel/index.i18n'
 import context, { type UserTaskInfo } from '../../../mix/context'
 import { parse as parseYaml } from 'yaml'
 import { parseTasksForNotify } from '../../../mix/tasks/notify'
@@ -711,6 +712,22 @@ export function registerSandbox(comId: string) {
     },
     chips: {
       understand: { def: understandChipDef },
+      change: { def: {
+        type: 'change',
+        render: (data: { title: string }) => ({ content: taskPanelI18n.changeChipLabel(data?.title ?? '') }),
+        format: ({ message, chips }: { message: string; chips: Array<{ id: string; data?: { id: string; title: string; desc: string; file?: string } }> }) => chips.reduce((result, chip) => {
+          const data = chip.data
+          return result.split(`[[chip:${chip.id}]]`).join(data ? taskPanelI18n.changeChipText(data.id, data.title, data.desc, data.file ?? '') : '')
+        }, message),
+      } },
+      risk: { def: {
+        type: 'risk',
+        render: (data: { title: string }) => ({ content: taskPanelI18n.riskChipLabel(data?.title ?? '') }),
+        format: ({ message, chips }: { message: string; chips: Array<{ id: string; data?: { title: string; changeId: string; desc: string; file?: string; severity: string; next?: string } }> }) => chips.reduce((result, chip) => {
+          const data = chip.data
+          return result.split(`[[chip:${chip.id}]]`).join(data ? taskPanelI18n.riskChipText(data.changeId, data.title, data.desc, data.file ?? '', data.severity, data.next ?? '') : '')
+        }, message),
+      } },
       ['element-move']: {
         def: {
           type: 'element-move',
