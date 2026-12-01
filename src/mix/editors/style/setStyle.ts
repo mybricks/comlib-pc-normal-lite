@@ -8,7 +8,7 @@ export default function () {
       (_ctx, params) => {
         if (params.style) {
           return Object.entries(params.style).reduce((pre, [key, value]: any) => {
-            pre[key] = Math.max(value, 0)
+            pre[key] = key.startsWith('margin') ? value : Math.max(value, 0)
             return pre;
           }, {})
         }

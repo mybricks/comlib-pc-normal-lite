@@ -1,3 +1,4 @@
+import { composeLessImports, getCompiledCssContent } from './helpers/runtime-css.mjs'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
@@ -16,7 +17,7 @@ const FileSystem = runInNewContext(source
   console: { log() {} },
   Events: class { emit() {} },
   FileWatcher: class { emit() {} },
-  getCompiledCssContent: module => module.cssContent,
+  composeLessImports, getCompiledCssContent,
   hackProxy: () => ({}),
   createHotComponent: () => () => null,
   DYNAMIC_MODULE: Symbol('dynamic'),
@@ -43,7 +44,7 @@ test('child LESS imports root LESS even when supplied before it', () => {
   ])
 
   assert.deepEqual(order, ['index.module.less', child])
-  assert.equal(fs.filesMap[child].module.default.shared, 'root--shared')
+  assert.equal(fs.filesMap[child].module.default.shared, 'pages_InventoryPage_index__module__less--shared')
   assert.equal(fs.filesMap[child].module.default.local, 'child--local')
   assert.equal(Object.keys(fs.tempFilesMap).length, 0)
   assert.ok(fs.filesMap[child].dependencies.has('index.module.less'))
@@ -72,6 +73,6 @@ test('JS requires retain dependency ordering alongside LESS imports', () => {
   ])
 
   assert.deepEqual(order, ['index.module.less', 'pages/index.module.less'])
-  assert.equal(fs.filesMap['entry.js'].module.default, 'root--shared')
+  assert.equal(fs.filesMap['entry.js'].module.default, 'pages_index__module__less--shared')
   assert.equal(Object.keys(fs.tempFilesMap).length, 0)
 })

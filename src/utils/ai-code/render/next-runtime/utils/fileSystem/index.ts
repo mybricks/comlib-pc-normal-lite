@@ -200,28 +200,13 @@ const isJsonModule = (filename: string): boolean => {
 }
 
 const resolveFilename = (filename: string, filesMap: FilesMap, tempFilesMap: FilesMap) => {
-  let entry = filesMap[filename] || tempFilesMap[filename]
-  let resolvedFilename = filename
-
-  // 如果找不到,尝试添加后缀查找
-  if (!entry) {
-    for (const ext of RESOLVE_EXTENSIONS) {
-      resolvedFilename = filename + ext
-      const entry1 = filesMap[resolvedFilename] || tempFilesMap[resolvedFilename]
-      if (entry1) {
-        entry = entry1
-        break
-      }
-      resolvedFilename = filename + '/index' + ext
-      const entry2 = filesMap[resolvedFilename] || tempFilesMap[resolvedFilename]
-      if (entry2) {
-        entry = entry2
-        break
-      }
-    }
-  }
-
-  return entry
+  const candidates = [filename, ...RESOLVE_EXTENSIONS.flatMap(ext => [
+    filename + ext,
+    filename + '/index' + ext
+  ])]
+  // 临时占位不能遮挡其他后缀下已存在的真实文件。
+  return candidates.map(path => filesMap[path]).find(Boolean)
+    || candidates.map(path => tempFilesMap[path]).find(Boolean)
 }
 
 // 对比匹配文件
@@ -465,7 +450,7 @@ class FileSystem {
 
       const tempEntry = {
         file: {
-          filename: '临时文件',
+          filename,
           compiled: '',
           source: '',
           jsDocMap: ''
@@ -476,18 +461,16 @@ class FileSystem {
         forceUpdateSet: new Set<() => void>(),
         currentImpl: module.__default || (() => null),
         clearTempFiles: (realFilename) => {
-          RESOLVE_EXTENSIONS.forEach((ext) => {
-            if (from) {
-              const fromEntry = this.filesMap[from]
-              fromEntry.dependencies.delete(filename)
-              fromEntry.dependencies.delete(`${filename}${ext}`)
-              fromEntry.dependencies.delete(`${filename}/index${ext}`)
-              fromEntry.dependencies.add(realFilename)
+          // 所有别名都指向同一临时模块，迁移每个导入方的依赖。
+          const aliases = Object.keys(this.tempFilesMap).filter(key => this.tempFilesMap[key] === tempEntry)
+          tempEntry.dependedBy.forEach((dependentFilename) => {
+            const dependentEntry = this.filesMap[dependentFilename]
+            if (dependentEntry) {
+              aliases.forEach(alias => dependentEntry.dependencies.delete(alias))
+              dependentEntry.dependencies.add(realFilename)
             }
-            Reflect.deleteProperty(this.tempFilesMap, filename)
-            Reflect.deleteProperty(this.tempFilesMap, `${filename}${ext}`)
-            Reflect.deleteProperty(this.tempFilesMap, `${filename}/index${ext}`)
           })
+          aliases.forEach(alias => Reflect.deleteProperty(this.tempFilesMap, alias))
         },
         isEntry,
         errors: {
@@ -588,27 +571,15 @@ class FileSystem {
       return
     }
     
-    // 清理正向依赖: 从"依赖该文件的文件"中移除对该文件的引用
-    entry.dependedBy.forEach((dependentFilename) => {
-      const dependentEntry = this.filesMap[dependentFilename]
-      if (dependentEntry) {
-        // 从依赖者的 dependencies 中删除当前文件
-        dependentEntry.dependencies.delete(filename)
-      }
-    })
-    
-    // 清理反向依赖: 从"该文件依赖的文件"中移除该文件的引用
-    entry.dependencies.forEach((dependencyFilename) => {
-      const dependencyEntry = this.filesMap[dependencyFilename]
-      if (dependencyEntry) {
-        // 从被依赖文件的 dependedBy 中删除当前文件
-        dependencyEntry.dependedBy.delete(filename)
-      }
-    })
-
+    const dependents = Array.from(entry.dependedBy)
+    this.cleanupStaleDependencies(filename, entry)
     Reflect.deleteProperty(this.filesMap, filename)
-    // 清理该文件的临时依赖记录
-    this.tempDependencies.delete(filename)
+
+    // 删除被引用文件后立即建立缺失模块，并让导入方重新执行。
+    dependents.forEach(from => {
+      if (this.filesMap[from]) this.get(filename, { from })
+    })
+    this.refreshDependents(filename)
 
     // Deleted modules will not be loaded again, so clear their canvas popups here.
     this.params.dependencies['mybricks']?._refreshPopups?.(filename)
@@ -624,6 +595,7 @@ class FileSystem {
     file.filename = filename
     // [TODO] 考虑编译报错的情况
     let entry = this.filesMap[filename]
+    const wasTemporary = !entry && !!this.tempFilesMap[filename]
 
     if (!entry) {
       entry = this.tempFilesMap[filename]
@@ -638,9 +610,8 @@ class FileSystem {
       }
     }
 
-    // 文件已存在时，清理旧的正向依赖关系，避免修复路径后 tempFilesMap 残留
+    // 加载前重置错误；依赖关系由 rebuildDependencies 按本次加载结果更新。
     if (entry) {
-      this.cleanupStaleDependencies(filename, entry)
       // 清除错误信息
       entry.errors = {
         runtime: null
@@ -650,7 +621,7 @@ class FileSystem {
     // update用于新增和修改
     if (isJsxModule(filename) || matchfile(filename, this.params.entryFile)) {
       if (entry) {
-        const module = this.loadModule({
+        const module = this.rebuildDependencies(filename, entry, () => this.loadModule({
           filename,
           compiled: decodeURIComponent(file.compiled),
           dependencies: this.proxyDependencies(filename),
@@ -658,7 +629,7 @@ class FileSystem {
             entry.errors.runtime = error
             this.params.onRuntimeError(error, entry.file)
           }
-        })
+        }))
         entry.file = file
         entry.module!.__default = module.default
         // default 导出被删除时，渲染一个会抛出错误的组件，让 ErrorBoundary 展示错误
@@ -714,7 +685,7 @@ class FileSystem {
       }
     } else if (isJsModule(filename)) {
       if (entry) {
-        const module = this.loadModule({
+        const module = this.rebuildDependencies(filename, entry, () => this.loadModule({
           filename,
           compiled: decodeURIComponent(file.compiled),
           dependencies: this.proxyDependencies(filename),
@@ -722,7 +693,7 @@ class FileSystem {
             entry.errors.runtime = error
             this.params.onRuntimeError(error, entry.file)
           }
-        })
+        }))
         entry.file = file
         entry.module = module
       } else {
@@ -759,7 +730,7 @@ class FileSystem {
     } else if (isCssModule(filename)) {
       const previousClassMap = entry?.module.classMap
       if (entry) {
-        const { module } = loadCssModule({ file, css: this.params.css, dependencies: this.proxyDependencies(filename), })
+        const { module } = this.rebuildDependencies(filename, entry, () => loadCssModule({ file, css: this.params.css, dependencies: this.proxyDependencies(filename), }))
         entry.file = file
         entry.module = module
       } else {
@@ -792,7 +763,7 @@ class FileSystem {
       }
 
       // 属性变化只传播到 Less；导出映射变化才需要重新执行 JS/JSX。
-      const refreshScripts = !entry || !sameClassMap(previousClassMap, this.filesMap[filename].module.classMap)
+      const refreshScripts = !entry || wasTemporary || !sameClassMap(previousClassMap, this.filesMap[filename].module.classMap)
       this.refreshDependents(filename, new Set(), refreshScripts)
     } else if (isMdModule(filename)) {
       if (entry) {
@@ -860,6 +831,11 @@ class FileSystem {
           }
         }
       }
+    }
+
+    // 数据和资源文件同样需要在补齐或更新后刷新导入方。
+    if (!isJsModule(filename) && !isJsxModule(filename) && !isCssModule(filename) && !matchfile(filename, this.params.entryFile)) {
+      this.refreshDependents(filename)
     }
 
     this.events.emit('fileChange', { filename, type: entry ? 'update' : 'create'})
@@ -946,6 +922,25 @@ class FileSystem {
     }
   }
 
+  /** 每次加载只保留本次实际访问的依赖；执行中断时优先修复运行时错误。 */
+  private rebuildDependencies<T>(filename: string, entry: FilesMap[string], reload: () => T): T {
+    const previousDependencies = entry.dependencies
+    // 加载期间保留临时模块，避免仍在使用的占位模块被提前销毁。
+    entry.dependencies = new Set()
+    this.tempDependencies.delete(filename)
+    try {
+      return reload()
+    } finally {
+      const currentPackages = this.tempDependencies.get(filename)
+      // 同一临时模块有多个候选路径，仍引用任意别名就必须保留反向关系。
+      const retainedEntries = new Set([...entry.dependencies].map(path => this.filesMap[path] || this.tempFilesMap[path]))
+      const staleDependencies = new Set([...previousDependencies].filter(path =>
+        !entry.dependencies.has(path) && !retainedEntries.has(this.filesMap[path] || this.tempFilesMap[path])))
+      this.cleanupStaleDependencies(filename, { ...entry, dependencies: staleDependencies })
+      if (currentPackages) this.tempDependencies.set(filename, currentPackages)
+    }
+  }
+
   /** 
    * 刷新依赖
    * [TODO] 循环依赖处理
@@ -953,11 +948,11 @@ class FileSystem {
   private refreshDependents(filename: string, ancestors = new Set<string>(), refreshScripts = true) {
     if (ancestors.has(filename)) return
     const nextAncestors = new Set(ancestors).add(filename)
-    const entry = this.filesMap[filename]
+    const entry = this.filesMap[filename] || this.tempFilesMap[filename]
     if (!entry) return
 
     // 遍历所有依赖该文件的文件
-    entry.dependedBy.forEach((dependentFilename) => {
+    Array.from(entry.dependedBy).forEach((dependentFilename) => {
       const dependentEntry = this.filesMap[dependentFilename]
       if (!dependentEntry) return
       if (!refreshScripts && !isCssModule(dependentFilename)) return
@@ -970,7 +965,7 @@ class FileSystem {
       if (isJsxModule(dependentFilename) || matchfile(dependentFilename, this.params.entryFile)) {
         // 如果依赖者是 JSX 组件,触发其 forceUpdate
         // 重新加载该组件模块(清除缓存)
-        const reloadedModule = this.loadModule({
+        const reloadedModule = this.rebuildDependencies(dependentFilename, dependentEntry, () => this.loadModule({
           filename: dependentFilename,
           compiled: decodeURIComponent(dependentEntry.file.compiled),
           dependencies: this.proxyDependencies(dependentFilename),
@@ -978,7 +973,7 @@ class FileSystem {
             dependentEntry.errors.runtime = error
             this.params.onRuntimeError(error, dependentEntry.file)
           }
-        })
+        }))
         
         dependentEntry.module!.__default = reloadedModule.default
         // default 导出被删除时同样报错
@@ -990,17 +985,17 @@ class FileSystem {
         dependentEntry.forceUpdateSet.forEach(fn => fn())
       } else if (isCssModule(dependentFilename)) {
         const previousClassMap = dependentEntry.module.classMap
-        const { module } = loadCssModule({
+        const { module } = this.rebuildDependencies(dependentFilename, dependentEntry, () => loadCssModule({
           file: dependentEntry.file,
           css: this.params.css,
           dependencies: this.proxyDependencies(dependentFilename),
-        })
+        }))
         dependentEntry.module = module
         this.refreshDependents(dependentFilename, nextAncestors, !sameClassMap(previousClassMap, module.classMap))
       } else if (isJsModule(dependentFilename)) {
         // 被 JS 依赖，递归刷新依赖链
         // 重新加载 JS 模块
-        const reloadedModule = this.loadModule({
+        const reloadedModule = this.rebuildDependencies(dependentFilename, dependentEntry, () => this.loadModule({
           filename: dependentFilename,
           compiled: decodeURIComponent(dependentEntry.file.compiled),
           dependencies: this.proxyDependencies(dependentFilename),
@@ -1008,7 +1003,7 @@ class FileSystem {
             dependentEntry.errors.runtime = error
             this.params.onRuntimeError(error, dependentEntry.file)
           }
-        })
+        }))
         
         dependentEntry.module = reloadedModule
 
