@@ -1,3 +1,4 @@
+import { composeLessImports, getCompiledCssContent } from './helpers/runtime-css.mjs'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
@@ -32,7 +33,7 @@ function mount({ strange = false, files = [] } = {}) {
     console,
     window: { __IS_AICODE__: strange, addEventListener() {}, removeEventListener() {} },
     FileWatcher: class { emit() {} },
-    getCompiledCssContent: module => module.cssContent,
+    composeLessImports, getCompiledCssContent,
     hackProxy: () => ({}),
     createHotComponent: ({ entry }) => () => entry.currentImpl(),
     DYNAMIC_MODULE: Symbol('dynamic'),
