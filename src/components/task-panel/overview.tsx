@@ -337,7 +337,7 @@ export default function TaskOverview({ overviews, selection, onFixReview, isVibi
             <ReactFlow nodes={graph.nodes} edges={graph.edges} nodeTypes={nodeTypes} edgeTypes={edgeTypes} nodesDraggable={false} nodesConnectable={false} elementsSelectable={false}
               onInit={setFlow}
               defaultViewport={{ x: 0, y: 0, zoom: 1 }} panOnDrag={false} panOnScroll panOnScrollMode={PanOnScrollMode.Free}
-              zoomOnScroll={false} zoomOnDoubleClick={false} translateExtent={translateExtent} onMove={(_, viewport) => setZoom(viewport.zoom)} minZoom={0.2} maxZoom={2} proOptions={{ hideAttribution: true }} />
+              zoomOnScroll={false} zoomOnPinch={false} zoomOnDoubleClick={false} translateExtent={translateExtent} onMove={(_, viewport) => setZoom(viewport.zoom)} minZoom={1} maxZoom={1} proOptions={{ hideAttribution: true }} />
           </div>}
       </div>}
   </section>
