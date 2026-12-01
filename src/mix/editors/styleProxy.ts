@@ -2123,6 +2123,9 @@ export function genStyleValue(props) {
       }
 
       let globalLessRule: ReturnType<typeof findUniqueGlobalLessRule>;
+      // 之前如果selector在less中以global形式出现，会走到AI修改的逻辑。
+      // 下面这个判断相当于在走AI修改的时候，再判断下这个selector在less文件中是否以global形式来写的。
+      // 如果selector以global形式写，则该less文件里面对应的样式；如果没有找到global的形式，则走原来的AI修改。
       if (
         isAIOnlyNode &&
         !explicitClearPatch &&
