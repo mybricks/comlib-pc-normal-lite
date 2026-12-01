@@ -402,3 +402,62 @@ for (const ext of ['json', 'md']) {
     assert.equal(fs.filesMap['a.ts'].module.default, ext === 'md' ? '2' : 2)
   })
 }
+
+for (const path of [
+  '../../../../../../components/ActionContent',
+  '../../../../../..//components/ActionContent',
+]) {
+  test(`root-escaping path ${path} reports missing instead of loading an existing component`, () => {
+    const consumer = 'pages/detail/Overview.tsx'
+    const fs = runtime([
+      value('components/ActionContent.ts', 42),
+      importing(consumer, '../../components/ActionContent'),
+    ])
+    put(fs, importing(consumer, path))
+    assert.equal(missing(fs).length, 1)
+    assert.match(missing(fs)[0].message, /\.\.\/components\/ActionContent/)
+    assert(!fs.filesMap['components/ActionContent.ts'].dependedBy.has(consumer))
+    assert(!fs.filesMap[consumer].dependencies.has('components/ActionContent.ts'))
+    put(fs, importing(consumer, '../../components/ActionContent'))
+    assert.equal(missing(fs).length, 0)
+    assert.equal(paths(fs).length, 0)
+    assert(fs.filesMap['components/ActionContent.ts'].dependedBy.has(consumer))
+  })
+}
+
+for (const path of ['../../components/ActionContent', '../..//components//ActionContent', './../../components/./ActionContent']) {
+  test(`valid root-relative traversal ${path} resolves during initialization`, () => {
+    const fs = runtime([
+      importing('pages/detail/Overview.ts', path),
+      value('components/ActionContent.ts', 42),
+    ])
+    assert.equal(missing(fs).length, 0)
+    assert.equal(fs.filesMap['pages/detail/Overview.ts'].module.default, 42)
+  })
+}
+
+test('root-level parent traversal does not accidentally match a root-level file', () => {
+  const fs = runtime([value('target.ts'), importing('a.ts', '../target')])
+  assert.equal(missing(fs).length, 1)
+  assert.match(missing(fs)[0].message, /\.\.\/target/)
+  put(fs, importing('a.ts', './target'))
+  assert.equal(paths(fs).length, 0)
+})
+
+test('initialization preserves root escape and never treats it as a dependency on a real root file', () => {
+  const fs = runtime([importing('pages/a.ts', '../../target'), value('target.ts')])
+  assert.equal(missing(fs).length, 1)
+  assert(!fs.filesMap['target.ts'].dependedBy.has('pages/a.ts'))
+})
+
+test('escaping and valid imports by separate files do not share the same placeholder', () => {
+  const fs = runtime([
+    value('target.ts', 4),
+    importing('pages/a.ts', '../../target'),
+    importing('pages/b.ts', '../target'),
+  ])
+  assert.equal(missing(fs).length, 1)
+  assert.equal(fs.filesMap['pages/b.ts'].module.default, 4)
+  fs.delete('pages/a.ts')
+  assert.equal(paths(fs).length, 0)
+})
