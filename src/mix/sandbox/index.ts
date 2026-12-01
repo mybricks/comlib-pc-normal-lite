@@ -1102,7 +1102,7 @@ async function registerSandboxInternal(comId: string): Promise<void> {
         content: decodeURIComponent(file.source),
       }));
   };
-  const updateFiles = async (files: Array<{ path: string; content: string }>) => {
+  const updateFiles = async (files: Array<{ path: string; content: string }>, options) => {
     await updateComponentFiles(
       files.map(({ path: fileName, content }) => ({
         fileName,
@@ -1111,10 +1111,11 @@ async function registerSandboxInternal(comId: string): Promise<void> {
       })),
       comId,
       context,
+      options
     );
     refreshTaskNotification();
   };
-  const deleteFiles = async (paths: string[]) => {
+  const deleteFiles = async (paths: string[], options) => {
     await updateComponentFiles(
       paths.map((fileName) => ({
         fileName,
@@ -1123,6 +1124,7 @@ async function registerSandboxInternal(comId: string): Promise<void> {
       })),
       comId,
       context,
+      options
     );
     refreshTaskNotification();
   };
