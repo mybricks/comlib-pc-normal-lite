@@ -47,6 +47,7 @@ export default function () {
       const styleOverlays = undoRedoManager.getBranchStyleOverlays()
 
       if (update) {
+        console.log('@commitUserActions:update', update, typeof update)
         const componentId = context.component!.params.id
         const sendToAgent = window._sandbox_?.helpers?.sendToAgent
         sendToAgent(componentId, {
