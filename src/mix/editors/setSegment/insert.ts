@@ -30,6 +30,12 @@ interface InsertOptions {
   type: 'before' | 'after' | 'child';
   /** Code to insert. */
   code: InsertCode | (() => InsertCode)
+
+  mode?: 'wireframe'
+  style?: {
+    left: number
+    top: number
+  }
 }
 
 type ResolvedInsertOptions = Omit<InsertOptions, 'code'> & { code: InsertCode }
@@ -262,7 +268,11 @@ const markAIOnlyPreviewRoots = (container: HTMLDivElement) => {
   })
 }
 
-export const createPreview = (code: InsertCode, location?: PreviewSourceLocation): InsertPreview | null => {
+export const createPreview = (
+  code: InsertCode,
+  location?: PreviewSourceLocation,
+  style?: InsertOptions['style'],
+): InsertPreview | null => {
   if (!window.Babel || !code.jsx.trim()) return null
 
   try {
@@ -302,7 +312,14 @@ export const createPreview = (code: InsertCode, location?: PreviewSourceLocation
     } else {
       markAIOnlyPreviewRoots(container)
     }
-    return { container: container.firstElementChild! }
+    const root = container.firstElementChild as HTMLElement | SVGElement | null
+    if (!root) return null
+    if (style) {
+      root.style.left = `${style.left}px`
+      root.style.top = `${style.top}px`
+      root.style.position = 'absolute'
+    }
+    return { container: root }
   } catch (_) {
     console.error('Failed to create insert preview', _)
     return null
@@ -441,6 +458,9 @@ const insert = (options: InsertOptions) => {
   const { type } = options
   if (!options.toEle || (type !== 'before' && type !== 'after' && type !== 'child') || !options.code) return
 
+  const createInsertPreview = (code: InsertCode, location?: PreviewSourceLocation) =>
+    createPreview(code, location, options.mode === 'wireframe' ? options.style : undefined)
+
   const toEle = options.toEle
   if (toEle.nodeType !== Node.ELEMENT_NODE) {
     // 文本节点没有可安全映射到 JSX 元素范围的 data-loc，交给 AI 按文本上下文定位。
@@ -452,7 +472,7 @@ const insert = (options: InsertOptions) => {
     if (!resolvedOptions.code?.jsx?.trim()) return
     const targetLabel = getElementLabel(toEle, '节点')
     const title = `在 ${targetLabel}${type === 'before' ? '前' : type === 'after' ? '后' : '内部'}插入内容`
-    return runInsertByAI(resolvedOptions, createPreview(resolvedOptions.code), title)
+    return runInsertByAI(resolvedOptions, createInsertPreview(resolvedOptions.code), title)
   }
 
   const elementTarget = toEle as HTMLElement
@@ -466,12 +486,12 @@ const insert = (options: InsertOptions) => {
 
   try {
     const locValue = elementTarget.dataset.loc
-    if (!locValue) return runInsertByAI(resolvedOptions, createPreview(code), title)
+    if (!locValue) return runInsertByAI(resolvedOptions, createInsertPreview(code), title)
 
     const shadowRoot = getShadowRoot()
     const sameLocationElements = Array.from(shadowRoot.querySelectorAll<HTMLElement>('[data-loc]'))
       .filter((element) => element.dataset.loc === locValue)
-    if (sameLocationElements.length !== 1) return runInsertByAI(resolvedOptions, createPreview(code), title)
+    if (sameLocationElements.length !== 1) return runInsertByAI(resolvedOptions, createInsertPreview(code), title)
 
     const loc = JSON.parse(locValue)
     const fileName = loc?.files?.jsx
@@ -489,7 +509,7 @@ const insert = (options: InsertOptions) => {
       end <= start ||
       end > source.length
     ) {
-      return runInsertByAI(resolvedOptions, createPreview(code), title)
+      return runInsertByAI(resolvedOptions, createInsertPreview(code), title)
     }
 
     let insertPosition: number
@@ -503,11 +523,11 @@ const insert = (options: InsertOptions) => {
       // source shape, so leave that case to the AI fallback.
       const targetSource = source.slice(start, end)
       if (/\/\s*>$/.test(targetSource)) {
-        return runInsertByAI(resolvedOptions, createPreview(code), title)
+        return runInsertByAI(resolvedOptions, createInsertPreview(code), title)
       }
       const closingTagOffset = targetSource.lastIndexOf('</')
       if (closingTagOffset < 0) {
-        return runInsertByAI(resolvedOptions, createPreview(code), title)
+        return runInsertByAI(resolvedOptions, createInsertPreview(code), title)
       }
       insertPosition = start + closingTagOffset
     }
@@ -515,18 +535,18 @@ const insert = (options: InsertOptions) => {
     const sourceWithJsx = source.slice(0, insertPosition) + jsxInsertion + source.slice(insertPosition)
     const imports = mergeImports(sourceWithJsx, code.import)
     if (!imports || !validateSource(imports.source, fileName)) {
-      return runInsertByAI(resolvedOptions, createPreview(code), title)
+      return runInsertByAI(resolvedOptions, createInsertPreview(code), title)
     }
 
     const finalJsxStart = getPositionAfterPatches(insertPosition, imports.patches)
-    if (finalJsxStart == null) return runInsertByAI(resolvedOptions, createPreview(code), title)
+    if (finalJsxStart == null) return runInsertByAI(resolvedOptions, createInsertPreview(code), title)
     const dataAttributes = collectCompiledDataAttributes(
       imports.source,
       fileName,
       finalJsxStart,
       finalJsxStart + jsxInsertion.length,
     )
-    const preview = createPreview(code, {
+    const preview = createInsertPreview(code, {
       fileName,
       source: imports.source,
       jsxInsertion,
@@ -574,7 +594,7 @@ const insert = (options: InsertOptions) => {
     return { type: 'success', actionId, refElement: preview.container }
   } catch (_) {
     console.error("insert:", _)
-    return runInsertByAI(resolvedOptions, createPreview(code), title)
+    return runInsertByAI(resolvedOptions, createInsertPreview(code), title)
   }
 }
 

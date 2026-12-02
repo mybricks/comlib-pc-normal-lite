@@ -15,6 +15,7 @@ import duplicate from './duplicate'
 export default function () {
   return {
     '@updateSegment'(ctx: any, type: string, options: any) {
+      console.log('@updateSegment', type, options)
       if (type === 'cutTo') {
         return changeOrder(options)
       } else if (type === 'updateText') {
@@ -27,7 +28,8 @@ export default function () {
         return duplicate(options)
       }
     },
-    async '@commitUserActions'() {
+    async '@commitUserActions'(_context, update) {
+      // console.log('@commitUserActions:update', update, typeof update)
 
       if (context.connectToAIRef.disabledHandler?.isDisabled()) {
         // 取消用户操作
@@ -43,6 +45,30 @@ export default function () {
       const chips = aiRequests.flatMap((request) => request.chips)
       const beforeFiles = undoRedoManager.getBranchInitialFiles()
       const styleOverlays = undoRedoManager.getBranchStyleOverlays()
+
+      if (update) {
+        const componentId = context.component!.params.id
+        const sendToAgent = window._sandbox_?.helpers?.sendToAgent
+        sendToAgent(componentId, {
+          // message: message + '\n所有操作都要结合截图进行分析',
+          message: '结合截图进行分析，编码实现',
+          meta: {
+            chips
+          },
+          attachments: [
+            {
+              type: "image",
+              content: update.slice(-1)[0].image,
+              title: '截图'
+            }
+          ],
+          aiRole: 'fast',
+          extra: {
+            from: '@commitUserActions'
+          }
+        })
+        return
+      }
 
       if (!beforeFiles) {
         undoRedoManager.completeBranch()
