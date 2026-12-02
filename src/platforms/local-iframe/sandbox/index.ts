@@ -723,9 +723,9 @@ export function registerSandbox(comId: string) {
       risk: { def: {
         type: 'risk',
         render: (data: { title: string }) => ({ content: taskPanelI18n.riskChipLabel(data?.title ?? '') }),
-        format: ({ message, chips }: { message: string; chips: Array<{ id: string; data?: { title: string; changeId: string; desc: string; file?: string; severity: string; next?: string } }> }) => chips.reduce((result, chip) => {
+        format: ({ message, chips }: { message: string; chips: Array<{ id: string; data?: { title: string; changeId: string; desc: string; file?: string; severity: string; next?: string; cat?: string } }> }) => chips.reduce((result, chip) => {
           const data = chip.data
-          return result.split(`[[chip:${chip.id}]]`).join(data ? taskPanelI18n.riskChipText(data.changeId, data.title, data.desc, data.file ?? '', data.severity, data.next ?? '') : '')
+          return result.split(`[[chip:${chip.id}]]`).join(data ? taskPanelI18n.riskChipText(data.changeId, data.title, data.desc, data.file ?? '', data.severity, data.next ?? '', data.cat ?? '') : '')
         }, message),
       } },
       ['element-move']: {

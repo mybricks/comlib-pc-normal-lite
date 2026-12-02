@@ -15,12 +15,15 @@ const breakAfterSemicolon = (value: string) => value.replace(/；(?=\S)/g, '；\
 export type ChangeKind = 'function' | 'component' | 'page' | 'endpoint' | 'config' | 'data'
 const KINDS: ChangeKind[] = ['function', 'component', 'page', 'endpoint', 'config', 'data']
 type OverviewDef = { id: string; title: string; kind: ChangeKind; file?: string; symbol?: string; route?: string; desc?: string; parent?: string[] }
+type ReviewCategory = 'func' | 'arch' | 'perf' | 'sec'
+const REVIEW_CATEGORIES: ReviewCategory[] = ['func', 'arch', 'perf', 'sec']
 type ReviewSeverity = 'block' | 'critical' | 'suggest'
 type ReviewAction = 'ai_fix' | 'prod_decide' | 'dev_collab'
-type ReviewCheck = { title: string; severity: ReviewSeverity; desc: string; action?: ReviewAction; next?: string }
+type ReviewCheck = { title: string; cat?: ReviewCategory; severity: ReviewSeverity; desc: string; action?: ReviewAction; next?: string }
 type OverviewNode = { id: string; ref: string; desc: string; tasks: string[]; type: ChangeKind; file?: string; route?: string; checks?: ReviewCheck[] }
 type OverviewDocument = { root: { title: string }; defs: OverviewDef[]; changes: OverviewNode[] }
 export type OverviewSelection = { kind: 'task'; id: string } | { kind: 'unlinked'; id: string } | null
+const categoryLabel = (category: ReviewCategory) => ({ func: i18n.reviewCategoryCorrectness, arch: i18n.reviewCategoryArchitecture, perf: i18n.reviewCategoryPerformance, sec: i18n.reviewCategorySecurity })[category]()
 const severityLabel = (severity: ReviewSeverity) => ({ block: i18n.severityBlock, critical: i18n.severityCritical, suggest: i18n.severitySuggest })[severity]()
 const actionLabel = (action: ReviewAction) => ({ ai_fix: i18n.reviewActionAiFix, prod_decide: i18n.reviewActionProduct, dev_collab: i18n.reviewActionDev })[action]()
 
@@ -96,14 +99,15 @@ function parseOverview(content: string): OverviewDocument {
       checks = entry.checks.map((value: unknown, checkIndex: number) => {
         const checkPath = `${path}.checks[${checkIndex}]`
         const check = requireObject(value, checkPath)
-        checkKeys(check, ['title', 'severity', 'desc', 'action', 'next'], checkPath)
+        checkKeys(check, ['title', 'cat', 'severity', 'desc', 'action', 'next'], checkPath)
         requireText(check.title, `${checkPath}.title`)
+        if (check.cat !== undefined && !REVIEW_CATEGORIES.includes(check.cat)) fail(i18n.overviewErrorEnum(`${checkPath}.cat`, REVIEW_CATEGORIES.join(' / ')))
         if (!['block', 'critical', 'suggest'].includes(check.severity)) fail(i18n.overviewErrorEnum(`${checkPath}.severity`, 'block / critical / suggest'))
         requireText(check.desc, `${checkPath}.desc`)
         const actionAliases: Record<string, ReviewAction> = { ai_fix: 'ai_fix', prod_decide: 'prod_decide', dev_collab: 'dev_collab', product_decision: 'prod_decide', dev_collaboration: 'dev_collab' }
         if (check.action !== undefined && (typeof check.action !== 'string' || !Object.prototype.hasOwnProperty.call(actionAliases, check.action))) fail(i18n.overviewErrorEnum(`${checkPath}.action`, 'ai_fix / prod_decide / dev_collab'))
         if (check.next !== undefined) requireText(check.next, `${checkPath}.next`)
-        return { title: check.title, severity: check.severity, desc: check.desc, action: check.action === undefined ? undefined : actionAliases[check.action], next: check.next }
+        return { title: check.title, cat: check.cat, severity: check.severity, desc: check.desc, action: check.action === undefined ? undefined : actionAliases[check.action], next: check.next }
       })
     }
     const def = defs.get(entry.ref)!
@@ -223,13 +227,13 @@ function ReviewNode({ data }: NodeProps<ChangeRowData>) {
     const componentId = context.comId ?? context.component?.params?.id
     ;(context.plugins as any)?.showAIDialog?.()
     if (typeof appendToSender !== 'function' || !componentId) return
-    const chip = { id: randomUUID(), type: 'risk', label: i18n.riskChipLabel(check.title), data: { title: check.title, desc: check.desc, severity: check.severity, next: check.next, changeId: data.change.id, file: data.def.file } }
+    const chip = { id: randomUUID(), type: 'risk', label: i18n.riskChipLabel(check.title), data: { title: check.title, desc: check.desc, cat: check.cat ? categoryLabel(check.cat) : undefined, severity: check.severity, next: check.next, changeId: data.change.id, file: data.def.file } }
     appendToSender(componentId, { message: `[[chip:${chip.id}]]`, meta: { chips: [chip] }, animation: true })
   }
   return <article className={`${css['change-view-analysis']} nodrag nopan`}>
     <Handle type="target" position={Position.Left} />
     {checks !== undefined && <div className={css['review-results']}>
-        {checks.map((check, index) => <div className={css['audit-item']} data-severity={check.severity} key={index}><div className={css['audit-heading']}><span className={css['audit-status']}>{severityLabel(check.severity)}</span><strong>{check.title}</strong><button type="button" className={css['audit-add-chat']} disabled={data.isVibing} title={i18n.addToChat()} aria-label={i18n.addToChat()} onClick={() => addFindingToChat(check)}><svg viewBox="0 0 16 16" width="16" height="16" fill="currentColor" aria-hidden="true"><path d="M13.106 7.222c0-2.967-2.249-5.032-5.482-5.032-3.35 0-5.646 2.318-5.646 5.702 0 3.493 2.235 5.708 5.762 5.708.862 0 1.689-.123 2.304-.335v-.862c-.43.199-1.354.328-2.29.328-2.926 0-4.813-1.88-4.813-4.798 0-2.844 1.921-4.881 4.594-4.881 2.735 0 4.608 1.688 4.608 4.156 0 1.682-.554 2.769-1.416 2.769-.492 0-.772-.28-.772-.76V5.206H8.923v.834h-.11c-.266-.595-.881-.964-1.6-.964-1.4 0-2.378 1.162-2.378 2.823 0 1.737.957 2.809 2.379 2.809.8 0 1.415-.39 1.709-1.087h.11c.081.67.703 1.148 1.503 1.148 1.572 0 2.57-1.415 2.57-3.643zm-7.177.704c0-1.197.54-1.907 1.456-1.907.93 0 1.524.738 1.524 1.907S8.308 9.84 7.371 9.84c-.895 0-1.442-.725-1.442-1.914z" /></svg></button></div><div className={css['audit-description']}>{breakAfterSemicolon(check.desc)}</div>{check.action && <div className={css['audit-next']}><span className={css['audit-next-label']}>{i18n.reviewNextStep()}</span>{check.action === 'ai_fix' ? <button type="button" className={`${css['audit-action']} ${css['audit-action-button']} nodrag nopan`} disabled={data.isVibing} title={i18n.reviewAiFixLabel()} aria-label={i18n.reviewAiFixLabel()} onClick={() => data.onFixReview(i18n.reviewAiFixMessage(data.taskId, data.change.id, check.title))}>{actionLabel(check.action)}<svg viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M2.5 6h7M6.5 3l3 3-3 3" /></svg></button> : <span className={css['audit-action']}>{actionLabel(check.action)}</span>}{check.action === 'prod_decide' && check.next && <span className={css['audit-description']}>{breakAfterSemicolon(check.next)}</span>}</div>}</div>)}
+        {checks.map((check, index) => <div className={css['audit-item']} data-severity={check.severity} key={index}><div className={css['audit-heading']}><span className={css['audit-status']}>{severityLabel(check.severity)}</span><span className={css['audit-title']}><strong>{check.title}</strong>{check.cat && <span className={css['audit-category']}>{categoryLabel(check.cat)}</span>}</span><button type="button" className={css['audit-add-chat']} disabled={data.isVibing} title={i18n.addToChat()} aria-label={i18n.addToChat()} onClick={() => addFindingToChat(check)}><svg viewBox="0 0 16 16" width="16" height="16" fill="currentColor" aria-hidden="true"><path d="M13.106 7.222c0-2.967-2.249-5.032-5.482-5.032-3.35 0-5.646 2.318-5.646 5.702 0 3.493 2.235 5.708 5.762 5.708.862 0 1.689-.123 2.304-.335v-.862c-.43.199-1.354.328-2.29.328-2.926 0-4.813-1.88-4.813-4.798 0-2.844 1.921-4.881 4.594-4.881 2.735 0 4.608 1.688 4.608 4.156 0 1.682-.554 2.769-1.416 2.769-.492 0-.772-.28-.772-.76V5.206H8.923v.834h-.11c-.266-.595-.881-.964-1.6-.964-1.4 0-2.378 1.162-2.378 2.823 0 1.737.957 2.809 2.379 2.809.8 0 1.415-.39 1.709-1.087h.11c.081.67.703 1.148 1.503 1.148 1.572 0 2.57-1.415 2.57-3.643zm-7.177.704c0-1.197.54-1.907 1.456-1.907.93 0 1.524.738 1.524 1.907S8.308 9.84 7.371 9.84c-.895 0-1.442-.725-1.442-1.914z" /></svg></button></div><div className={css['audit-description']}>{breakAfterSemicolon(check.desc)}</div>{check.action && <div className={css['audit-next']}><span className={css['audit-next-label']}>{i18n.reviewNextStep()}</span>{check.action === 'ai_fix' ? <button type="button" className={`${css['audit-action']} ${css['audit-action-button']} nodrag nopan`} disabled={data.isVibing} title={i18n.reviewAiFixLabel()} aria-label={i18n.reviewAiFixLabel()} onClick={() => data.onFixReview(i18n.reviewAiFixMessage(data.taskId, data.change.id, check.title))}>{actionLabel(check.action)}<svg viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M2.5 6h7M6.5 3l3 3-3 3" /></svg></button> : <span className={css['audit-action']}>{actionLabel(check.action)}</span>}{(check.action === 'prod_decide' || check.action === 'dev_collab') && check.next && <span className={css['audit-description']}>{breakAfterSemicolon(check.next)}</span>}</div>}</div>)}
       </div>}
   </article>
 }
