@@ -540,10 +540,13 @@ function getElementLabeForAiRequest(ele: Element | Node) {
   const element = ele as Element
   const zoneSelector = element.getAttribute('data-zone-selector')
   const tagName = element.tagName.toLowerCase()
-  if (zoneSelector) {
-    const selector = JSON.parse(zoneSelector)[0].split(' ').slice(-1)
-    return `${tagName}${selector}`
-  }
+
+  try {
+    if (zoneSelector) {
+      const selector = JSON.parse(zoneSelector)[0].split(' ').slice(-1)
+      return `${tagName}${selector}`
+    }
+  } catch {}
 
   return `${tagName}${Array.from(element.classList).slice(-1) || ''}`
 }
