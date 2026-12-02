@@ -199,6 +199,20 @@ const isJsonModule = (filename: string): boolean => {
   return filename.endsWith('.json')
 }
 
+/** 保留越过虚拟项目根目录的 ..，避免错误路径被截断后命中真实文件。 */
+const resolveRelativePath = (filename: string, specifier: string): string => {
+  const segments = filename.split('/').slice(0, -1).filter(Boolean)
+  for (const segment of specifier.split('/')) {
+    if (!segment || segment === '.') continue
+    if (segment === '..' && segments.length && segments[segments.length - 1] !== '..') {
+      segments.pop()
+    } else {
+      segments.push(segment)
+    }
+  }
+  return segments.join('/')
+}
+
 const resolveFilename = (filename: string, filesMap: FilesMap, tempFilesMap: FilesMap) => {
   const candidates = [filename, ...RESOLVE_EXTENSIONS.flatMap(ext => [
     filename + ext,
@@ -393,14 +407,7 @@ class FileSystem {
           // 先处理依赖
           const deps = extractDeps(decodeURIComponent(file.compiled), file.filename)
           for (const dep of deps) {
-            // 将相对路径解析为真实文件名
-            let currentPath = file.filename.split('/')
-            currentPath = currentPath.slice(0, currentPath.length - 1)
-            dep.split('/').forEach((seg) => {
-              if (seg === '..') currentPath.pop()
-              else if (seg !== '.') currentPath.push(seg)
-            })
-            const resolvedPath = currentPath.join('/')
+            const resolvedPath = resolveRelativePath(file.filename, dep)
             // 尝试精确匹配或加后缀匹配
             const resolvedFile = fileMap[resolvedPath] ?? RESOLVE_EXTENSIONS.reduce<Files[0] | undefined>((found, ext) => {
               return found ?? fileMap[resolvedPath + ext] ?? fileMap[resolvedPath + '/index' + ext]
@@ -865,20 +872,7 @@ class FileSystem {
           }
         }
 
-        let currentPath = filename.split('/');
-        currentPath = currentPath.slice(0, currentPath.length - 1)
-        const targetPath = key.split('/');
-
-        targetPath.forEach((path) => {
-          if (path === ".") {
-          } else if (path === "..") {
-            currentPath.pop();
-          } else {
-            currentPath.push(path)
-          }
-        })
-
-        return that.get(currentPath.join('/'), { from: filename })
+        return that.get(resolveRelativePath(filename, key), { from: filename })
       }
     })
   }

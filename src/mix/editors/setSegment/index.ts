@@ -11,10 +11,13 @@ import {
 } from '../visualEditCommit'
 import insert from './insert'
 import duplicate from './duplicate'
+import wireframe from './wireframe.md'
+console.log('wireframe', wireframe)
 
 export default function () {
   return {
     '@updateSegment'(ctx: any, type: string, options: any) {
+      console.log('@updateSegment', type, options)
       if (type === 'cutTo') {
         return changeOrder(options)
       } else if (type === 'updateText') {
@@ -27,7 +30,8 @@ export default function () {
         return duplicate(options)
       }
     },
-    async '@commitUserActions'() {
+    async '@commitUserActions'(_context, update) {
+      // console.log('@commitUserActions:update', update, typeof update)
 
       if (context.connectToAIRef.disabledHandler?.isDisabled()) {
         // 取消用户操作
@@ -43,6 +47,36 @@ export default function () {
       const chips = aiRequests.flatMap((request) => request.chips)
       const beforeFiles = undoRedoManager.getBranchInitialFiles()
       const styleOverlays = undoRedoManager.getBranchStyleOverlays()
+
+      if (update) {
+        console.log('@commitUserActions:update', update)
+        console.log('aiRequests', aiRequests)
+        /**
+         * desc: Array<{ curParentEle: dom, oriEle: dom, desc: string }>;
+         * image: string; base 64
+         */
+        const componentId = context.component!.params.id
+        const sendToAgent = window._sandbox_?.helpers?.sendToAgent
+        sendToAgent(componentId, {
+          // message: message + '\n所有操作都要结合截图进行分析',
+          message: wireframe,
+          // meta: {
+          //   chips
+          // },
+          attachments: [
+            {
+              type: "image",
+              content: update.image,
+              title: '截图'
+            }
+          ],
+          aiRole: 'fast',
+          extra: {
+            from: '@commitUserActions'
+          }
+        })
+        return
+      }
 
       if (!beforeFiles) {
         undoRedoManager.completeBranch()

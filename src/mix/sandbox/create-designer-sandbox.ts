@@ -44,14 +44,14 @@ export function createDesignerSandbox(
       const requested = new Set(paths)
       return (await source.getFiles()).filter((file) => requested.has(file.path))
     },
-    async write(file: DesignerFile) {
-      await source.updateFiles([file])
+    async write(file: DesignerFile, options) {
+      await source.updateFiles([file], options)
     },
-    writeFiles: (files: DesignerFile[]) => source.updateFiles(files),
-    async remove(path: string) {
-      await source.deleteFiles([path])
+    writeFiles: (files: DesignerFile[], options) => source.updateFiles(files, options),
+    async remove(path: string, options) {
+      await source.deleteFiles([path], options)
     },
-    removeFiles: (paths: string[]) => source.deleteFiles(paths),
+    removeFiles: (paths: string[], options) => source.deleteFiles(paths, options),
   }
 
   return { files, commands: createFileCommands(files) }

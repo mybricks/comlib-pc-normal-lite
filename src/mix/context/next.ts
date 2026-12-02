@@ -313,7 +313,7 @@ class Context {
   }
 
   /** 更新文件 */
-  updateFile({ fileName, content, type, noUpdateFileSystem, updateSource }: any) {
+  updateFile({ fileName, content, type, noUpdateFileSystem, updateSource }: any, options?: any) {
     // 现在只有 jsx、less、js 三种文件
     const aiCom = this.component!
 
@@ -655,6 +655,11 @@ class Context {
     }
 
     aiCom.events?.emit('fileChange', null);
+    if (options?.init) {
+      // 初始化不触发变更
+      return
+    }
+
     (window as any)._mybricksOnEdit_?.();
     aiComParams?.notify?.edit();
   }

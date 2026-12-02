@@ -798,6 +798,50 @@ export default function createSetStyleHandler(
   let previewInlineSnapshots: InlineStyleSnapshot[] = []
   let temporaryPreviewRules: CSSStyleRule[] = []
   let pendingImplicitStyleUpdate: { ctx: any; params: any } | null = null
+  let wireframeEdit: { ele: HTMLElement; initialCssText: string } | null = null
+
+  const handleWireframeStyle = (ctx: any, params: any) => {
+    const { state } = params
+    if (!['start', 'ing', 'moving', 'finish'].includes(state)) return
+
+    if (state === 'start' || !wireframeEdit) {
+      const target = getEle(ctx, params)
+      wireframeEdit = { ele: target, initialCssText: target.style.cssText }
+    }
+    if (state === 'start') return
+
+    const { ele: target, initialCssText } = wireframeEdit
+    const nextStyle = getStyle(ctx, params)
+    Object.entries(nextStyle ?? {}).forEach(([key, value]) => {
+      const cssProp = convertCamelToHyphen(key)
+      const next = splitStyleValueAndPriority(stringifyStyleValue(value))
+      target.style.setProperty(cssProp, next.value, next.priority || target.style.getPropertyPriority(cssProp))
+    })
+    if (state !== 'finish') return
+
+    const nextCssText = target.style.cssText
+    wireframeEdit = null
+    if (nextCssText === initialCssText) return
+
+    const actionId = randomUUID()
+    const title = getStyleActionTitle(target)
+    // 保存完整声明，撤销时同时恢复简写属性、声明顺序和 !important。
+    undoRedoManager.executeBranch({
+      execute() {
+        target.style.cssText = nextCssText
+        context.component!.actions.addUserAction({
+          id: actionId,
+          type: 'update-style',
+          title,
+          refElement: target,
+        })
+      },
+      undo() {
+        target.style.cssText = initialCssText
+        context.component!.actions.removeUserAction(actionId)
+      },
+    })
+  }
 
   const findStyleRule = (sheet: CSSStyleSheet, selector: string) => {
     return Array.from(sheet.cssRules).find((rule): rule is CSSStyleRule => {
@@ -957,6 +1001,10 @@ export default function createSetStyleHandler(
      *  - 否则 只修改当前元素样式
      */
     try {
+      if (params.mode === 'wireframe') {
+        handleWireframeStyle(ctx, params)
+        return
+      }
       if (state === 'start') {
         clearPreviewStyles()
         isStart = false

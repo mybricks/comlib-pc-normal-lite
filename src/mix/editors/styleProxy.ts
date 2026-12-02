@@ -9,6 +9,7 @@ import { getElementLabel, buildElementStyleUpdateAiRequest, buildElementImageUpd
 import { patchJsxInlineStyle, patchDataStyleInfo, injectStyleAttrIntoJSX, appendToInlineStyleAttr, removeFromInlineStyleAttr, StyleInfoEntry,removeInlineStylePropertiesByRange, rewriteInlineShorthandStyle, isInlineShorthandProperty } from './style/helpers/patchJsxInlineStyle'
 import { resolveLessFilePath } from './style/helpers/resolveLessFilePath'
 import { createResolvedLessRulePatcher } from './style/helpers/createResolvedLessRulePatcher'
+import { findUniqueGlobalLessRule } from './style/helpers/findUniqueGlobalLessRule'
 import { createFreedomPlanWithInline } from './style/helpers/createFreedomPlanWithInline'
 import type { FreedomPlan } from './style/helpers/createFreedomPlanWithInline'
 import { createInlineStyleHistory } from './style/helpers/createInlineStyleHistory'
@@ -2119,6 +2120,50 @@ export function genStyleValue(props) {
       if (explicitClearPatch && !clearsAIPreview) {
         // unset 留在写入项里，null 对应的属性交给 deletions 删除。
         value = explicitClearPatch.writes;
+      }
+
+      let globalLessRule: ReturnType<typeof findUniqueGlobalLessRule>;
+      // 之前如果selector在less中以global形式出现，会走到AI修改的逻辑。
+      // 下面这个判断相当于在走AI修改的时候，再判断下这个selector在less文件中是否以global形式来写的。
+      // 如果selector以global形式写，则该less文件里面对应的样式；如果没有找到global的形式，则走原来的AI修改。
+      if (
+        isAIOnlyNode &&
+        !explicitClearPatch &&
+        !isScopedRuleWrite &&
+        !hasDragInsert &&
+        rawSelector !== 'inline'
+      ) {
+        // 本次要修改的属性，是否已经有行内样式。
+        const hasInlineStyle = Object.keys(value).some(key => {
+          const property = convertCamelToHyphen(key);
+          return !!(ele as HTMLElement | null)?.style?.getPropertyValue(property);
+        });
+
+        if (!hasInlineStyle) {
+          globalLessRule = findUniqueGlobalLessRule(
+            aiComParams?.data?.files,
+            demangleHashedSelector(rawSelector),
+            ele,
+            { expandNestedSelector, extractOriginalClassName },
+          );
+        }
+      }
+
+      if (globalLessRule) {
+        // 直接使用已匹配的源码位置完成写入，后面的普通定位和 AI 分流保持原样。
+        const rule = patchLessRule(globalLessRule.cssObj, {
+          rawSelector, fullSelector: globalLessRule.selector, ele, eleClassList,
+          nestedCandidate: globalLessRule.nestedCandidate, value, lessValue: value,
+        });
+        if (rule) {
+          deleteLessProperties(rule.targetStyle, filterExpandedDeletions(deletions, value));
+          removeEmptyLessRule(rule);
+          updateStyleFileInBranch({
+            path: globalLessRule.path, previous: globalLessRule.previous,
+            current: stringifyLess(globalLessRule.cssObj), ele,
+          });
+          return;
+        }
       }
 
       // AI 节点的普通修改仍按原来的方式预览；本次补上已确认属于预览的清除操作。

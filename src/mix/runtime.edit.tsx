@@ -140,7 +140,7 @@ const dataCompatible = (props) => {
   ],
   breakpoints: [],
 });
-` })
+` }, { init: true })
 
           data.files.unshift({
             fileName: "app.config.ts",
@@ -195,19 +195,19 @@ const dataCompatible = (props) => {
           }
 
 
-          context.updateFile({ fileName: file.fileName, content: decodeURIComponent(file.source) })
+          context.updateFile({ fileName: file.fileName, content: decodeURIComponent(file.source) }, { init: true })
         })
       } else if (mode === 'react-native') {
         data.files.forEach((file) => {
-          context.updateFile({ fileName: file.fileName, content: decodeURIComponent(file.source) })
+          context.updateFile({ fileName: file.fileName, content: decodeURIComponent(file.source) }, { init: true })
         })
       } else {
         data.files.forEach((file) => {
-          context.updateFile({ fileName: file.fileName, content: decodeURIComponent(file.source) })
+          context.updateFile({ fileName: file.fileName, content: decodeURIComponent(file.source) }, { init: true })
         })
         // data.files.forEach((file) => {
         //   if (file.fileName.endsWith('.less')) {
-        //     context.updateFile({ fileName: file.fileName, content: decodeURIComponent(file.source) })
+        //     context.updateFile({ fileName: file.fileName, content: decodeURIComponent(file.source) }, { init: true })
         //   }
         // })
       }
