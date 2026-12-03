@@ -45,13 +45,6 @@ export default function () {
         return false
       }
 
-      // 提交用户操作
-      const aiRequests = undoRedoManager.getBranchAIRequests()
-      const message = aiRequests.map((request) => request.message).join('\n')
-      const chips = aiRequests.flatMap((request) => request.chips)
-      const beforeFiles = undoRedoManager.getBranchInitialFiles()
-      const styleOverlays = undoRedoManager.getBranchStyleOverlays()
-
       if (update) {
         console.log('@commitUserActions:update', update)
         // console.log('aiRequests', aiRequests)
@@ -100,8 +93,16 @@ export default function () {
             from: '@commitUserActions'
           }
         })
-        return
+        undoRedoManager.completeBranch()
+        return true
       }
+
+      // 提交用户操作
+      const aiRequests = undoRedoManager.getBranchAIRequests()
+      const message = aiRequests.map((request) => request.message).join('\n')
+      const chips = aiRequests.flatMap((request) => request.chips)
+      const beforeFiles = undoRedoManager.getBranchInitialFiles()
+      const styleOverlays = undoRedoManager.getBranchStyleOverlays()
 
       if (!beforeFiles) {
         undoRedoManager.completeBranch()
@@ -144,6 +145,7 @@ export default function () {
       return true
     },
     '@cancelUserActions'(...args) {
+      console.log('@cancelUserActions', args)
       // 取消用户操作
       undoRedoManager.cancelBranch()
       return true
