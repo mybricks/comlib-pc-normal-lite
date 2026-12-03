@@ -202,17 +202,31 @@ export function transformLess(code, filename: string) {
                 },
               )
 
+              // 例：.pagination { :global { .ant-pagination-item { a { color: red; } }
+              // .ant-pagination-next { border-radius: 0; } } } → 两条分页规则仍为同级，
+              // next 不会多出 item 祖先。字符串、注释仍用占位符保护，只移除配对的外层括号。
+              while ((bm = braceRegex.exec(processed)) !== null) {
+                let depth = 1
+                let i = bm.index + bm[0].length
+                while (i < processed.length && depth > 0) {
+                  if (processed[i] === '{') depth++
+                  else if (processed[i] === '}') depth--
+                  i++
+                }
+                // 未闭合的 :global 块保留原文，交给 Less 报语法错误。
+                if (depth !== 0) break
+                processed = processed.slice(0, bm.index)
+                  + processed.slice(bm.index + bm[0].length, i - 1)
+                  + processed.slice(i)
+                // 从移除外壳的位置继续，处理块内部嵌套的 :global。
+                braceRegex.lastIndex = bm.index
+              }
+
               // Step 4: 还原所有占位符
               processed = processed.replace(/__LESS_PLACEHOLDER_(\d+)__/g, (_, idx) => placeholders[Number(idx)])
 
               // Remove :global(...) wrapper, keep inner content
               processed = processed.replace(/:global\s*\(([^)]*)\)/g, '$1')
-
-              // Remove :global { ... } wrapper, keep inner block content
-              processed = processed.replace(/:global\s*\{([\s\S]*?)\}/g, (match, inner) => {
-                // Unwrap: remove the outer braces but keep the inner rules
-                return inner
-              })
 
               return processed
             },
