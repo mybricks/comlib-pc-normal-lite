@@ -44,7 +44,7 @@ export function extractMissingFiles(tempFilesMap: Record<string, any>): Record<s
     while (current !== previous) {
       previous = current
       // 移除 .jsx/.tsx/.js/.ts 扩展名
-      current = current.replace(/\.(jsx?|tsx?)$/, '')
+      current = current.replace(/\.(jsx?|tsx?|vue)$/, '')
       // 移除 /index 后缀
       current = current.replace(/\/index$/, '')
     }

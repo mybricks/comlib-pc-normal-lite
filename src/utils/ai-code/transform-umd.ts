@@ -1,3 +1,4 @@
+import { loadBabel } from './load-babel'
 import babelPlugin from './plugins/babelPlugin'
 import { getValidatorPlugins } from '../../mix/availableLibraries'
 import functionPropsPlugin from './plugins/functionPropsPlugin'
@@ -324,28 +325,6 @@ function decodeCssIdentifier(value: string): string {
     const codePoint = Number.parseInt(hex, 16)
     return codePoint === 0 || codePoint > 0x10FFFF ? '\uFFFD' : String.fromCodePoint(codePoint)
   })
-}
-
-async function requireFromCdn(cdnUrl) {
-  return new Promise((resolve, reject) => {
-    const el = document.createElement('script');
-    el.src = cdnUrl
-    document.body.appendChild(el)
-    el.onload = () => {
-      resolve(true)
-    }
-    el.onerror = () => {
-      reject(new Error(`加载${cdnUrl}失败`))
-    }
-  })
-}
-
-async function loadBabel() {
-  if (window?.Babel) {
-    return
-  }
-
-  await requireFromCdn('https://f2.beckwai.com/udata/pkg/eshop/fangzhou/asset/babel/standalone/7.24.7/babel.min.js')
 }
 
 export function uuid(pre = 'u_', len = 6) {

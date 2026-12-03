@@ -1,3 +1,4 @@
+import { vueRuntime } from '../../vue-runtime'
 import { useMemo } from 'react'
 import { createMyBricksTesting } from './mybricks-testing'
 import type { MyBricksTesting } from './mybricks-testing'
@@ -109,6 +110,7 @@ const useDependencies = (params: Params) => {
         pre[key] = value.module
         return pre;
       }, {}),
+      'vue': vueRuntime,
       'mybricks': mybricks,
       'mybricks/testing': createMyBricksTestingModule
     }

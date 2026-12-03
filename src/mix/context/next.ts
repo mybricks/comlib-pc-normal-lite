@@ -1,3 +1,4 @@
+import { transformVue } from '../../utils/ai-code/transform-vue'
 import { Events } from "../../utils/events";
 import { FileSystem } from "../../utils/ai-code/render/next-runtime/utils";
 import { transformTsx, transformLess } from "../../utils/ai-code/transform-umd";
@@ -341,7 +342,7 @@ class Context {
       }
       aiComParams.data._errors = aiComParams.data._errors.filter(err => err.file !== fileName);
 
-      if ( ['jsx', 'tsx'].includes(suffix)) {
+      if ( ['jsx', 'tsx', 'vue'].includes(suffix)) {
         this.notifyChanged(fileName, 'delete')
       }
       if (isMybricksGraphFile(fileName, configDirName)) {
@@ -369,10 +370,13 @@ class Context {
       switch (suffix) {
         case 'jsx':
         case 'tsx':
+        case 'vue':
           try {
             // 先检查固定目录；目录不存在时完全跳过 YAML 文档查找。
             const hasGraphFiles = hasMybricksGraphDirectory(files, configDirName) && hasMybricksGraphFile(files, configDirName)
-            const { transformCode, jsDocMap } = transformTsx(content, { fileName });
+            const { transformCode, jsDocMap } = fileName.endsWith('.vue')
+              ? transformVue(content, fileName)
+              : transformTsx(content, { fileName });
             const transformJsDoc = Object.fromEntries(jsDocMap)
             const graphEntry = hasGraphFiles
               ? findGraphForSourceFile(fileName, files, configDirName)

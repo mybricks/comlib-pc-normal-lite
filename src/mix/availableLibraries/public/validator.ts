@@ -5,6 +5,7 @@ import type { LibraryValidator, ValidateContext } from '../types';
  * 内置依赖白名单（由平台注入，无需安装）。
  */
 const BUILTIN_LIBRARIES: readonly string[] = [
+  'vue',
   'mybricks',
   'mybricks/testing',
 ];

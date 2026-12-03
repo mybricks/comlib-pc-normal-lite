@@ -49,7 +49,7 @@ const missing = fs => fs.getErrors().filter(e => e.type === '相对引用错误'
 const paths = fs => Object.keys(fs.tempFilesMap)
 const importsOf = (fs, filename) => [...fs.filesMap[filename].dependencies].sort()
 
-for (const ext of ['js', 'ts', 'jsx', 'tsx']) {
+for (const ext of ['js', 'ts', 'jsx', 'tsx', 'vue']) {
   for (const directory of [false, true]) {
     const target = directory ? `missing/index.${ext}` : `missing.${ext}`
     test(`completing extensionless import with ${target} clears all aliases`, () => {

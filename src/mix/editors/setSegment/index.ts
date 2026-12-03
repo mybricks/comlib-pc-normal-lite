@@ -47,12 +47,32 @@ export default function () {
       const chips = aiRequests.flatMap((request) => request.chips)
       const beforeFiles = undoRedoManager.getBranchInitialFiles()
       const styleOverlays = undoRedoManager.getBranchStyleOverlays()
+      console.log('message', message)
+      console.log('chips', chips)
 
       if (update) {
         console.log('@commitUserActions:update', update)
         console.log('aiRequests', aiRequests)
+        // export function buildElementDeleteAiRequest({ ele }: { ele: Element }) {
+        //   const chip = {
+        //     id: createChatChipId(),
+        //     label: getElementLabeForAiRequest(ele),
+        //     type: 'dom',
+        //     data: {
+        //       ele,
+        //       info: buildDomChipInfo(ele)
+        //     }
+        //   }
+        
+        //   return {
+        //     type: 'element-delete',
+        //     message: copy.delete(`[[chip:${chip.id}]]`),
+        //     chips: [chip]
+        //   }
+        // }
+        return
         /**
-         * desc: Array<{ curParentEle: dom, oriEle: dom, desc: string }>;
+         * labelDesc: Array<{ content: stirng; index: number; oriDom: dom }>
          * image: string; base 64
          */
         const componentId = context.component!.params.id

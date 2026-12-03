@@ -1,3 +1,4 @@
+import VueHost from './VueHost'
 import React, { memo, useReducer, useLayoutEffect } from 'react'
 // [TODO] 循环引用
 import type { FilesMap } from '../fileSystem'
@@ -58,7 +59,9 @@ const genHotComponent = ({
           console.error('[ErrorBoundary:_onError_]', err)
         }}
       >
-        <Impl {...props}/>
+        {entry.file.filename.endsWith('.vue')
+          ? <VueHost component={Impl} revision={resetKey} onError={onRuntimeError} onRendered={onRendered} />
+          : <Impl {...props}/>}
       </ErrorBoundary>
     )
   }) 

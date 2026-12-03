@@ -39,6 +39,7 @@ function createRuntimeLogger() {
 
 class Config {
   getEntryFile() {
+    return 'App.vue'
     const componentRuntime = window._sandbox_.config.componentRuntime
 
     if (!componentRuntime) {
@@ -475,7 +476,46 @@ class Config {
   }
 
   getInitialFiles() {
-    return (window as any)._sandbox_?.config?.componentRuntime?.initialFiles
+    return [
+      {
+        fileName: 'App.vue',
+        source: encodeURIComponent(`<script setup lang="ts">
+import { ref } from 'vue'
+import Counter from './Counter.vue'
+const title = ref('Vue 3 渲染示例')
+</script>
+
+<template>
+  <main class="page">
+    <h1>{{ title }}</h1>
+    <Counter />
+  </main>
+</template>
+
+<style scoped>
+.page { padding: 24px; font-family: sans-serif; }
+h1 { color: #35495e; }
+</style>
+`)
+      },
+      {
+        fileName: 'Counter.vue',
+        source: encodeURIComponent(`<script setup lang="ts">
+import { ref } from 'vue'
+const count = ref(0)
+</script>
+
+<template>
+  <button @click="count++">点击次数：{{ count }}</button>
+</template>
+
+<style scoped>
+button { padding: 8px 16px; border: 0; border-radius: 6px; background: #42b883; color: white; cursor: pointer; }
+</style>
+`)
+      }
+    ]
+    // return (window as any)._sandbox_?.config?.componentRuntime?.initialFiles
   }
 }
 

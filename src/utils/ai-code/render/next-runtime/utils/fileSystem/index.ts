@@ -92,10 +92,9 @@ const loadModule = (params: LoadModuleParams): ModuleExports => {
       }
     }
 
-    // if (!result) {
-    // TODO
-    //   console.log('找不到依赖', packageName)
-    // }
+    if (result == null) {
+      throw new Error(`[${filename}] 运行时依赖 '${packageName}' 未注入，请检查宿主依赖配置`)
+    }
 
     if (result[DYNAMIC_MODULE] === DYNAMIC_MODULE) {
       return result({ id: filename, logger: dependencies.mybricks.logger })
@@ -132,7 +131,7 @@ const loadModule = (params: LoadModuleParams): ModuleExports => {
 }
 
 const JSX_MODULE_EXTENSIONS = ['.jsx', '.tsx'] as const
-const JS_MODULE_EXTENSIONS = ['.js', '.ts'] as const
+const JS_MODULE_EXTENSIONS = ['.js', '.ts', '.vue'] as const
 const RESOLVE_EXTENSIONS = [...JSX_MODULE_EXTENSIONS, ...JS_MODULE_EXTENSIONS] as const
 
 const isJsModule = (filename: string): boolean => {
@@ -571,6 +570,7 @@ class FileSystem {
 
   delete(filename: string) {
     filename = filename.replace(/^\//, '')
+    if (filename.endsWith('.vue')) this.params.css.set(filename, '')
     // 删除文件
     const entry = this.filesMap[filename]
 
@@ -1018,11 +1018,15 @@ class FileSystem {
   }
 
   loadModule(params) {
-    return loadModule({
+    const module = loadModule({
       ...params,
       definitions: this.params.definitions,
       ErrorView: this.params.ErrorView
     })
+    if (params.filename.endsWith('.vue')) {
+      this.params.css.set(params.filename, module.__vueStyles || '')
+    }
+    return module
   }
 
   /**

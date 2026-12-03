@@ -37,11 +37,14 @@
     "reactflow": "11.11.4",
     "specificity": "^1.0.0",
     "throttle-debounce": "^5.0.2",
+    "vue": "^3.5.46",
     "yaml": "^1.10.3"
   },
   "devDependencies": {
+    "@babel/standalone": "^7.29.17",
     "@types/react": "^18.3.27",
     "@types/react-dom": "^18.3.7",
+    "typescript": "~5.9.3",
     "webpack": "^5.105.1"
   }
 }
