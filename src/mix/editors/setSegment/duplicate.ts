@@ -169,6 +169,8 @@ const runDuplicateByAI = (fromEle: HTMLElement, jsx: string, title: string) => {
 }
 
 const runDuplicateByAIForWireframe = ({fromEle, parentEle, title}) => {
+  fromEle.style.left = `${(parseFloat(fromEle.style.left) || 0) + 10}px`
+  fromEle.style.top = `${(parseFloat(fromEle.style.top) || 0) + 10}px`
   const actionId = randomUUID()
 
   undoRedoManager.executeBranch({
