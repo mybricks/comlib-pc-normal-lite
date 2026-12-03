@@ -834,17 +834,13 @@ async function persistAiVersionAfterTurn(
 
 // ─── 设计器 loading / lock（与 vibeCoding 请求进度一致）────────────────────────
 
-export type DesignerLoadingProgressStatus = 'start' | 'complete' | 'error';
-
 export interface DesignerLoadingOptions {
-  /** 与 plugin-ai request params.onProgress 对齐 */
-  onProgress?: (status: DesignerLoadingProgressStatus) => void;
   /** 文件变更时重新判断是否需要锁定画布。 */
   canLock?: () => boolean;
 }
 
 /**
- * 单次 AI 请求内的 lock + 编译/运行时错误监听 + onProgress 回调。
+ * 单次 AI 请求内的 lock + 编译/运行时错误监听。
  * registerSandbox 里 designer.loading(...) 与 vibeCoding 共用此实现。
  */
 export function createDesignerLoading(
@@ -856,7 +852,7 @@ export function createDesignerLoading(
   sandboxLogger.log(comId, 'createDesignerLoading', { lockId, comId, focusArea, options });
   let compileError: any = null;
   let runtimeError: any = null;
-  // [TODO] 临时加一个字段，只要报错过就只能 progress 模式，目前报错后focusArea已经丢失
+  // [TODO] 临时加一个字段，只要报错过就只能 整页模式，目前报错后focusArea已经丢失
   let hasErrorOccurred: boolean = false;
   let extra: Record<string, any> = {}
 
@@ -878,13 +874,13 @@ export function createDesignerLoading(
 
   const { actions } = context.component!;
 
-  // 当前生效的锁模式：progress = onProgress 整页；component = actions.lock 组件锁；null = 未上锁
+  // 当前生效的锁模式：progress = actions.lock 整页锁；component = actions.lock 组件锁；null = 未上锁
   let currentMode: 'progress' | 'component' | null = null;
   let lockRequested = false;
   /**
-   * 单向降级标记：一旦因无焦点/报错/无 runtime 文件降级为整页 progress，
+   * 单向降级标记：一旦因无焦点/报错/无 runtime 文件降级为整页锁，
    * 本轮请求内不再回锁画布。避免文件回写、编译错误波动导致组件锁↔整页反复切换，
-   * 在 AI 尚未结束时提前调用 onProgress('complete')。
+   * 在 AI 尚未结束时提前释放整页锁。
    */
   let degraded = false;
   let disposed = false;
@@ -916,14 +912,6 @@ export function createDesignerLoading(
     }
   };
 
-  const notifyProgress = (status: DesignerLoadingProgressStatus) => {
-    if (!options?.onProgress) {
-      logState('api.skipped', { api: 'onProgress', args: [status], reason: 'missing-callback' });
-      return;
-    }
-    callAPI('onProgress', [status], () => options.onProgress!(status));
-  };
-
   const resolveMode = (): 'progress' | 'component' => {
     if (degraded) {
       logState('resolveMode', { nextMode: 'progress', reason: 'already-degraded' });
@@ -951,9 +939,9 @@ export function createDesignerLoading(
   const applyLock = (mode: 'progress' | 'component') => {
     sandboxLogger.log(comId, 'createDesignerLoading.applyLock', { lockId, comId, focusArea, mode });
     if (mode === 'progress') {
-      notifyProgress('start');
+      callAPI('actions.lock', [lockId], () => actions.lock(lockId));
       releaseLock = () => {
-        notifyProgress('complete');
+        callAPI('actions.unlock', [lockId], () => actions.unlock(lockId));
       };
     } else {
       const lockResult = callAPI('actions.lock', [lockId, focusArea], () => {
@@ -1205,7 +1193,7 @@ async function registerSandboxInternal(comId: string): Promise<void> {
       },
 
       // /**
-      //  * 与 vibeCoding 请求相同的 loading控制器；focusArea 无选区时走 params.onProgress。
+      //  * 与 vibeCoding 请求相同的 loading控制器；focusArea 无选区时调用 actions.lock(lockId)。
       //  */
       // loading(focusArea: any, opts?: DesignerLoadingOptions) {
       //   return createDesignerLoading(comId, focusArea, opts);
@@ -1249,12 +1237,10 @@ async function registerSandboxInternal(comId: string): Promise<void> {
         taskIdsBeforeTurn = new Set(parseTasksForNotify(getTaskFileContent() ?? '').map(task => task.id));
         agentTurnLifecycle.onStart(comId);
         const focusArea = (window as any)?._ai_focus_params_?.focusArea;
-        const onProgress = (window as any)?._ai_focus_params_?.onProgress;
         // 先销毁上一实例，避免泄漏的 fileChange 监听在 turn 结束后继续响应并重新上锁（loading 卡住）
         loadingRef.current?.dispose();
         loadingRef.current = null;
         loadingRef.current = createDesignerLoading(comId, focusArea, {
-          onProgress,
           canLock: () => {
             const files = context.component?.params?.data?.files;
             return Array.isArray(files) && files.some(isRuntimeFile);

@@ -576,11 +576,10 @@ export function registerSandbox(comId: string) {
         myContext.vibe.isVibing = true
         console.log(11, 'hooks:beforeTurn', params)
         const focusArea = (window as any)?._ai_focus_params_?.focusArea;
-        const onProgress = (window as any)?._ai_focus_params_?.onProgress;
         // 先销毁上一实例，避免泄漏实例的事件监听残留
         loadingRef.current?.dispose();
         loadingRef.current = null;
-        loadingRef.current = createDesignerLoading(comId, focusArea, { onProgress });
+        loadingRef.current = createDesignerLoading(comId, focusArea);
         // refreshProjectBaseline(comId, projectRef);
 
 
