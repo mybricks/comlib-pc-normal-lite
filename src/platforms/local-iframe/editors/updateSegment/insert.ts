@@ -2,7 +2,7 @@ import context from '../../../../mix/context'
 import { undoRedoManager } from '../../../../mix/editors/undoRedo'
 import { randomUUID } from '../../../../mix/utils/uuid'
 import { buildElementInsertAiRequest, getElementLabel } from '../../../../mix/editors/setSegment/elementChip'
-import { createPreview } from '../../../../mix/editors/setSegment/insert'
+import sharedInsert, { createPreview } from '../../../../mix/editors/setSegment/insert'
 
 type InsertCode = { import?: string; jsx: string }
 
@@ -10,6 +10,8 @@ interface Props {
   toEle: Node
   type: 'before' | 'after' | 'child'
   code: InsertCode | (() => InsertCode)
+  mode?: 'wireframe'
+  style?: { left: number; top: number; position?: 'absolute' | 'relative' | 'fixed' | 'sticky' | 'static' }
 }
 
 function createFallbackPreview(doc: Document) {
@@ -19,7 +21,9 @@ function createFallbackPreview(doc: Document) {
   return marker
 }
 
-export default function insert({ toEle, type, code: codeOption }: Props) {
+export default function insert(options: Props) {
+  if (options.mode === 'wireframe') return sharedInsert(options)
+  const { toEle, type, code: codeOption } = options
   if (!toEle || !['before', 'after', 'child'].includes(type) || !codeOption) return
   if (!toEle.parentNode && !(type === 'child' && toEle.nodeType === 1)) return
 
