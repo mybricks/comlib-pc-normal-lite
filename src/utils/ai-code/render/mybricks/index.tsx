@@ -882,7 +882,10 @@ if (frontendMode === 'prototype') {
         }
       });
 
-      return children;
+      // 不应该在收集阶段渲染，内容多了性能较差
+
+      return null;
+      // return children;
     }
 
     let matchedChild: React.ReactNode = null
