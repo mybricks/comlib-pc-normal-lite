@@ -13,6 +13,8 @@ import insert from './insert'
 import duplicate from './duplicate'
 import wireframe from './wireframe.md'
 console.log('wireframe', wireframe)
+import { buildElementWireframeDescAiRequest } from './elementChip'
+import attribute from './attribute'
 
 export default function () {
   return {
@@ -28,6 +30,8 @@ export default function () {
         return insert(options)
       } else if (type === 'duplicate') {
         return duplicate(options)
+      } else if (type === 'setAttribute' || type === 'removeAttribute') {
+        return attribute(type, options)
       }
     },
     async '@commitUserActions'(_context, update) {
@@ -50,19 +54,40 @@ export default function () {
 
       if (update) {
         console.log('@commitUserActions:update', update)
-        console.log('aiRequests', aiRequests)
+        // console.log('aiRequests', aiRequests)
         /**
-         * desc: Array<{ curParentEle: dom, oriEle: dom, desc: string }>;
+         * desc: Array<{ index: number, oriDom: dom, content: string }>;
          * image: string; base 64
          */
         const componentId = context.component!.params.id
         const sendToAgent = window._sandbox_?.helpers?.sendToAgent
+
+        const { image, labelDesc } = update
+
+        const aiRequests: any = []
+        labelDesc.forEach((desc) => {
+          aiRequests.push(buildElementWireframeDescAiRequest({
+            ele: desc.oriDom,
+            content: desc.content,
+            index: desc.index
+          }))
+        })
+        const message = aiRequests.map((request) => request.message).join('\n')
+        const chips = aiRequests.flatMap((request) => request.chips)
+
+        console.log("aiRequests", aiRequests)
+        console.log("message", message)
+        console.log("chips", chips)
+
+        // return
+
         sendToAgent(componentId, {
           // message: message + '\n所有操作都要结合截图进行分析',
-          message: wireframe,
-          // meta: {
-          //   chips
-          // },
+          message: wireframe + (aiRequests.length ? 
+          '#脚注\n' + message : ''),
+          meta: {
+            chips
+          },
           attachments: [
             {
               type: "image",
