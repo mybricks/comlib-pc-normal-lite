@@ -118,6 +118,7 @@ export const i18n = {
   changeChipText: (id: string, title: string, desc: string, file: string) => getI18n({ zh: `改动点：${id} ${title}${file ? `\n文件：${file}` : ''}\n改动描述：${desc}`, en: `Change: ${id} ${title}${file ? `\nFile: ${file}` : ''}\nDescription: ${desc}` }),
   riskChipText: (changeId: string, title: string, desc: string, file: string, severity: string, next: string, category: string) => getI18n({ zh: `审查问题：${title}\n改动点：${changeId}${file ? `\n文件：${file}` : ''}\n严重程度：${severity}${category ? `\n分类：${category}` : ''}\n问题描述：${desc}${next ? `\n下一步：${next}` : ''}`, en: `Review finding: ${title}\nChange: ${changeId}${file ? `\nFile: ${file}` : ''}\nSeverity: ${severity}${category ? `\nCategory: ${category}` : ''}\nDescription: ${desc}${next ? `\nNext step: ${next}` : ''}` }),
   deleteTask: () => getI18n({ zh: '删除此任务', en: 'Delete task' }),
+  deleteTaskUnavailable: () => getI18n({ zh: '无法删除任务，请重试', en: 'Unable to delete the task. Please try again.' }),
   deleteConfirm: () => getI18n({ zh: '删除后任务和相关修改都会被删除，确认让 AI 删除此任务？', en: 'Delete this task and its related changes?' }),
   revertConfirm: () => getI18n({ zh: '删除此任务会把代码回滚到此任务开始前的状态，之后生成的任务也会被一并删除。确认删除？', en: 'Delete this task? The code will roll back to before it, and tasks created after it will also be deleted.' }),
   sameStatusOnly: () => getI18n({ zh: '只能同时选择相同状态的任务', en: 'Only tasks with the same status can be selected together' }),
