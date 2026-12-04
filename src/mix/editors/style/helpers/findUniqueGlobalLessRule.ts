@@ -102,9 +102,18 @@ export function findUniqueGlobalLessRule(
     const cssObj = tryParseLess(previous);
     if (!cssObj) return;
     /**
-     * 输入：当前规则对象 container，以及外层已展开的 parentSelector。
-     * 例：visit({ '.requirementsCard': { ':global(.ant-card-body)': { padding: '24px' } } }, '')。
-     * 递归到内层时，输入变为 visit(cssObj['.requirementsCard'], '.requirementsCard')。
+     * 输入：当前规则对象 container，以及保留 :global 的源码父路径 parentSelector。
+     * 例如同一个 Less 文件中存在：
+     * .ant-pagination-item-link { margin: 5px; }
+     *
+     * :global {
+     *   .ant-pagination-item-link { margin: 12px; }
+     * }
+     * 遍历到 global 内部时，container = cssObj[':global']，parentSelector = ':global'。
+     * 展开后 selector = ':global .ant-pagination-item-link'，用于判断 global 并定位源码。
+     * 匹配页面元素时才去掉包装，得到 runtimeSelector = '.ant-pagination-item-link'。
+     * 如果源码地址也简化成 '.ant-pagination-item-link'，patchLessRule 会优先命中顶层 5px，改错位置。
+     * 保留源码路径后，清除 global 中的 margin 会修改原 12px 声明，顶层 5px 保持不变。
      * 输出：无返回值；若该规则匹配当前元素，hits 加 1，found 记录文件、源码和规则位置。
      * 用途：同样支持平铺和嵌套 Less，记录真实存放声明的对象，而不是另外创建一条短规则。
      */
@@ -115,21 +124,33 @@ export function findUniqueGlobalLessRule(
         if (!value || typeof value !== 'object' || key.startsWith('@') || key.includes(',')) return;
         // expandNestedSelector('.requirementsCard', ':global(.ant-card-body)')
         // → '.requirementsCard :global(.ant-card-body)'；输入子规则 '&.active' 则得到 '.requirementsCard.active'。
-        // 用途：把嵌套规则展开成完整比较地址；顶层没有 parentSelector 时直接用 key。
+        // 用途：把嵌套规则展开成完整源码地址；顶层没有 parentSelector 时直接用 key。
         const selector = parentSelector ? expandNestedSelector(parentSelector, key) : key;
-        // replace 只生成匹配用的地址：'.requirementsCard :global(.ant-card-body)' → '.requirementsCard .ant-card-body'。
-        const runtimeSelector = selector.replace(GLOBAL_CLASS_RE, '$1');
-        // matchesElement(runtimeSelector) → true 时才记录；普通 '.requirementsCard .ant-card-body' 规则不接管。
-        if (selector.includes(':global(') && matchesElement(runtimeSelector)) {
+        // .pagination { :global { .ant-pagination-item-link { border-radius: 22px; } } }
+        // :global 外壳本身不匹配元素，携带 '.pagination :global' 继续查内部规则，保留原 container/key。
+        if (key.trim() === ':global') {
+          visit(value, selector);
+          return;
+        }
+        // 比较时去掉包装：'.pagination :global .ant-pagination-item-link' → '.pagination .ant-pagination-item-link'。
+        // :global(.ant-card-body) 仍复用原替换；selector 保留源码路径，供下面写回定位使用。
+        const runtimeSelector = selector.replace(GLOBAL_CLASS_RE, '$1').replace(/\s*:global\b(?!\()/g, '').trim();
+        // 修改和清除共用原匹配：.ant-card-body 可结合祖先 DOM 定位到 .requirementsCard .ant-card-body，
+        // 括号式和块式 global 都只有唯一命中时才返回源码位置。
+        if (selector.includes(':global') && matchesElement(runtimeSelector)) {
           hits++;
           // 例：命中 page.less 中的嵌套 padding，保存文件名、修改前文本、完整源码选择器及内层对象位置。
           // 调用方拿这份结果直接修改原位置；这里不执行写入。
           found = {
             path: file.fileName,
             previous,
+            // 保留上例的 :global .ant-pagination-item-link，避免写入时优先命中顶层的 5px 规则。
             selector,
             cssObj,
-            nestedCandidate: parentSelector ? { container, key, selector: runtimeSelector, score: 4 } : undefined,
+            // 上例的 12px 在 cssObj[':global'] 内，parentSelector 为 ':global'，因此仍能记录嵌套位置。
+            nestedCandidate: parentSelector
+              ? { container, key, selector: runtimeSelector, score: 4 }
+              : undefined,
           };
         }
         // 例：当前 key 是 '.requirementsCard'，继续进入它的对象，才能找到里面的 ':global(.ant-card-body)'。

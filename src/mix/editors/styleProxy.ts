@@ -2123,12 +2123,13 @@ export function genStyleValue(props) {
       }
 
       let globalLessRule: ReturnType<typeof findUniqueGlobalLessRule>;
-      // 之前如果selector在less中以global形式出现，会走到AI修改的逻辑。
-      // 下面这个判断相当于在走AI修改的时候，再判断下这个selector在less文件中是否以global形式来写的。
-      // 如果selector以global形式写，则该less文件里面对应的样式；如果没有找到global的形式，则走原来的AI修改。
+      // .pagination { :global { .ant-pagination-item-link { border-radius: 22px; } } }
+      // 修改或清除时先定位原业务 Less；清除 AI 预览仍走原预览链路，避免遗留元素上的预览值。
+      // 清除业务 global 样式时，也允许查找原 Less 规则，例如清除 .ant-pagination-item-link 的 border-radius。
+      // AI 预览样式的清除仍排除，继续走后面的预览清除流程。
       if (
         isAIOnlyNode &&
-        !explicitClearPatch &&
+        !clearsAIPreview &&
         !isScopedRuleWrite &&
         !hasDragInsert &&
         rawSelector !== 'inline'
@@ -2139,7 +2140,7 @@ export function genStyleValue(props) {
           return !!(ele as HTMLElement | null)?.style?.getPropertyValue(property);
         });
 
-        if (!hasInlineStyle) {
+        if (explicitClearPatch || !hasInlineStyle) {
           globalLessRule = findUniqueGlobalLessRule(
             aiComParams?.data?.files,
             demangleHashedSelector(rawSelector),
@@ -2152,15 +2153,30 @@ export function genStyleValue(props) {
       if (globalLessRule) {
         // 直接使用已匹配的源码位置完成写入，后面的普通定位和 AI 分流保持原样。
         const rule = patchLessRule(globalLessRule.cssObj, {
-          rawSelector, fullSelector: globalLessRule.selector, ele, eleClassList,
-          nestedCandidate: globalLessRule.nestedCandidate, value, lessValue: value,
+          rawSelector,
+          fullSelector: globalLessRule.selector,
+          ele,
+          eleClassList,
+          nestedCandidate: globalLessRule.nestedCandidate,
+          value,
+          lessValue: value,
+          explicitClearPatch,
         });
         if (rule) {
-          deleteLessProperties(rule.targetStyle, filterExpandedDeletions(deletions, value));
+          // border: unset !important 原位写入；border: null 按原清除计划删除声明，保留兄弟 hover 规则。
+          const didDelete = deleteLessProperties(
+            rule.targetStyle,
+            explicitClearPatch
+              ? explicitClearPatch.deletions
+              : filterExpandedDeletions(deletions, value),
+          );
+          if (explicitClearPatch && !rule.explicitClearDidMutate && !didDelete) return;
           removeEmptyLessRule(rule);
           updateStyleFileInBranch({
-            path: globalLessRule.path, previous: globalLessRule.previous,
-            current: stringifyLess(globalLessRule.cssObj), ele,
+            path: globalLessRule.path,
+            previous: globalLessRule.previous,
+            current: stringifyLess(globalLessRule.cssObj),
+            ele,
           });
           return;
         }
