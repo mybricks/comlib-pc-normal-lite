@@ -14,6 +14,11 @@ import {
 
 interface Options {
   fromEle: HTMLElement
+  mode?: 'wireframe'
+  /**
+   * 当 mode 为 wireframe 时，parentEle 用于指定插入的父节点，且一定存在
+   */
+  parentEle?: HTMLElement
 }
 
 type SourceRange = {
@@ -163,12 +168,45 @@ const runDuplicateByAI = (fromEle: HTMLElement, jsx: string, title: string) => {
   }
 }
 
-const duplicate = (options: Options) => {
-  const fromEle = options?.fromEle
-  if (!fromEle?.parentNode) return
+const runDuplicateByAIForWireframe = ({fromEle, parentEle, title}) => {
+  fromEle.style.left = `${(parseFloat(fromEle.style.left) || 0) + 10}px`
+  fromEle.style.top = `${(parseFloat(fromEle.style.top) || 0) + 10}px`
+  const actionId = randomUUID()
 
+  undoRedoManager.executeBranch({
+    execute() {
+      (parentEle as HTMLElement).appendChild(fromEle)
+      context.component?.actions.addUserAction({
+        id: actionId,
+        type: 'duplicate',
+        title,
+        refElement: fromEle,
+      })
+    },
+    undo() {
+      fromEle.remove()
+      context.component?.actions.removeUserAction(actionId)
+    },
+  })
+
+  return {
+    type: 'success',
+    actionId,
+  }
+}
+
+const duplicate = (options: Options) => {
+  const { fromEle, parentEle, mode } = options;
+  // const fromEle = options?.fromEle
   const label = getElementLabel(fromEle, '节点')
   const title = `复制 ${label}`
+
+  if (mode === 'wireframe') {
+    return runDuplicateByAIForWireframe({fromEle, parentEle, title})
+  }
+
+  if (!fromEle?.parentNode) return
+
   const locValue = fromEle.dataset.loc
   const fallbackJsx = createAIPreviewClone(fromEle).outerHTML
 

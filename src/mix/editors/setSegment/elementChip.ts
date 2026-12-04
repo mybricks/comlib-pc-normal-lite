@@ -529,6 +529,7 @@ export function parseElementInfo(ele: Element | undefined, label: string, option
 }
 
 function getElementLabeForAiRequest(ele: Element | Node) {
+  console.log('getElementLabeForAiRequest', ele)
   if (ele.nodeType !== Node.ELEMENT_NODE) {
     // const text = ele.textContent?.trim().replace(/\s+/g, ' ').slice(0, 30)
     const parent = ele.parentElement
@@ -540,10 +541,13 @@ function getElementLabeForAiRequest(ele: Element | Node) {
   const element = ele as Element
   const zoneSelector = element.getAttribute('data-zone-selector')
   const tagName = element.tagName.toLowerCase()
-  if (zoneSelector) {
-    const selector = JSON.parse(zoneSelector)[0].split(' ').slice(-1)
-    return `${tagName}${selector}`
-  }
+
+  try {
+    if (zoneSelector) {
+      const selector = JSON.parse(zoneSelector)[0].split(' ').slice(-1)
+      return `${tagName}${selector}`
+    }
+  } catch {}
 
   return `${tagName}${Array.from(element.classList).slice(-1) || ''}`
 }
@@ -723,6 +727,26 @@ export function buildElementInsertAiRequest({ ele, jsx, placement, importCode = 
       jsx,
       `\`\`\``
     ].filter((str) => !!str).join('\n'),
+    chips: [chip]
+  }
+}
+
+export function buildElementWireframeDescAiRequest({ ele, content, index }) {
+  console.log('buildElementWireframeDescAiRequest', {ele, content})
+  const chip = {
+    id: createChatChipId(),
+    label: getElementLabeForAiRequest(ele),
+    type: 'dom',
+    data: {
+      ele,
+      info: buildDomChipInfo(ele)
+    }
+  }
+
+  return {
+    type: 'element-duplicate',
+    message: `${index}. 对于[[chip:${chip.id}]]的描述为：${content}`,
+    // message: copy.duplicate(`[[chip:${chip.id}]]`),
     chips: [chip]
   }
 }

@@ -1,4 +1,5 @@
 import context from '../../../mix/context'
+import createWireframeStyleHandler from '../../../mix/editors/style/helpers/createWireframeStyleHandler'
 import { undoRedoManager } from '../../../mix/editors/undoRedo'
 import { randomUUID } from '../../../mix/utils/uuid'
 import { buildElementStyleUpdateAiRequest } from '../../../mix/editors/setSegment/elementChip'
@@ -91,6 +92,10 @@ function resolvePendingStyleEntries(ele: HTMLElement, key: string, value: any): 
 
 export default function () {
   let pendingStyleBranch: PendingStyleBranch | null = null
+  const setWireframeStyle = createWireframeStyleHandler(
+    (ctx, params) => params.ele ?? ctx?.focusArea?.ele,
+    (_, params) => params.style,
+  )
 
   // 把暂存的样式修改提交成一次 undo/redo 分支。
   const commitPendingStyleBranch = () => {
@@ -173,12 +178,15 @@ export default function () {
   }
 
   // 入口函数，按状态处理一次 setStyle 调用。
-  return (params, { ele, state, style }: { ele?: HTMLElement; state?: string; style?: Record<string, any> }) => {
+  return (params, { ele, state, style, mode }: { ele?: HTMLElement; state?: string; style?: Record<string, any>; mode?: 'wireframe' }) => {
     /**
      * state: start, ing, finish
      */
     const targetEle = ele ?? params?.focusArea?.ele
     if (!targetEle) return
+    if (mode === 'wireframe') {
+      return setWireframeStyle(params, { ele: targetEle, state, style, mode })
+    }
 
     const styleEntries = Object.entries(style ?? {}).filter(([, value]) => value !== undefined) as StyleEntry[]
     if (!styleEntries.length && state !== 'finish') return

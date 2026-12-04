@@ -4,8 +4,12 @@ import { randomUUID } from '../../../../mix/utils/uuid'
 import { buildElementDuplicateAiRequest } from '../../../../mix/editors/setSegment/elementChip'
 import { formatDisplayClassName } from '../style'
 
+import sharedDuplicate from '../../../../mix/editors/setSegment/duplicate'
+
 interface Props {
   fromEle: HTMLElement
+  mode?: 'wireframe'
+  parentEle?: HTMLElement
 }
 
 function buildLabel(ele: HTMLElement) {
@@ -15,7 +19,9 @@ function buildLabel(ele: HTMLElement) {
   return `复制 ${labelTarget}`
 }
 
-export default function ({ fromEle }: Props) {
+export default function (options: Props) {
+  if (options.mode === 'wireframe') return sharedDuplicate(options)
+  const { fromEle } = options
   if (!fromEle?.parentNode) {
     return {
       type: 'success',

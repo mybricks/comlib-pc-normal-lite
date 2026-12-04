@@ -4,11 +4,23 @@ import { readFile } from 'node:fs/promises'
 import { stripTypeScriptTypes } from 'node:module'
 import { runInNewContext } from 'node:vm'
 
-const source = stripTypeScriptTypes((await readFile(new URL(
+const wireframeSource = stripTypeScriptTypes((await readFile(new URL(
+  '../src/mix/editors/style/helpers/createWireframeStyleHandler.ts', import.meta.url,
+), 'utf8')).replace(/^import[\s\S]*?from ['"][^'"]+['"];?\s*$/gm, '')).replace(
+  'export default function createWireframeStyleHandler', 'function createWireframeStyleHandler',
+)
+
+const source = wireframeSource + '\n' + stripTypeScriptTypes((await readFile(new URL(
   '../src/mix/editors/style/helpers/createSetStyleHandler.ts', import.meta.url,
 ), 'utf8')).replace(/^import[\s\S]*?from ['"][^'"]+['"];?\s*$/gm, ''))
 
-function setup(initial = 'color: red !important;') {
+const localSource = wireframeSource + '\n' + stripTypeScriptTypes((await readFile(new URL(
+  '../src/platforms/local-iframe/editors/setStyle.ts', import.meta.url,
+), 'utf8')).replace(/^import[\s\S]*?from ['"][^'"]+['"];?\s*$/gm, '')).replace(
+  'export default function ()', 'function createLocalHandler()',
+)
+
+function setup(initial = 'color: red !important;', local = false) {
   const declarations = new Map()
   const style = {
     get cssText() {
@@ -34,10 +46,10 @@ function setup(initial = 'color: red !important;') {
   const commands = []
   const actions = new Set()
   let flush
-  const createHandler = runInNewContext(source
+  const createHandler = runInNewContext((local ? localSource : source)
     .replace(/^export const /gm, 'const ')
     .replace('export default function createSetStyleHandler', 'function createSetStyleHandler')
-    + '\ncreateSetStyleHandler', {
+    + (local ? '\ncreateLocalHandler' : '\ncreateSetStyleHandler'), {
     console,
     debounce: fn => () => { flush = fn },
     convertCamelToHyphen: key => key.replace(/[A-Z]/g, letter => `-${letter.toLowerCase()}`),
@@ -49,10 +61,10 @@ function setup(initial = 'color: red !important;') {
     } } },
     undoRedoManager: { executeBranch(command) { command.execute(); commands.push(command) } },
   })
-  const handler = createHandler(() => ele, (_, params) => params.style)
+  const handler = local ? createHandler() : createHandler((_, params) => params.ele ?? ele, (_, params) => params.style)
   return {
     style, commands, actions,
-    handle: params => handler({}, { mode: 'wireframe', ...params }),
+    handle: params => handler({ focusArea: { ele } }, { mode: 'wireframe', ...params }),
     flush: () => flush(),
   }
 }
@@ -109,4 +121,73 @@ test('wireframe skips unchanged edits and clears an obsolete implicit finish', (
   handle({ state: 'finish' })
   flush()
   assert.equal(commands.length, 1)
+})
+
+
+test('wireframe ignores undefined entries and treats null and empty string as removal', () => {
+  const { style, commands, handle } = setup()
+  handle({ state: 'start' })
+  handle({ state: 'ing', style: { color: undefined, width: 20 } })
+  assert.equal(style.cssText, 'color: red !important; width: 20px;')
+  handle({ state: 'finish', style: { color: null, width: '' } })
+  assert.equal(style.cssText, '')
+  assert.equal(commands.length, 1)
+  commands[0].undo()
+  assert.equal(style.cssText, 'color: red !important;')
+})
+
+test('switching targets commits the old target and keeps undo snapshots separate', () => {
+  const a = setup('')
+  const b = setup('color: red !important;')
+  const targetB = { style: b.style }
+  a.handle({ style: { width: 10 } })
+  a.handle({ ele: targetB, style: { height: 20 } })
+  assert.equal(a.style.cssText, 'width: 10px;')
+  assert.equal(b.style.cssText, 'color: red !important; height: 20px;')
+  assert.equal(a.commands.length, 1)
+  a.flush()
+  assert.equal(a.commands.length, 2)
+  a.commands[1].undo()
+  assert.equal(b.style.cssText, 'color: red !important;')
+  a.commands[0].undo()
+  assert.equal(a.style.cssText, '')
+  a.commands[0].execute()
+  a.commands[1].execute()
+  assert.equal(a.style.cssText, 'width: 10px;')
+  assert.equal(b.style.cssText, 'color: red !important; height: 20px;')
+})
+
+test('explicit start on another element cannot be committed by an old implicit timer', () => {
+  const a = setup('')
+  const b = setup('')
+  a.handle({ style: { width: 10 } })
+  a.handle({ ele: { style: b.style }, state: 'start' })
+  a.flush()
+  assert.equal(a.commands.length, 1)
+  assert.equal(b.style.cssText, '')
+})
+
+test('explicit important is preserved across later updates and undo/redo', () => {
+  const { style, commands, handle } = setup('')
+  handle({ state: 'moving', style: { width: '10px !important' } })
+  handle({ state: 'finish', style: { width: 30 } })
+  assert.equal(style.cssText, 'width: 30px !important;')
+  commands[0].undo()
+  assert.equal(style.cssText, '')
+  commands[0].execute()
+  assert.equal(style.cssText, 'width: 30px !important;')
+})
+
+
+test('local-iframe entry preserves target fallback, filters undefined and records wireframe undo', () => {
+  const { style, commands, handle, flush } = setup('', true)
+  handle({ style: { color: undefined, width: 10 } })
+  assert.equal(style.cssText, 'width: 10px;')
+  flush()
+  assert.equal(commands.length, 1)
+  assert.equal(commands[0].aiRequest, undefined)
+  commands[0].undo()
+  assert.equal(style.cssText, '')
+  commands[0].execute()
+  assert.equal(style.cssText, 'width: 10px;')
 })

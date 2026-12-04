@@ -1,21 +1,37 @@
-import context from '../../../mix/context'
 import { undoRedoManager } from '../../../mix/editors/undoRedo'
+import { buildElementWireframeDescAiRequest } from '../../../mix/editors/setSegment/elementChip'
+import wireframe from '../../../mix/editors/setSegment/wireframe.md'
 
-export default function (props) {
+interface WireframeUpdate {
+  image: string
+  labelDesc: Array<{ index: number; oriDom: Element; content: string }>
+}
+
+export default function (props, update?: WireframeUpdate) {
+  if (update) {
+    const aiRequests = update.labelDesc.map(({ oriDom, content, index }) =>
+      buildElementWireframeDescAiRequest({ ele: oriDom, content, index }),
+    )
+    window._sandbox_?.helpers?.sendToAgent(props.id, {
+      message: wireframe + (aiRequests.length ? '#脚注\n' + aiRequests.map(request => request.message).join('\n') : ''),
+      meta: { chips: aiRequests.flatMap(request => request.chips) },
+      attachments: [{ type: 'image', content: update.image, title: '截图' }],
+      aiRole: 'fast',
+      extra: { from: '@commitUserActions' },
+    })
+    undoRedoManager.completeBranch()
+    return true
+  }
+
   // 提交用户操作
   const aiRequests = undoRedoManager.getBranchAIRequests()
   console.log('commitUserActions', aiRequests)
   const message = aiRequests.map((request) => request.message).join('\n')
   const chips = aiRequests.flatMap((request) => request.chips)
-  // const beforeFiles = undoRedoManager.getBranchInitialFiles()
-  // const styleOverlays = undoRedoManager.getBranchStyleOverlays()
 
   console.log('commitUserActions', {message, chips})
 
   if (message) {
-    const componentId = context.component!.params.id
-    const sendToAgent = window._sandbox_?.helpers?.sendToAgent
-
     window._sandbox_?.helpers?.sendToAgent(props.id, {
       message,
       meta: {
@@ -31,32 +47,6 @@ export default function (props) {
     return true
   }
 
-  // if (!beforeFiles) return true
-
-  // if (message) {
-  //   const componentId = context.component!.params.id
-  //   const sendToAgent = window._sandbox_?.helpers?.sendToAgent
-  //   if (!sendToAgent) return true
-
-  //   // afterTurn 会消费这份快照，并把整个可视化分支压入主栈。
-  //   setPendingVisualAICommit(componentId, beforeFiles, styleOverlays)
-  //   sendToAgent(componentId, {
-  //     message,
-  //     meta: {
-  //       chips
-  //     },
-  //     extra: {
-  //       from: '@commitUserActions'
-  //     }
-  //   })
-  //   return true
-  // }
-
-  // const command = createVisualEditMainCommand(beforeFiles, getCurrentFileSnapshot(), 'manual', '', styleOverlays)
-  // if (command) {
-  //   command.execute()
-  //   undoRedoManager.record(command)
-  // }
   undoRedoManager.clearBranch()
   undoRedoManager.completeBranch()
   return true
