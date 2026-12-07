@@ -197,33 +197,80 @@ type ChangeRowData = { change: OverviewNode; def: OverviewDef; parents: Overview
 function ChangeNode({ data }: NodeProps<ChangeRowData>) {
   const { change, def, parents } = data
   const host = useContext(PanelHostContext)
+  const [open, setOpen] = useState(false)
   const addChangeToChat = () => host.addChange?.({ id: change.id, title: def.title, desc: change.desc, file: def.file ?? def.route })
 
-  return <article className={css['change-view-card']}>
-    <div className={css['change-description']}><div className={css['change-card-heading']}><span className={css['change-description-label']}>{i18n.changeDescription()}</span>{host.addChange && <button type="button" className={`${css['audit-add-chat']} nodrag nopan`} disabled={data.isVibing} title={i18n.addToChat()} aria-label={i18n.addToChat()} onClick={addChangeToChat}>@</button>}</div><p>{breakAfterSemicolon(change.desc)}</p></div>
-    <div className={css['change-paths']}>
-      {(parents.length ? parents : [null]).map(parent => {
-        const path = parent ? `${parent.title} / ${def.title}` : def.title
-        return <div className={css['change-path']} key={parent?.id ?? def.id} title={path} aria-label={path}>
-          {parent && <><span className={css['change-path-item']}><NodeIcon kind={parent.kind} /><span className={css['change-path-text']}>{parent.title}</span></span><svg className={css['change-path-separator']} viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true"><path d="m4.5 3 3 3-3 3" /></svg></>}
-          <span className={`${css['change-path-item']} ${css['change-path-current']}`}><NodeIcon kind={def.kind} /><span className={css['change-path-text']}>{def.title}</span></span>
-        </div>
-      })}
+  return <article className={css['change-entry']}>
+    <div className={css['change-entry-head']}>
+      <div className={css['change-paths']}>
+        {(parents.length ? parents : [null]).map(parent => {
+          const path = parent ? `${parent.title} / ${def.title}` : def.title
+          return <div className={css['change-path']} key={parent?.id ?? def.id} title={path} aria-label={path}>
+            {parent && <><span className={css['change-path-item']}><NodeIcon kind={parent.kind} /><span className={css['change-path-text']}>{parent.title}</span></span><svg className={css['change-path-separator']} viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true"><path d="m4.5 3 3 3-3 3" /></svg></>}
+            <span className={`${css['change-path-item']} ${css['change-path-current']}`}><NodeIcon kind={def.kind} /><span className={css['change-path-text']}>{def.title}</span></span>
+          </div>
+        })}
+      </div>
+      {host.addChange && <button type="button" className={`${css['audit-add-chat']} nodrag nopan`} disabled={data.isVibing} title={i18n.addToChat()} aria-label={i18n.addToChat()} onClick={addChangeToChat}>@</button>}
     </div>
+    {open ? <div className={css['change-entry-detail']}>
+      <p className={css['change-entry-desc']}>{breakAfterSemicolon(change.desc)}</p>
+      <button type="button" className={`${css['change-entry-more']} nodrag nopan`} aria-expanded={open} onClick={() => setOpen(false)}>{i18n.collapseDetail()}</button>
+    </div> : <button type="button" className={`${css['change-entry-line']} nodrag nopan`} aria-expanded={open} onClick={() => setOpen(true)}>
+      <span className={css['change-entry-desc-line']}>{change.desc}</span>
+      <span className={css['change-entry-more']}>{i18n.expandDetail()}</span>
+    </button>}
     <Handle type="source" position={Position.Right} />
   </article>
 }
+function SeverityIcon({ severity }: { severity: ReviewSeverity }) {
+  return <svg className={css['review-severity-icon']} viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    {severity === 'block' && <><circle cx="8" cy="8" r="6.2" /><path d="M8 4.8v3.8M8 11.2v.1" /></>}
+    {severity === 'critical' && <><path d="M8 2.4 14.3 13.4H1.7L8 2.4Z" /><path d="M8 6.4v3.1M8 11.4v.1" /></>}
+    {severity === 'suggest' && <><circle cx="8" cy="8" r="6.2" /><path d="M8 7.2v3.8M8 4.8v.1" /></>}
+  </svg>
+}
 function ReviewNode({ data }: NodeProps<ChangeRowData>) {
-  const checks = data.change.checks
+  const checks = data.change.checks ?? []
   const host = useContext(PanelHostContext)
+  const [openedChecks, setOpenedChecks] = useState(() => new Set<number>())
   const addFindingToChat = (check: ReviewCheck) => host.addFinding?.({ title: check.title, desc: check.desc, cat: check.cat ? categoryLabel(check.cat) : undefined, severity: check.severity, next: check.next, changeId: data.change.id, file: data.def.file })
+  const toggleCheck = (index: number) => setOpenedChecks(current => { const next = new Set(current); if (next.has(index)) next.delete(index); else next.add(index); return next })
+  const topSeverity: ReviewSeverity = checks.some(check => check.severity === 'block') ? 'block' : checks.some(check => check.severity === 'critical') ? 'critical' : 'suggest'
 
-  return <article className={`${css['change-view-analysis']} nodrag nopan`}>
+  return <div className={`${css['review-board']} nodrag nopan`} data-severity={topSeverity}>
     <Handle type="target" position={Position.Left} />
-    {checks !== undefined && <div className={css['review-results']}>
-        {checks.map((check, index) => <div className={css['audit-item']} data-severity={check.severity} key={index}><div className={css['audit-heading']}><span className={css['audit-status']}>{severityLabel(check.severity)}</span><span className={css['audit-title']}><strong>{check.title}</strong>{check.cat && <span className={css['audit-category']}>{categoryLabel(check.cat)}</span>}</span>{host.addFinding && <button type="button" className={css['audit-add-chat']} disabled={data.isVibing} title={i18n.addToChat()} aria-label={i18n.addToChat()} onClick={() => addFindingToChat(check)}><svg viewBox="0 0 16 16" width="16" height="16" fill="currentColor" aria-hidden="true"><path d="M13.106 7.222c0-2.967-2.249-5.032-5.482-5.032-3.35 0-5.646 2.318-5.646 5.702 0 3.493 2.235 5.708 5.762 5.708.862 0 1.689-.123 2.304-.335v-.862c-.43.199-1.354.328-2.29.328-2.926 0-4.813-1.88-4.813-4.798 0-2.844 1.921-4.881 4.594-4.881 2.735 0 4.608 1.688 4.608 4.156 0 1.682-.554 2.769-1.416 2.769-.492 0-.772-.28-.772-.76V5.206H8.923v.834h-.11c-.266-.595-.881-.964-1.6-.964-1.4 0-2.378 1.162-2.378 2.823 0 1.737.957 2.809 2.379 2.809.8 0 1.415-.39 1.709-1.087h.11c.081.67.703 1.148 1.503 1.148 1.572 0 2.57-1.415 2.57-3.643zm-7.177.704c0-1.197.54-1.907 1.456-1.907.93 0 1.524.738 1.524 1.907S8.308 9.84 7.371 9.84c-.895 0-1.442-.725-1.442-1.914z" /></svg></button>}</div><div className={css['audit-description']}>{breakAfterSemicolon(check.desc)}</div>{check.action && <div className={css['audit-next']}><span className={css['audit-next-label']}>{i18n.reviewNextStep()}</span>{check.action === 'ai_fix' && data.onFixReview ? <button type="button" className={`${css['audit-action']} ${css['audit-action-button']} nodrag nopan`} disabled={data.isVibing} title={i18n.reviewAiFixLabel()} aria-label={i18n.reviewAiFixLabel()} onClick={() => data.onFixReview?.(i18n.reviewAiFixMessage(data.taskId, data.change.id, check.title))}>{actionLabel(check.action)}<svg viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M2.5 6h7M6.5 3l3 3-3 3" /></svg></button> : <span className={css['audit-action']}>{actionLabel(check.action)}</span>}{(check.action === 'prod_decide' || check.action === 'dev_collab') && check.next && <span className={css['audit-description']}>{breakAfterSemicolon(check.next)}</span>}</div>}</div>)}
-      </div>}
-  </article>
+    {checks.map((check, index) => {
+      const open = openedChecks.has(index)
+      return <article className={css['review-card']} data-severity={check.severity} data-open={open} key={index}>
+        <div className={css['review-card-head']}>
+          <button type="button" className={`${css['review-card-toggle']} nodrag nopan`} aria-expanded={open} title={check.title} onClick={() => toggleCheck(index)}>
+            <span className={css['review-tags']}>
+              <span className={css['review-severity']}><SeverityIcon severity={check.severity} />{severityLabel(check.severity)}</span>
+              {check.cat && <span className={css['review-category']}>{categoryLabel(check.cat)}</span>}
+            </span>
+            <span className={css['review-card-title']}>{check.title}</span>
+          </button>
+          {host.addFinding && <button type="button" className={css['review-card-chat']} disabled={data.isVibing} title={i18n.addToChat()} aria-label={i18n.addToChat()} onClick={() => addFindingToChat(check)}><svg viewBox="0 0 16 16" width="16" height="16" fill="currentColor" aria-hidden="true"><path d="M13.106 7.222c0-2.967-2.249-5.032-5.482-5.032-3.35 0-5.646 2.318-5.646 5.702 0 3.493 2.235 5.708 5.762 5.708.862 0 1.689-.123 2.304-.335v-.862c-.43.199-1.354.328-2.29.328-2.926 0-4.813-1.88-4.813-4.798 0-2.844 1.921-4.881 4.594-4.881 2.735 0 4.608 1.688 4.608 4.156 0 1.682-.554 2.769-1.416 2.769-.492 0-.772-.28-.772-.76V5.206H8.923v.834h-.11c-.266-.595-.881-.964-1.6-.964-1.4 0-2.378 1.162-2.378 2.823 0 1.737.957 2.809 2.379 2.809.8 0 1.415-.39 1.709-1.087h.11c.081.67.703 1.148 1.503 1.148 1.572 0 2.57-1.415 2.57-3.643zm-7.177.704c0-1.197.54-1.907 1.456-1.907.93 0 1.524.738 1.524 1.907S8.308 9.84 7.371 9.84c-.895 0-1.442-.725-1.442-1.914z" /></svg></button>}
+        </div>
+        {open ? <div className={css['review-card-detail']}>
+          <p className={css['review-card-desc']}>{breakAfterSemicolon(check.desc)}</p>
+          {check.next && <div className={css['review-card-note']}>
+            <span className={css['review-card-note-label']}>{i18n.reviewNextStep()}</span>
+            <p className={css['review-card-desc']}>{breakAfterSemicolon(check.next)}</p>
+          </div>}
+          <button type="button" className={`${css['review-card-more']} nodrag nopan`} aria-expanded={open} onClick={() => toggleCheck(index)}>{i18n.collapseDetail()}</button>
+        </div> : <button type="button" className={`${css['review-card-line']} nodrag nopan`} aria-expanded={open} onClick={() => toggleCheck(index)}>
+          <span className={css['review-card-desc-line']}>{check.desc}</span>
+          <span className={css['review-card-more']}>{i18n.expandDetail()}</span>
+        </button>}
+        {check.action && <div className={css['review-card-next']}>
+          <span className={css['review-card-next-label']}>{i18n.reviewNextShort()}</span>
+          {check.action === 'ai_fix' && data.onFixReview ? <button type="button" className={`${css['review-card-next-action']} nodrag nopan`} disabled={data.isVibing} title={i18n.reviewAiFixLabel()} onClick={() => data.onFixReview?.(i18n.reviewAiFixMessage(data.taskId, data.change.id, check.title))}>{actionLabel(check.action)}</button> : <span className={css['review-card-next-text']}>{actionLabel(check.action)}</span>}
+        </div>}
+      </article>
+    })}
+  </div>
 }
 const nodeTypes = { change: ChangeNode, review: ReviewNode }
 function ReviewEdge({ id, sourceX, sourceY, targetX, targetY, markerEnd, style }: EdgeProps) {
@@ -265,7 +312,7 @@ export default function TaskOverview({ overviews, selection, onFixReview, isVibi
       const changeHeight = heights[changeId] ?? 120
       const reviewHeight = change.checks?.length ? heights[reviewId] ?? 120 : 0
       const rowHeight = Math.max(changeHeight, reviewHeight)
-      nodes.push({ id: changeId, type: 'change', position: { x: 12, y }, draggable: false, selectable: false, style: { width: changeWidth }, data })
+      nodes.push({ id: changeId, type: 'change', position: { x: 12, y }, draggable: false, selectable: false, style: { width: changeWidth, pointerEvents: 'all', cursor: 'default' }, data })
       if (change.checks?.length) {
         nodes.push({ id: reviewId, type: 'review', position: { x: 12 + changeWidth + COLUMN_GAP, y }, draggable: false, selectable: false, style: { width: reviewWidth, pointerEvents: 'all', cursor: 'default' }, data })
         const hasRisk = change.checks.some(check => check.severity === 'block' || check.severity === 'critical')

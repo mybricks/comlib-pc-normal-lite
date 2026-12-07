@@ -42,6 +42,9 @@ export const i18n = {
   reviewActionProduct: () => getI18n({ zh: '产品决策', en: 'Product decision' }),
   reviewActionDev: () => getI18n({ zh: '研发协作', en: 'Engineering collaboration' }),
   reviewNextStep: () => getI18n({ zh: '下一步建议', en: 'Suggested next step' }),
+  reviewNextShort: () => getI18n({ zh: '下一步', en: 'Next' }),
+  expandDetail: () => getI18n({ zh: '展开', en: 'Show more' }),
+  collapseDetail: () => getI18n({ zh: '收起', en: 'Show less' }),
   reviewAiFixLabel: () => getI18n({ zh: '发送给 AI 修复', en: 'Send to AI for a fix' }),
   reviewAiFixMessage: (taskId: string, changeId: string, title: string) => getI18n({
     zh: taskId ? `请修复任务「${taskId}」中改动点「${changeId}」的审查问题，${title}` : `请修复未关联任务的改动点「${changeId}」的审查问题，${title}`,
@@ -144,7 +147,7 @@ export const i18n = {
   attentionLinkTitle: () => getI18n({ zh: '打开对话，告知我结果', en: 'Open chat and tell me the result' }),
   status: (status: TaskStatus) => {
     const labels: Record<TaskStatus, { zh: string; en: string }> = {
-      '处理中': { zh: '处理中', en: 'Progress' },
+      '处理中': { zh: '待处理', en: 'Progress' },
       '待验证': { zh: '待验证', en: 'Verify' },
       '待交接': { zh: '待交接', en: 'Handoff' },
       '已完成': { zh: '已完成', en: 'Done' },
