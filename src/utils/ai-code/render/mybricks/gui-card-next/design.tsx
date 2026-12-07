@@ -254,6 +254,7 @@ const design = (props: CreateMyBricksProps) => {
               title: '智能体'
             }}
             filename='GUI_AGENT'
+            data-zone-filename='GUI_AGENT'
             data-widget-name='GUI_AGENT'
             data-zone-kind="agent-app"
             data-zone-show-type={showType}

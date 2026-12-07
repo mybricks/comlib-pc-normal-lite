@@ -136,6 +136,12 @@ const runtime = (props: CreateMyBricksProps) => {
         setTools(tools)
       }, [])
 
+     useEffect(() => {
+        if (skills) {
+          context.component!.actions.loaded()
+        }
+      }, [skills])
+
       if (!skills) {
         return
       }
@@ -189,7 +195,7 @@ ${apisDesc}
             config={{
               title: 'Agent'
             }}
-            filename='GUI_AGENT'
+            filename={filename}
             data-widget-name='GUI_AGENT'
             style={{
               ...cardStyle,
