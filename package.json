@@ -3,7 +3,9 @@
   "version": "1.0.64",
   "description": "MyBricks PC组件库 lite版",
   "main": "index.js",
-  "scripts": {},
+  "scripts": {
+    "test:lifecycle": "node --test --test-timeout=30000 tests/lifecycle/*.test.mjs"
+  },
   "license": "ISC",
   "dependencies": {
     "@ant-design/charts": "^2.6.7",
@@ -40,8 +42,12 @@
     "yaml": "^1.10.3"
   },
   "devDependencies": {
+    "@babel/standalone": "7.29.17",
     "@types/react": "^18.3.27",
     "@types/react-dom": "^18.3.7",
+    "jsdom": "^26.1.0",
+    "less": "^4.9.1",
+    "typescript": "~5.9.3",
     "webpack": "^5.105.1"
   }
 }

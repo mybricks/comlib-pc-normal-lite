@@ -778,6 +778,8 @@ class FileSystem {
         entry.module = {
           default: decodeURIComponent(file.source)
         }
+        // Babel 的 default import 依赖此标记，更新资源时也必须保留。
+        Object.defineProperty(entry.module, '__esModule', { value: true })
       } else {
         const tempModule = {
           default: decodeURIComponent(file.source)
@@ -803,6 +805,7 @@ class FileSystem {
         entry.module = {
           default: JSON.parse(decodeURIComponent(file.source))
         }
+        Object.defineProperty(entry.module, '__esModule', { value: true })
       } else {
         const tempModule = {
           default: JSON.parse(decodeURIComponent(file.source))

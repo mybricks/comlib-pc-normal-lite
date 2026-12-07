@@ -147,6 +147,7 @@ const Render = ((props) => {
     }
   }, [vibingEnded, isInitialized, filesRevision])
 
+  // 入口删除后重建会产生新的热更新包装，不能继续缓存已删除的入口。
   const Entry = useMemo(() => {
     // if (!isInitialized) {
     //   const { LoadingView } = props
@@ -155,7 +156,7 @@ const Render = ((props) => {
     // }
     // [TODO] 配置入口文件
     return fileSystem.current.get(props.entryFile, { isEntry: true })?.default;
-  }, [isInitialized])
+  }, [isInitialized, filesRevision])
 
   if (error) {
     const ErrorView = props.ErrorView
