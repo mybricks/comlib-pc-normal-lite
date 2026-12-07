@@ -52,6 +52,7 @@ const runtime = (props: CreateMyBricksProps) => {
         data-zone-kind="page"
         data-zone-title={config.title}
         data-desn-page={filename}
+        data-zone-filename={filename}
         {...rest}
       >
         {container && (
