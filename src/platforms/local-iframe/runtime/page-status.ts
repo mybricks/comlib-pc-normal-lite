@@ -1,11 +1,66 @@
 import context from '../../../mix/context'
 import commonLang from '../../../helpers/i18n/common'
-import { parseInteractiveScripts } from '../../../utils/ai-code/interactiveScripts'
+import YAML from 'yaml'
 import { readLocalFiles } from '../sandbox'
 import myContext from '../context'
 import { getPagePathWithBase } from './page-path'
 
 type PageRoute = { path: string; src: string }
+type InteractiveScript = { title: string; script: string }
+type InteractiveScriptPage = { page: string; scripts: InteractiveScript[] }
+
+function parseInteractiveScripts(content: string): InteractiveScriptPage[] {
+  let raw: unknown
+  try {
+    raw = YAML.parse(content)
+  } catch (error) {
+    console.warn('interactive-scripts.yaml 解析失败', error)
+    return []
+  }
+
+  if (!Array.isArray(raw)) {
+    console.warn('interactive-scripts.yaml 顶层必须是数组')
+    return []
+  }
+
+  const pages: InteractiveScriptPage[] = []
+  raw.forEach((value, index) => {
+    const path = `[${index}]`
+    if (!value || typeof value !== 'object' || Array.isArray(value)) {
+      console.warn(`interactive-scripts.yaml 的 ${path} 必须是对象`)
+      return
+    }
+
+    const { page, scripts: rawScripts } = value as Record<string, unknown>
+    if (typeof page !== 'string' || !page.trim()) {
+      console.warn(`interactive-scripts.yaml 的 ${path}.page 必须是非空字符串`)
+      return
+    }
+    if (!Array.isArray(rawScripts)) {
+      console.warn(`interactive-scripts.yaml 的 ${path}.scripts 必须是数组`)
+      return
+    }
+
+    const scripts: InteractiveScript[] = []
+    rawScripts.forEach((scriptValue, scriptIndex) => {
+      const scriptPath = `${path}.scripts[${scriptIndex}]`
+      if (!scriptValue || typeof scriptValue !== 'object' || Array.isArray(scriptValue)) {
+        console.warn(`interactive-scripts.yaml 的 ${scriptPath} 必须是对象`)
+        return
+      }
+      const { title, script } = scriptValue as Record<string, unknown>
+      if (typeof title !== 'string' || !title.trim() || typeof script !== 'string' || !script.trim()) {
+        console.warn(`interactive-scripts.yaml 的 ${scriptPath}.title 和 .script 必须是非空字符串`)
+        return
+      }
+      scripts.push({ title, script })
+    })
+
+    if (scripts.length) pages.push({ page, scripts })
+  })
+
+  return pages
+}
 
 const activeZoneStatusKeys = new Map<string, string>()
 let requestSequence = 0
@@ -99,43 +154,40 @@ export async function notifyLocalPageStatuses(routes: PageRoute[], reapplyActive
       originalValues.delete(frameWindow)
     }
 
-    context.component?.actions.notifyPageStatus?.(src, page.locations.map(({ title, fileName, loc, scripts }) => {
-      const locationKey = [pagePath, fileName, loc]
-      const locationId = JSON.stringify(locationKey)
-      const normalKey = JSON.stringify([...locationKey, 'normal'])
-      return {
-        title,
-        items: [
-          {
-            title: commonLang.normal,
-            activated: activeZoneStatusKeys.get(locationId) === normalKey,
+    const locationId = pagePath
+    const normalKey = JSON.stringify([locationId, 'normal'])
+    context.component?.actions.notifyPageStatus?.(src, [{
+      title: pagePath,
+      items: [
+        {
+          title: commonLang.normal,
+          activated: activeZoneStatusKeys.get(locationId) === normalKey,
+          switchTo: () => {
+            activeZoneStatusKeys.set(locationId, normalKey)
+            resetMock(frameWindow, locationId)
+          }
+        },
+        ...page.scripts.map(({ title: scriptTitle, script }, scriptIndex) => {
+          const scriptKey = JSON.stringify([locationId, 'script', scriptTitle, scriptIndex])
+          const item = {
+            title: scriptTitle,
+            activated: activeZoneStatusKeys.get(locationId) === scriptKey,
             switchTo: () => {
-              activeZoneStatusKeys.set(locationId, normalKey)
-              resetMock(frameWindow, locationId)
-            }
-          },
-          ...scripts.map(({ title: scriptTitle, script }, scriptIndex) => {
-            const scriptKey = JSON.stringify([...locationKey, 'script', scriptTitle, scriptIndex])
-            const item = {
-              title: scriptTitle,
-              activated: activeZoneStatusKeys.get(locationId) === scriptKey,
-              switchTo: () => {
-                activeZoneStatusKeys.set(locationId, scriptKey)
-                if (src === debugTargetSrc) return
-                try {
-                  runScript(frameWindow, locationId, script)
-                } catch (error) {
-                  console.error(error)
-                }
+              activeZoneStatusKeys.set(locationId, scriptKey)
+              if (src === debugTargetSrc) return
+              try {
+                runScript(frameWindow, locationId, script)
+              } catch (error) {
+                console.error(error)
               }
             }
-            if ((documentChanged || reapplyActive) && src !== debugTargetSrc && item.activated) {
-              item.switchTo()
-            }
-            return item
-          })
-        ]
-      }
-    }))
+          }
+          if ((documentChanged || reapplyActive) && src !== debugTargetSrc && item.activated) {
+            item.switchTo()
+          }
+          return item
+        })
+      ]
+    }])
   })
 }

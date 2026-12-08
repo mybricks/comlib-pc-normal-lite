@@ -14,7 +14,8 @@ export default function(props) {
         await notifyLocalPageStatuses([{ path: iframePath, src: iframeSrc }], true)
       })
       window._sandbox_.helpers.sendToAgent(props.id, {
-        message: `参考「页面展示状态覆盖与交互脚本」，为路由「${pagePath}」对应的页面接入有意义的展示状态覆盖，并编写交互脚本。`,
+        // '[$mbs-template:git-push] 请帮我提交代码，推送到远端仓库'
+        message: `[$mbs-template:generate-page-states]模拟路由「${pagePath}」对应页面的状态。`,
       })
     }
   }
