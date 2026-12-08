@@ -18,12 +18,13 @@ pnpm test:lifecycle
 node --test tests/lifecycle/error-recovery.test.mjs
 ```
 
-## 已覆盖的 26 个场景
+## 已覆盖的 27 个场景
 
 | 文件 | 数量 | 场景 |
 | --- | ---: | --- |
 | `generation-editing.test.mjs` | 10 | 空项目创建入口；多文件首次生成和按钮交互；子组件更新；共享工具及多级依赖更新；JSON 更新；Markdown 更新；LESS 更新；多文件 patch 失败回退；多文件 patch 成功；连续和重复写入 |
 | `error-recovery.test.mjs` | 10 | TSX 编译失败与修复；TS 编译失败与修复；LESS 编译失败与修复；补齐缺失文件；错误路径更换与修复；禁止依赖与修复；模块初始化异常与修复；子组件 render 异常与修复；多个错误部分修复；错误与成功反复切换 |
+| `less-artifact-recovery.test.mjs` | 1 | 首次 Less 编译失败、缺少产物时重挂载，保留编译诊断，修复源码后恢复样式 |
 | `deletion-state.test.mjs` | 6 | 子组件删除重建；入口删除重建；重命名依赖并修复引用；生成状态切换；卸载重挂载及继续编辑；重复删除不存在的文件 |
 
 健康场景同时检查页面内容和生产 Project 的错误状态；恢复场景先断言 Agent 确实收到错误，再修改文件并确认恢复。编译失败场景明确验证“错误源码已经保存、旧页面继续保留、状态仍然报错”，不将旧画面当作新源码编译成功。

@@ -157,7 +157,12 @@ const sameClassMap = (previous: Record<string, string> = {}, next: Record<string
 const loadCssModule = (params: LoadCssParams) => {
   const { file, css, dependencies } = params;
   const compiled = decodeURIComponent(file.compiled)
-  const cssModule = JSON.parse(compiled);
+  let cssModule = { classMap: {}, cssContent: '', imports: [] as string[] };
+  try {
+    cssModule = JSON.parse(compiled);
+  } catch {
+    // 编译失败时可能没有产物，具体诊断由编译阶段的 _errors 提供。
+  }
   const { classMap, cssContent } = composeLessImports(file.filename, {
     classMap: cssModule.classMap || {},
     cssContent: getCompiledCssContent(cssModule),
