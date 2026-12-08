@@ -517,38 +517,38 @@ export default function wrapThirdPartyPlugin({ reactNative = false }: { reactNat
 
     return {
       pre() {
-        importRelyMap = new Map();
-        reactNativeBindingMap = new Map();
-        reactNativeViewLocalName = null;
+        // importRelyMap = new Map();
+        // reactNativeBindingMap = new Map();
+        // reactNativeViewLocalName = null;
       },
       visitor: {
-        ImportDeclaration(path) {
-          collectImportDeclaration(path, importRelyMap);
-          collectReactNativeImportDeclaration(path, reactNativeBindingMap);
-        },
-        VariableDeclarator(path) {
-          collectVariableDeclarator(path, importRelyMap);
-          collectReactNativeVariableDeclarator(path, reactNativeBindingMap);
-        },
-        Program: {
-          exit(path) {
-            if (reactNative) {
-              reactNativeViewLocalName = ensureReactNativeViewLocalName(path, reactNativeBindingMap);
-            }
+        // ImportDeclaration(path) {
+        //   collectImportDeclaration(path, importRelyMap);
+        //   collectReactNativeImportDeclaration(path, reactNativeBindingMap);
+        // },
+        // VariableDeclarator(path) {
+        //   collectVariableDeclarator(path, importRelyMap);
+        //   collectReactNativeVariableDeclarator(path, reactNativeBindingMap);
+        // },
+        // Program: {
+        //   exit(path) {
+        //     if (reactNative) {
+        //       reactNativeViewLocalName = ensureReactNativeViewLocalName(path, reactNativeBindingMap);
+        //     }
 
-            path.traverse({
-              VariableDeclarator(variablePath) {
-                collectVariableDeclarator(variablePath, importRelyMap);
-                collectReactNativeVariableDeclarator(variablePath, reactNativeBindingMap);
-              },
-              CallExpression: {
-                exit(callPath) {
-                  wrapCreateElementCall(callPath, importRelyMap, reactNative, reactNativeViewLocalName);
-                },
-              },
-            });
-          },
-        },
+        //     path.traverse({
+        //       VariableDeclarator(variablePath) {
+        //         collectVariableDeclarator(variablePath, importRelyMap);
+        //         collectReactNativeVariableDeclarator(variablePath, reactNativeBindingMap);
+        //       },
+        //       CallExpression: {
+        //         exit(callPath) {
+        //           wrapCreateElementCall(callPath, importRelyMap, reactNative, reactNativeViewLocalName);
+        //         },
+        //       },
+        //     });
+        //   },
+        // },
       },
     };
   };
