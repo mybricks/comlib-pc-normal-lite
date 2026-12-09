@@ -30,10 +30,20 @@ type ParsedSelector = {
   groups: SelectorGroup[];
 };
 
+/**
+ * 两个字段记录地址匹配的结果，候选收集前还会检查完整 DOM 结构。
+ * 当前有三种组合，下面按 abbreviatedPath / exactSubject 的顺序表示：
+ * - false / true：请求 .btn，源码 .tabs { :global(.btn) {} }。
+ * - false / false：请求 .btn，源码 .tabs { :global(.btn.active) {} }，DOM 同时有 btn 和 active。
+ * - true / true：请求 .table td，源码 .table { :global(.body > tr > td) {} }。
+ * 省略路径匹配要求目标组完整对应，因此 abbreviatedPath 为 true 时 exactSubject 恒为 true。
+ */
 type MatchedCandidate = {
   rule: GlobalLessRule;
-  // 请求 .btn：源码目标 .btn 为 true，源码目标 .btn.active 为 false；false 仍是可选候选。
+  // 只比较目标元素的条件。请求 .btn 对应目标 .btn 为 true，对应 .btn.active 为 false。
   exactSubject: boolean;
+  // 是否通过新增的省略路径分支匹配。原地址匹配成功为 false，失败后省略中间层级才成功为 true。
+  abbreviatedPath: boolean;
 };
 
 const pseudoTypes = ['PseudoClassSelector', 'PseudoElementSelector'];
@@ -136,6 +146,57 @@ function matchesRequestedSelector(
 }
 
 /**
+ * 例：.table td 可省略 .table .body > tr > td 中的 .body 和 tr；.table > td 则只能往左对应一组。
+ * 从目标向左逐组核对。空格可以跨祖先，~ 可以跨前置兄弟，> 和 + 只走一步。
+ */
+function matchesAbbreviatedPath(
+  sourceSelector: ParsedSelector,
+  requestedSelector: ParsedSelector,
+): boolean {
+  const source = sourceSelector.groups;
+  const requested = requestedSelector.groups;
+  // 只有后代或通用兄弟关系允许省略层级；.table > td、.first + .btn 必须直接对应。
+  const maySkipLevels = requested.some(group =>
+    group.relationToLeft === ' ' || group.relationToLeft === '~'
+  );
+  if (!maySkipLevels) return false;
+
+  const sourceTokens = sourceSelector.ast.children.toArray();
+  const requestedTokens = requestedSelector.ast.children.toArray();
+  if (![...sourceTokens, ...requestedTokens].every(token => supportedTypes.includes(token.type))) return false;
+  // .table td 不能省略 .body:hover；逐组匹配还会核对显式状态的位置与内容。
+  const sourceStates = sourceTokens.filter(token => pseudoTypes.includes(token.type));
+  const requestedStates = requestedTokens.filter(token => pseudoTypes.includes(token.type));
+  if (sourceStates.length !== requestedStates.length) return false;
+
+  // 例：请求 .tabs .btn 时，首组 .tabs 可对应 .page.tabs 的末尾，目标 .btn 须完整对应。
+  function matchAt(
+    sourceIndex: number,
+    requestedIndex: number,
+  ): boolean {
+    const conditions = source[sourceIndex].conditions;
+    const group = requested[requestedIndex];
+    const offset = conditions.length - group.conditions.length;
+    if (offset < 0 || (requestedIndex > 0 && offset > 0)) return false;
+    if (!group.conditions.every((node, i) => generate(node) === generate(conditions[offset + i]))) return false;
+    if (requestedIndex === 0) return true;
+
+    const relation = group.relationToLeft;
+    for (let left = sourceIndex - 1; left >= 0; left--) {
+      const step = source[left + 1].relationToLeft;
+      const childStep = relation === ' ' && step === '>';
+      const adjacentStep = relation === '~' && step === '+';
+      if (step !== relation && !childStep && !adjacentStep) break;
+      if (matchAt(left, requestedIndex - 1)) return true;
+      if (relation !== ' ' && relation !== '~') break;
+    }
+    return false;
+  }
+
+  return matchAt(source.length - 1, requested.length - 1);
+}
+
+/**
  * DOM 阶段：在地址核对通过后，检查当前元素及左侧的祖先、兄弟是否满足源码结构。
  * 输入：source 表示 `.tabs > .btn.active`，requested 表示 `.btn`，ele 指向下面的 button：
  *   <div class="tabs"><button class="btn active" /></div>
@@ -155,7 +216,12 @@ function matchesDomStructure(
     .filter(token => token.type === 'ClassSelector')
     .map(token => ident.decode(token.name));
 
-  // 同一个 button 检查同一组 [.btn, .active]；CSS Modules 的运行时类名先还原成源码类名。
+  /**
+   * 例：.dataTable { :global(.ant-table-tbody > tr > td) { padding: 16px; } }
+   * matchAt 沿 DOM 查找时，本方法分别核对 td 标签、tr 标签、tbody 的 ant-table-tbody 类、外层的 dataTable 类。
+   * 每次只核对一个元素；当前组全部条件满足时返回 true，任一条件不满足时返回 false。
+   * 复合类例：:global(.btn.active) 在同一个 button 上检查 btn、active；显式编辑未激活状态的例外见下方。
+   */
   function matchesElement(
     element: Element,
     group: SelectorGroup,
@@ -212,14 +278,25 @@ function matchesDomStructure(
 }
 
 /**
- * 选址阶段：输入已通过地址和 DOM 检查的候选，只在最高优先级唯一时返回原写入位置。
- * 例：请求 `.btn`，候选分别来自 `.tabs .btn` 和 `.tabs .btn.active`，exactSubject 为 true/false，返回前者的 rule。
- * 若只有后者，仍返回它的 rule；若 a.less 和 b.less 各有一条 exactSubject=true 的候选，返回 undefined。
- * 没有候选也返回 undefined；不按文件顺序、嵌套深度或 CSS 特指度擅自打破同级歧义。
+ * 选址顺序：
+ * 1. 有 abbreviatedPath=false 的候选时，选择这一批；否则使用省略路径候选。
+ * 2. 在这一批里，有 exactSubject=true 的候选时，选择目标条件完全一致的；否则保留这一批。
+ * 3. 最后只有一条就返回原写入位置；有多条或没有候选时返回 undefined，交由调用方继续处理。
+ *
+ * 路径例：请求 .table td，源码 .table { :global(td) { color: red; }
+ *   :global(.body > tr > td) { color: blue; } }，两条都符合 DOM。
+ *   两条 exactSubject 都为 true，第 1 步按 abbreviatedPath 选择 red；只有 blue 那条时也可选中它。
+ * 目标例：请求 .btn，源码 .tabs { :global(.btn) { margin: 5px; }
+ *   :global(.btn.active) { margin: 12px; } }，按钮有 btn active。
+ *   两条 abbreviatedPath 都为 false，第 2 步按 exactSubject 选择 5px；只有 12px 那条时也可选中它。
+ * 若两个文件各有一条相同的直接匹配规则，第 3 步返回 undefined，继续预览。
  */
 function selectUniqueCandidate(candidates: MatchedCandidate[]): GlobalLessRule | undefined {
-  const exactCandidates = candidates.filter(candidate => candidate.exactSubject);
-  const preferred = exactCandidates.length > 0 ? exactCandidates : candidates;
+  // 先按路径选择候选，再在选中的这一批里比较目标条件；两步的优先顺序与上面的例子一致。
+  const directCandidates = candidates.filter(candidate => !candidate.abbreviatedPath);
+  const choices = directCandidates.length > 0 ? directCandidates : candidates;
+  const exactCandidates = choices.filter(candidate => candidate.exactSubject);
+  const preferred = exactCandidates.length > 0 ? exactCandidates : choices;
   return preferred.length === 1 ? preferred[0].rule : undefined;
 }
 
@@ -235,7 +312,8 @@ function selectUniqueCandidate(candidates: MatchedCandidate[]): GlobalLessRule |
  * 输出：{ path: 'page.less', previous: 原始 Less 文本,
  *   selector: '.requirementsCard :global(.ant-card-body)', cssObj: 解析结果,
  *   nestedCandidate: 原嵌套位置 }。
- * 例：请求 `.btn`，符合结构和状态条件的 `.btn` 优先于 `.btn.active`；
+ * 例：请求 `.table td`，已有直接匹配规则优先；仅有 `.table .body > tr > td` 时可匹配省略路径。
+ * 请求 `.btn`，符合结构和状态条件的 `.btn` 优先于 `.btn.active`；
  * 没有目标条件完全一致的候选时，才考虑带额外条件的候选。最高优先级下只有一条才返回，否则输出 undefined。
  *
  * 用途：为没有源码标记的 antd 内层元素定位原声明；
@@ -296,8 +374,10 @@ export function findUniqueGlobalLessRule(
         // 依次解析、核对编辑地址、检查 DOM；多条规则如何选择由 selectUniqueCandidate 统一处理。
         const source = selector.includes(':global') ? parseGlobalSelector(selector) : null;
         const addressMatch = source ? matchesRequestedSelector(source, requested) : undefined;
+        // .table td 完整地址未对上时，补查省略中间层级的路径，再由原 DOM 检查核实完整结构。
+        const abbreviatedPath = !!source && !addressMatch && matchesAbbreviatedPath(source, requested);
         if (
-          source && addressMatch && matchesDomStructure(
+          source && (addressMatch || abbreviatedPath) && matchesDomStructure(
             source,
             requested,
             ele,
@@ -319,7 +399,9 @@ export function findUniqueGlobalLessRule(
                 }
                 : undefined,
             },
-            exactSubject: addressMatch.exactSubject,
+            // 省略路径匹配要求目标组完整对应，目标条件因此完全一致。
+            exactSubject: addressMatch?.exactSubject ?? true,
+            abbreviatedPath,
           });
         }
         visit(value, selector);
