@@ -9,7 +9,8 @@ import { getElementLabel, buildElementStyleUpdateAiRequest, buildElementImageUpd
 import { patchJsxInlineStyle, patchDataStyleInfo, injectStyleAttrIntoJSX, appendToInlineStyleAttr, removeFromInlineStyleAttr, StyleInfoEntry,removeInlineStylePropertiesByRange, rewriteInlineShorthandStyle, isInlineShorthandProperty } from './style/helpers/patchJsxInlineStyle'
 import { resolveLessFilePath } from './style/helpers/resolveLessFilePath'
 import { createResolvedLessRulePatcher } from './style/helpers/createResolvedLessRulePatcher'
-import { findUniqueGlobalLessRule } from './style/helpers/findUniqueGlobalLessRule'
+import { findUniqueGlobalLessRule, type GlobalLessRule } from './style/helpers/findUniqueGlobalLessRule'
+import { prepareGlobalLessAppend } from './style/helpers/prepareGlobalLessAppend'
 import { createFreedomPlanWithInline } from './style/helpers/createFreedomPlanWithInline'
 import type { FreedomPlan } from './style/helpers/createFreedomPlanWithInline'
 import { createInlineStyleHistory } from './style/helpers/createInlineStyleHistory'
@@ -2122,7 +2123,8 @@ export function genStyleValue(props) {
         value = explicitClearPatch.writes;
       }
 
-      let globalLessRule: ReturnType<typeof findUniqueGlobalLessRule>;
+      let globalLessRule: GlobalLessRule | undefined;
+      let appendWrites: Record<string, any> | undefined;
       // .pagination { :global { .ant-pagination-item-link { border-radius: 22px; } } }
       // 修改或清除时先定位原业务 Less；清除 AI 预览仍走原预览链路，避免遗留元素上的预览值。
       // 清除业务 global 样式时，也允许查找原 Less 规则，例如清除 .ant-pagination-item-link 的 border-radius。
@@ -2141,12 +2143,23 @@ export function genStyleValue(props) {
         });
 
         if (explicitClearPatch || !hasInlineStyle) {
-          globalLessRule = findUniqueGlobalLessRule(
-            aiComParams?.data?.files,
+          const files = aiComParams?.data?.files;
+          const lookup = findUniqueGlobalLessRule(
+            files,
             demangleHashedSelector(rawSelector),
             ele,
             { expandNestedSelector, extractOriginalClassName },
           );
+          if (lookup.status === 'matched') {
+            globalLessRule = lookup.rule;
+          } else if (lookup.status === 'no-candidate' && ele && files?.length && !hasInlineStyle) {
+            // 例：.card 缺少 .suffix 时，准备新增位置与实际声明，交给下方写入。
+            const target = prepareGlobalLessAppend(files, rawSelector, ele, value);
+            if (target) {
+              globalLessRule = target.rule;
+              appendWrites = target.writes;
+            }
+          }
         }
       }
 
@@ -2159,10 +2172,14 @@ export function genStyleValue(props) {
           eleClassList,
           nestedCandidate: globalLessRule.nestedCandidate,
           value,
-          lessValue: value,
+          lessValue: appendWrites ?? value,
           explicitClearPatch,
         });
-        if (rule) {
+        // 新增 .card 内的 .suffix 时，只提交刚确认的 container/key；写入器选到顶层则丢弃草稿。
+        const expected = globalLessRule.nestedCandidate;
+        if (rule && (!appendWrites || (
+          rule.targetContainer === expected?.container && rule.resolvedTargetKey === expected?.key
+        ))) {
           // border: unset !important 原位写入；border: null 按原清除计划删除声明，保留兄弟 hover 规则。
           const didDelete = deleteLessProperties(
             rule.targetStyle,
