@@ -593,10 +593,13 @@ const normalizeOnce = (code: string, onError?: (error: unknown) => void): string
   }
 };
 
-/** 导入规范化：正常文件只解析一次，失败文件才按第一层规则恢复。 */
+/** 导入规范化：网页快照保留顶层规则顺序，其他文件沿用整文件解析和分块恢复。 */
 export const normalizeRestoreLess = (code: string, filePath = '(未知文件)'): string => {
-  const normalized = normalizeOnce(code);
-  if (normalized !== null) return normalized;
+  const mhtmlHeader = code.match(/^\/\* generated from [^\r\n]*\.(?:mhtml|mht) \*\/(?=\r?\n|$)/i)?.[0];
+  if (!mhtmlHeader) {
+    const normalized = normalizeOnce(code);
+    if (normalized !== null) return normalized;
+  }
 
   const blocks = splitTopLevelRules(code);
   if (!blocks) return code;
@@ -614,8 +617,12 @@ export const normalizeRestoreLess = (code: string, filePath = '(未知文件)'):
   }
   if (!recovered.length) return code;
 
+  const recoveredCss = recovered.join("\n\n");
+  // 相同断点可能分布在基础样式两侧。合并到首次出现的位置会改变 CSS 层叠。
+  if (mhtmlHeader) return `${mhtmlHeader}\n${recoveredCss}`;
+
   // .a { color: red }、.a { background: white } 单独输出仍是两个块。
   // 合并后再走原规范化，才能与编辑器的同名规则、同条件 @media 合并保持一致。
   // 终检失败保留原文件，不再分块重试，也不把失败误写为空文件。
-  return normalizeOnce(recovered.join("\n\n")) ?? code;
+  return normalizeOnce(recoveredCss) ?? code;
 };
