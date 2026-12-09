@@ -81,6 +81,16 @@ interface Import extends Rule {
 
 type CSSObj = Record<string, any>;
 
+// 驼峰转换会丢掉数字前的连字符，保留这类 CSS 自定义属性的原始拼写。
+const needsNumericCustomPropertyAlias = (key: string) =>
+  key.startsWith('--') && /-\d/.test(key);
+
+const getDeclarationOutputKey = (key: string) =>
+  key.startsWith('@') || needsNumericCustomPropertyAlias(key) ? key : convertCamelToHyphen(key);
+
+const getLegacyCustomPropertyKey = (key: string) =>
+  convertCamelToHyphen(convertHyphenToCamel(key));
+
 /**
  * 深度合并两个 CSSObj，当相同 key 的值都是对象时递归合并，否则后者覆盖前者。
  * 用于处理同一选择器在 Less 源码中出现多次（如两个 .formSelect {}）的情况。
@@ -406,8 +416,7 @@ class Parse {
     }
 
     return {
-      // Less 变量定义（@xxx: value）不做驼峰转换，保留原始名称
-      key: key.startsWith('@') ? key : convertHyphenToCamel(key),
+      key: key.startsWith('@') || needsNumericCustomPropertyAlias(key) ? key : convertHyphenToCamel(key),
       value: rawValue + (declaration.important || ""),
     }
   }
@@ -531,6 +540,16 @@ const formatCSSString = (cssObj: CSSObj, indent = "") => {
   let code = "";
   const entriesCSSObj = Object.entries(cssObj);
   const lastIndex = entriesCSSObj.length - 1;
+  const declarationKeys = new Set<string>();
+  const aliasOwners = new Map<string, string>();
+  for (const [key, value] of entriesCSSObj) {
+    if (typeof value === "object") continue;
+    declarationKeys.add(getDeclarationOutputKey(key));
+    if (needsNumericCustomPropertyAlias(key)) {
+      // 若多个原名曾被折叠成同一旧名，保持旧逻辑的后写覆盖。
+      aliasOwners.set(getLegacyCustomPropertyKey(key), key);
+    }
+  }
 
   entriesCSSObj.forEach(([key, value], index) => {
     if (typeof value === "object") {
@@ -544,9 +563,15 @@ const formatCSSString = (cssObj: CSSObj, indent = "") => {
         `${formatCSSString(value, indent + "  ")}` +
         `\n${indent}}`;
     } else {
-      // Less 变量定义（@xxx: value）不做 kebab 转换，保留原始名称
-      const outputKey = key.startsWith('@') ? key : convertCamelToHyphen(key);
-      code += `${indent}${outputKey}: ${value};${index === lastIndex ? "" : "\n"}`;
+      code += `${indent}${getDeclarationOutputKey(key)}: ${value};`;
+      if (needsNumericCustomPropertyAlias(key)) {
+        const alias = getLegacyCustomPropertyKey(key);
+        // 显式旧名与上次写回生成的旧名都不重复写入。
+        if (!declarationKeys.has(alias) && aliasOwners.get(alias) === key) {
+          code += `\n${indent}${alias}: ${value};`;
+        }
+      }
+      if (index !== lastIndex) code += "\n";
     }
   });
 
