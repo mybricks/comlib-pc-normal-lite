@@ -9,7 +9,8 @@ import { getElementLabel, buildElementStyleUpdateAiRequest, buildElementImageUpd
 import { patchJsxInlineStyle, patchDataStyleInfo, injectStyleAttrIntoJSX, appendToInlineStyleAttr, removeFromInlineStyleAttr, StyleInfoEntry,removeInlineStylePropertiesByRange, rewriteInlineShorthandStyle, isInlineShorthandProperty } from './style/helpers/patchJsxInlineStyle'
 import { resolveLessFilePath } from './style/helpers/resolveLessFilePath'
 import { createResolvedLessRulePatcher } from './style/helpers/createResolvedLessRulePatcher'
-import { findUniqueGlobalLessRule } from './style/helpers/findUniqueGlobalLessRule'
+import { findUniqueGlobalLessRule, type GlobalLessRule } from './style/helpers/findUniqueGlobalLessRule'
+import { prepareGlobalLessAppend } from './style/helpers/prepareGlobalLessAppend'
 import { createFreedomPlanWithInline } from './style/helpers/createFreedomPlanWithInline'
 import type { FreedomPlan } from './style/helpers/createFreedomPlanWithInline'
 import { createInlineStyleHistory } from './style/helpers/createInlineStyleHistory'
@@ -2122,7 +2123,8 @@ export function genStyleValue(props) {
         value = explicitClearPatch.writes;
       }
 
-      let globalLessRule: ReturnType<typeof findUniqueGlobalLessRule>;
+      let matchedRule: GlobalLessRule | undefined;
+      let appendTarget: ReturnType<typeof prepareGlobalLessAppend>;
       // .pagination { :global { .ant-pagination-item-link { border-radius: 22px; } } }
       // 修改或清除时先定位原业务 Less；清除 AI 预览仍走原预览链路，避免遗留元素上的预览值。
       // 清除业务 global 样式时，也允许查找原 Less 规则，例如清除 .ant-pagination-item-link 的 border-radius。
@@ -2141,27 +2143,42 @@ export function genStyleValue(props) {
         });
 
         if (explicitClearPatch || !hasInlineStyle) {
-          globalLessRule = findUniqueGlobalLessRule(
-            aiComParams?.data?.files,
+          const files = aiComParams?.data?.files;
+          const lookup = findUniqueGlobalLessRule(
+            files,
             demangleHashedSelector(rawSelector),
             ele,
             { expandNestedSelector, extractOriginalClassName },
           );
+          if (lookup.status === 'matched') {
+            matchedRule = lookup.rule;
+          } else if (lookup.status === 'no-candidate' && ele && files?.length && !hasInlineStyle) {
+            // 例：.card 缺少 .suffix 时，准备新增位置与实际声明，交给下方写入。
+            appendTarget = prepareGlobalLessAppend(files, rawSelector, ele, value);
+          }
         }
       }
 
+      const globalLessRule = matchedRule ?? appendTarget?.rule;
       if (globalLessRule) {
         // 直接使用已匹配的源码位置完成写入，后面的普通定位和 AI 分流保持原样。
-        const rule = patchLessRule(globalLessRule.cssObj, {
+        let rule = patchLessRule(globalLessRule.cssObj, {
           rawSelector,
           fullSelector: globalLessRule.selector,
           ele,
           eleClassList,
           nestedCandidate: globalLessRule.nestedCandidate,
           value,
-          lessValue: value,
+          lessValue: appendTarget ? appendTarget.writes : value,
           explicitClearPatch,
         });
+        // 追加 .card 内的 .suffix 时，若实际写到了顶层 .suffix，丢弃草稿并继续后面的分流。
+        if (appendTarget && rule) {
+          const expected = appendTarget.rule.nestedCandidate;
+          if (rule.targetContainer !== expected?.container || rule.resolvedTargetKey !== expected?.key) {
+            rule = undefined;
+          }
+        }
         if (rule) {
           // border: unset !important 原位写入；border: null 按原清除计划删除声明，保留兄弟 hover 规则。
           const didDelete = deleteLessProperties(

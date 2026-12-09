@@ -1,7 +1,21 @@
 import { generate, ident, parse, walk } from 'css-tree';
 import { tryParseLess } from '../../../utils/transform/less';
 
-type LessObject = Record<string, any>;
+export type LessObject = Record<string, any>;
+export type LessFile = { fileName: string; source: string };
+
+/** 例：面板正在编辑 .caseOne 内的 .ant-input-suffix，要先查找可以原位修改的 Less 规则。 */
+type GlobalLookup =
+  // matched：按优先级选出了唯一规则。例如 .caseOne { :global(.ant-input-suffix) { color: red; } }，
+  // rule 指向这条声明所在的规则块，编辑颜色时写回这里。
+  | { status: 'matched'; rule: GlobalLessRule }
+  // no-candidate：本次查找得到零条候选。例如 Less 里只有 .caseOne { :global(.ant-input-prefix) { color: blue; } }。
+  // 有声明要写时，再检查能否在 .caseOne 内新增 suffix 规则。
+  | { status: 'no-candidate' }
+  // unresolved：无法确定写入位置，交回原流程。reason 指明原因：
+  // - invalid-request：没有选中的 DOM 元素，或面板地址无法解析，例如 .ant-input-suffix..active。
+  // - ambiguous-rules：最高优先级仍有多条。例如两个 Less 文件都含有上面的 suffix 规则，两条都匹配当前元素。
+  | { status: 'unresolved'; reason: 'invalid-request' | 'ambiguous-rules' };
 
 export type GlobalLessRule = {
   path: string;
@@ -25,7 +39,7 @@ type SelectorGroup = {
   relationToLeft?: string;
 };
 
-type ParsedSelector = {
+export type ParsedSelector = {
   ast: ReturnType<typeof parse>;
   groups: SelectorGroup[];
 };
@@ -60,7 +74,7 @@ const supportedTypes = [
  * 无法解析的 `.btn-@{name}` 返回 null；这里只处理语法，支持哪些节点由地址核对阶段判断。
  * 不修改原 Less key：返回的 AST 用于匹配，带 global 的源码地址继续用于原位写回。
  */
-function parseGlobalSelector(selector: string): ParsedSelector | null {
+export function parseGlobalSelector(selector: string): ParsedSelector | null {
   try {
     const ast = parse(selector, { context: 'selector' });
     walk(ast, {
@@ -309,12 +323,12 @@ function selectUniqueCandidate(candidates: MatchedCandidate[]): GlobalLessRule |
  * - fullSelector：'.ant-card-body'。
  * - ele：<div class="requirementsCard"><div class="ant-card-body"></div></div> 中的内层元素。
  *
- * 输出：{ path: 'page.less', previous: 原始 Less 文本,
+ * 输出：{ status: 'matched', rule: { path: 'page.less', previous: 原始 Less 文本,
  *   selector: '.requirementsCard :global(.ant-card-body)', cssObj: 解析结果,
- *   nestedCandidate: 原嵌套位置 }。
+ *   nestedCandidate: 原嵌套位置 } }。
  * 例：请求 `.table td`，已有直接匹配规则优先；仅有 `.table .body > tr > td` 时可匹配省略路径。
  * 请求 `.btn`，符合结构和状态条件的 `.btn` 优先于 `.btn.active`；
- * 没有目标条件完全一致的候选时，才考虑带额外条件的候选。最高优先级下只有一条才返回，否则输出 undefined。
+ * 零候选返回 no-candidate，允许调用方再查新增位置；同一优先级有多条返回 unresolved。
  *
  * 用途：为没有源码标记的 antd 内层元素定位原声明；
  * 调用方用 patchLessRule 写回这条 padding，再通过文件提交记录撤销。
@@ -322,7 +336,7 @@ function selectUniqueCandidate(candidates: MatchedCandidate[]): GlobalLessRule |
  * 维护时：路径/状态比较看 matchesRequestedSelector，结构关系看 matchesDomStructure，优先级看 selectUniqueCandidate。
  */
 export function findUniqueGlobalLessRule(
-  files: Array<{ fileName: string; source: string }> | null | undefined,
+  files: LessFile[] | null | undefined,
   fullSelector: string,
   ele: Element | null,
   // 复用 styleProxy 已有的选择器工具，避免 helpers 反向依赖主文件。
@@ -335,10 +349,10 @@ export function findUniqueGlobalLessRule(
     //runtimeClass	页面实际类名，例如 page__module__less--tabs，返回源码类名 tabs；普通类名则返回 undefined
     extractOriginalClassName(runtimeClass: string): string | undefined;
   },
-): GlobalLessRule | undefined {
-  if (!ele) return;
+): GlobalLookup {
+  if (!ele) return { status: 'unresolved', reason: 'invalid-request' };
   const requested = parseGlobalSelector(fullSelector);
-  if (!requested) return;
+  if (!requested) return { status: 'unresolved', reason: 'invalid-request' };
 
   const candidates: MatchedCandidate[] = [];
   (files || []).forEach(file => {
@@ -411,5 +425,7 @@ export function findUniqueGlobalLessRule(
     visit(cssObj, '');
   });
 
-  return selectUniqueCandidate(candidates);
+  if (!candidates.length) return { status: 'no-candidate' };
+  const rule = selectUniqueCandidate(candidates);
+  return rule ? { status: 'matched', rule } : { status: 'unresolved', reason: 'ambiguous-rules' };
 }
