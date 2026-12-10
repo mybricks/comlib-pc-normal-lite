@@ -1400,19 +1400,21 @@ if (frontendMode === 'prototype') {
               ...envCssVariables,
               containerType: 'inline-size',
             }}>
-              <div style={{ width: '100%', height: '100%', overflow: 'auto', position: 'relative', ...popupStyle }}>
+              <div data-container style={{ width: '100%', height: '100%', overflow: 'auto', position: 'relative', ...popupStyle }}>
                 {container && (
-                  <PageContext.Provider value={{ container, onPageInfo: () => {} }}>
-                    <ErrorView>
-                      <ObservedComponent
-                        {...props}
-                        {...realProps}
-                        _env={_env}
-                        popupNode={container.firstChild}
-                        wrapper={container.firstChild}
-                      />
-                    </ErrorView>
-                  </PageContext.Provider>
+                  <Wrapper container={containerRef.current!.querySelector('[data-container]')!}>
+                    <PageContext.Provider value={{ container, onPageInfo: () => {} }}>
+                      <ErrorView>
+                        <ObservedComponent
+                          {...props}
+                          {...realProps}
+                          _env={_env}
+                          popupNode={container.firstChild}
+                          wrapper={container.firstChild}
+                        />
+                      </ErrorView>
+                    </PageContext.Provider>
+                  </Wrapper>
                 )}
               </div>
           </div>
