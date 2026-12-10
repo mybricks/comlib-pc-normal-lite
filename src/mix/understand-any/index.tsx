@@ -110,7 +110,7 @@ export function createUnderstandAnyUI(comId: string, sandbox: Files, subscribeFi
       const understandChip = bindingTo ? createUnderstandChip(bindingTo, title, !file) : undefined
       const requestChips = [...(understandChip ? [understandChip] : []), ...(chips ?? [])]
       setError('')
-      sendToAgent(comId, { message: `[$mbs-template:understand-any] ${understandChip ? `[[chip:${understandChip.id}]] ` : ''}${message}`, attachments, aiRole: 'flash', meta: { understandAny: bindingTo ? { bindingTo } : {}, ...(requestChips.length ? { chips: requestChips } : {}) } }, { openPanel: false })
+      sendToAgent(comId, { message: `[$mbs-template:understand-any] ${understandChip ? `[[chip:${understandChip.id}]] ` : ''}${message}`, attachments, aiRole: 'flash', meta: { understandAny: bindingTo ? { bindingTo } : {}, ...(requestChips.length ? { chips: requestChips } : {}) } })
       setWaiting(true)
     }
     if (!documentsReady) return <div className={css['bizai-root']} aria-busy="true" />
