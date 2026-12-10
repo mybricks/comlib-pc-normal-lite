@@ -61,6 +61,8 @@ export type ParsedSelector = {
  */
 type MatchedCandidate = {
   rule: GlobalLessRule;
+  // 短地址 .prefix 的候选已通过 DOM 核对；保存 .card、.inner 对应的源码块，供同链比较。
+  scopeBlocks: LessObject[];
   // 只比较目标元素的条件。请求 .btn 对应目标 .btn 为 true，对应 .btn.active 为 false。
   exactSubject: boolean;
   // 是否通过新增的省略路径分支匹配。原地址匹配成功为 false，失败后省略中间层级才成功为 true。
@@ -302,7 +304,7 @@ function matchesDomStructure(
  * 选址顺序：
  * 1. 有 abbreviatedPath=false 的候选时，选择这一批；否则使用省略路径候选。
  * 2. 在这一批里，有 exactSubject=true 的候选时，选择目标条件完全一致的；否则保留这一批。
- * 3. 最后只有一条就返回原写入位置；有多条或没有候选时返回 undefined，交由调用方继续处理。
+ * 3. 只有一条直接返回。短类名同时命中同一链上的内外层时选内层，其他歧义继续预览。
  *
  * 路径例：请求 .table td，源码 .table { :global(td) { color: red; }
  *   :global(.body > tr > td) { color: blue; } }，两条都符合 DOM。
@@ -318,7 +320,18 @@ function selectUniqueCandidate(candidates: MatchedCandidate[]): GlobalLessRule |
   const choices = directCandidates.length > 0 ? directCandidates : candidates;
   const exactCandidates = choices.filter(candidate => candidate.exactSubject);
   const preferred = exactCandidates.length > 0 ? exactCandidates : choices;
-  return preferred.length === 1 ? preferred[0].rule : undefined;
+  if (preferred.length <= 1) return preferred[0]?.rule;
+
+  // .card 和 .card .inner 都已匹配选中元素。按路径长度排列后，每一条都须严格延伸前一条；
+  // 对比的是源码块对象：同名但来自不同文件、并列块或同一层的重复候选，都不能据此选址。
+  if (preferred.some(candidate => !candidate.scopeBlocks.length)) return;
+  const scoped = preferred.sort((left, right) => left.scopeBlocks.length - right.scopeBlocks.length);
+  for (let i = 1; i < scoped.length; i++) {
+    const outer = scoped[i - 1].scopeBlocks;
+    const inner = scoped[i].scopeBlocks;
+    if (outer.length === inner.length || !outer.every((block, depth) => block === inner[depth])) return;
+  }
+  return scoped[scoped.length - 1].rule;
 }
 
 /**
@@ -385,7 +398,7 @@ export function splitSharedGlobalRule(
  *   nestedCandidate: 原嵌套位置 } }。
  * 例：请求 `.table td`，已有直接匹配规则优先；仅有 `.table .body > tr > td` 时可匹配省略路径。
  * 请求 `.btn`，符合结构和状态条件的 `.btn` 优先于 `.btn.active`；
- * 零候选返回 no-candidate，允许调用方再查新增位置；同一优先级有多条返回 unresolved。
+ * 零候选返回 no-candidate，允许调用方再查新增位置；同一优先级有多条且无法按 DOM 祖先和源码嵌套区分时返回 unresolved。
  *
  * 用途：为没有源码标记的 antd 内层元素定位原声明；
  * 调用方用 patchLessRule 写回这条 padding，再通过文件提交记录撤销。
@@ -411,6 +424,9 @@ export function findUniqueGlobalLessRule(
   const requested = parseGlobalSelector(fullSelector);
   if (!requested) return { status: 'unresolved', reason: 'invalid-request' };
 
+  // 只为 .prefix 这样的单类地址比较作用域。完整路径、状态、标签继续按原有优先级选址。
+  const requestTokens = requested.ast.children;
+  const shortClass = requestTokens.size === 1 && requestTokens.first?.type === 'ClassSelector';
   const candidates: MatchedCandidate[] = [];
   (files || []).forEach(file => {
     if (!file.fileName.endsWith('.less')) return;
@@ -428,7 +444,11 @@ export function findUniqueGlobalLessRule(
      * 输出为向 candidates 加入该位置，无返回值；调用方因此只改 global 中的 12px，顶层 5px 不变。
      * 此处不拆分或修改声明；共享声明逐支匹配，媒体查询仍跳过，最终候选选择在遍历结束后统一执行。
      */
-    const visit = (container: LessObject, parentSelector: string) => {
+    const visit = (
+      container: LessObject,
+      parentSelector: string,
+      scopeBlocks: LessObject[] | undefined,
+    ) => {
       Object.entries(container).forEach(([key, value]) => {
         if (!value || typeof value !== 'object' || key.startsWith('@')) return;
         const shared = key.includes(',') && !parseGlobalSelector(key);
@@ -444,7 +464,7 @@ export function findUniqueGlobalLessRule(
           }
           const selector = parentSelector ? expandNestedSelector(parentSelector, part) : part;
           if (part.trim() === ':global') {
-            visit(value, selector);
+            visit(value, selector, scopeBlocks);
             continue;
           }
 
@@ -461,7 +481,14 @@ export function findUniqueGlobalLessRule(
               extractOriginalClassName,
             )
           ) {
+            // 仅独立 .prefix 或 :global(.prefix) 参与内外层比较。带 &、组合符或其他条件的
+            // 源码 key 有自己的限定，即使它也命中当前 DOM，也不能只按父块选址。
+            const leaf = scopeBlocks?.length && !branch && addressMatch?.exactSubject
+              ? parseGlobalSelector(part)
+              : null;
+            const simpleLeaf = leaf?.ast.children.size === 1 && leaf.ast.children.first?.type === 'ClassSelector';
             candidates.push({
+              scopeBlocks: simpleLeaf && scopeBlocks ? scopeBlocks : [],
               rule: {
                 path: file.fileName,
                 previous,
@@ -482,12 +509,16 @@ export function findUniqueGlobalLessRule(
               abbreviatedPath,
             });
           }
-          if (!branches) visit(value, selector);
+          if (!branches) {
+            // 每个独立 .class 块在展开的选择器中增加一个后代层级；matchesDomStructure 会核对真实祖先。
+            const childScopes = scopeBlocks && /^\.[\w-]+$/.test(part) ? [...scopeBlocks, value] : undefined;
+            visit(value, selector, childScopes);
+          }
         }
       });
     };
 
-    visit(cssObj, '');
+    visit(cssObj, '', shortClass ? [] : undefined);
   });
 
   if (!candidates.length) return { status: 'no-candidate' };
