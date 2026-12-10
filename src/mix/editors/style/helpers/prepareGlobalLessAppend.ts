@@ -115,6 +115,46 @@ function relativeGlobalSelector(
 }
 
 /**
+ * 从 Less 源码取块。例如 .AA .BB { .DD {...} } 对应 cssObj[".AA .BB"][".DD"]。
+ * DOM 标记 .AA .BB .layout .DD 多出的布局层可以跳过。优先完整路径，否则只接受一个候选块。
+ */
+function findNestedScopeBlock(
+  cssObj: LessObject,
+  markedKeys: string[],
+) {
+  const leafKey = markedKeys[markedKeys.length - 1];
+  const candidates: { keys: string[]; block: LessObject }[] = [];
+
+  // 每次进入一个真实的 Less 块；一个 key 如 ".AA .BB" 可以消耗标记路径中的两段。
+  function visit(
+    container: LessObject,
+    parentKeys: string[],
+    fromIndex: number,
+  ) {
+    for (const [selector, block] of Object.entries(container)) {
+      if (!block || typeof block !== 'object') continue;
+      const keys = selector.trim().split(/\s+/);
+      let index = fromIndex - 1;
+      for (const key of keys) {
+        index = markedKeys.indexOf(key, index + 1);
+        if (index === -1) break;
+      }
+      // markedKeys 只含单类键；:global、@media、逗号和状态规则在这里连同子树一起跳过。
+      if (index === -1) continue;
+      const sourceKeys = parentKeys.concat(keys);
+      if (keys[keys.length - 1] === leafKey) candidates.push({ keys: sourceKeys, block });
+      if (index + 1 < markedKeys.length) visit(block, sourceKeys, index + 1);
+    }
+  }
+
+  visit(cssObj, [], 0);
+  // 类名已经逐段对齐；长度也相同即完整匹配。两种 Less 写法指向不同块时仍须区分歧义。
+  const exact = candidates.filter(candidate => candidate.keys.length === markedKeys.length);
+  const matches = exact.length ? exact : candidates;
+  if (matches.length === 1) return matches[0];
+}
+
+/**
  * 从选中的元素沿 DOM 祖先查找所属 Less 文件和业务块。祖先是 index__module__less--card 时，优先取顶层 .card。
  * 嵌套例：选中 .innerScope 下的 span，内层 div 标记了同一文件及路径 ".nestedScope .innerScope"。
  * 源码和 DOM 都对上后，element 指向内层 div，scopeNames 为 ["nestedScope", "innerScope"]，
@@ -164,30 +204,41 @@ function findGlobalAppendScope(
     // 若顶层还定义了 .active { color: red; }，两个块都能对应这个元素，返回 no-unique-scope。
     const scopeNames = names.filter(name => typeof cssObj['.' + ident.encode(name)] === 'object');
     if (scopeNames.length > 1) return { reason: 'no-unique-scope' };
-    let block: LessObject;
+    let block: LessObject | undefined;
     if (scopeNames.length === 1) {
       block = cssObj['.' + ident.encode(scopeNames[0])];
     } else {
       // 例：.nestedScope { .innerScope { padding: 12px; } }。innerScope 在顶层零命中，进入这里。
       // 内层 div 的 data-loc 须指向当前 Less 文件，data-zone-selector 须给出唯一地址，如 [".nestedScope .innerScope"]。
       if (loc?.files?.less !== file.fileName || zoneSelectors?.length !== 1) return { reason: 'no-unique-scope' };
+      // 下面以 DOM 标记 ".caseBody .nestedScope .innerScope" 为例。
+      // keys = [".caseBody", ".nestedScope", ".innerScope"]，pathNames = ["caseBody", "nestedScope", "innerScope"]。
+      // ident.decode 还原 CSS 转义类名；keys 保留带点的选择器，供源码块匹配使用。
       const keys = zoneSelectors[0].trim().split(/\s+/);
-      block = cssObj;
-      // 两轮依次取 cssObj[".nestedScope"] 和它的 [".innerScope"]。最后 block 指向含 padding 的内层块，
-      // scopeNames = ["nestedScope", "innerScope"]。若标记写成 ".nestedScope > .innerScope"，其中的 > 不是类名键，会停止。
-      for (const key of keys) {
-        const name = ident.decode(key.slice(1));
-        if (key !== '.' + ident.encode(name) || typeof block[key] !== 'object') return { reason: 'no-unique-scope' };
-        scopeNames.push(name);
-        block = block[key];
-      }
-      // 嵌套地址至少要有两层，末段要对应当前 div。例如 div 的本地类为 innerScope，标记却以 .other 结尾，就停止。
-      if (keys.length < 2 || !names.includes(scopeNames[scopeNames.length - 1])) return { reason: 'no-unique-scope' };
-      // 在 index.module.less 中，上例对应 ".index__module__less--nestedScope .index__module__less--innerScope"。
-      // 若这个 div 实际只在 .otherScope 下，matches 返回 false，避免把样式写进 .nestedScope 的同名块。
-      const runtimePath = scopeNames.map(name => '.' + ident.encode((owner?.prefix ?? '') + name)).join(' ');
+      const pathNames = keys.map(key => ident.decode(key.slice(1)));
+      // 当前祖先的本地类 names 必须包含末段 innerScope，并且地址至少有两层。
+      // 各段还必须是单类选择器；".nestedScope > .innerScope" 的 > 或 ".innerScope.active" 均在这里停止。
+      if (keys.length < 2 || !names.includes(pathNames[pathNames.length - 1]) ||
+        keys.some((key, i) => key !== '.' + ident.encode(pathNames[i]))) return { reason: 'no-unique-scope' };
+
+      // 若文件为 index.module.less，runtimePath 会是
+      // ".index__module__less--caseBody .index__module__less--nestedScope .index__module__less--innerScope"。
+      // scope 是当前 innerScope 元素；它必须实际处在上述祖先下面，否则返回 dom-mismatch。
+      // 此处核对整个 DOM 路径，包含 Less 中可能独立定义的 caseBody 布局层。
+      const runtimePath = pathNames.map(name => '.' + ident.encode((owner?.prefix ?? '') + name)).join(' ');
       if (!scope.matches(runtimePath)) return { reason: 'dom-mismatch' };
+
+      // Less 为 .caseBody { margin: 8px; } .nestedScope { .innerScope { padding: 12px; } } 时，
+      // match.keys = [".nestedScope", ".innerScope"]，match.block 指向含 padding 的内层对象。
+      // 若源码为 .nestedScope .innerScope { padding: 12px; }，则直接取得这个整体键对应的对象。
+      // 返回 undefined 表示零候选或无法唯一选块，继续交回原流程；选出块后，新增 global 就写在该块内。
+      const match = findNestedScopeBlock(cssObj, keys);
+      if (!match) return { reason: 'no-unique-scope' };
+      block = match.block;
+      // 记录实际源码路径 ["nestedScope", "innerScope"]，供后续拼出完整写入选择器。
+      scopeNames.push(...match.keys.map(key => ident.decode(key.slice(1))));
     }
+    if (!block) return { reason: 'no-unique-scope' };
     return {
       element: scope,
       scopeNames,
