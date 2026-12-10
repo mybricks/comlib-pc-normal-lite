@@ -9,7 +9,7 @@ import { getElementLabel, buildElementStyleUpdateAiRequest, buildElementImageUpd
 import { patchJsxInlineStyle, patchDataStyleInfo, injectStyleAttrIntoJSX, appendToInlineStyleAttr, removeFromInlineStyleAttr, StyleInfoEntry,removeInlineStylePropertiesByRange, rewriteInlineShorthandStyle, isInlineShorthandProperty } from './style/helpers/patchJsxInlineStyle'
 import { resolveLessFilePath } from './style/helpers/resolveLessFilePath'
 import { createResolvedLessRulePatcher } from './style/helpers/createResolvedLessRulePatcher'
-import { findUniqueGlobalLessRule, type GlobalLessRule } from './style/helpers/findUniqueGlobalLessRule'
+import { findUniqueGlobalLessRule, splitSharedGlobalRule, type GlobalLessRule } from './style/helpers/findUniqueGlobalLessRule'
 import { prepareGlobalLessAppend } from './style/helpers/prepareGlobalLessAppend'
 import { createFreedomPlanWithInline } from './style/helpers/createFreedomPlanWithInline'
 import type { FreedomPlan } from './style/helpers/createFreedomPlanWithInline'
@@ -1021,7 +1021,10 @@ function tryWriteNestedPseudo(
   return false;
 }
 
-/** 共用 Less 规则修改；只修改传入的对象，文件提交由调用方负责。 */
+/**
+ * 普通 classname 和单条 global 沿用此入口选定写入位置。
+ * 例如编辑 .card { .b { color: red } } 中的 B，先定位 .card 下的 .b，再交给 patchLessDeclarations 改颜色。
+ */
 function patchLessRule(cssObj: Record<string, any>, params: {
   rawSelector: string;
   fullSelector: string;
@@ -1032,7 +1035,7 @@ function patchLessRule(cssObj: Record<string, any>, params: {
   lessValue: Record<string, any>;
   explicitClearPatch?: ReturnType<typeof getExplicitClearPatch>;
 }) {
-  const { rawSelector, fullSelector, ele, eleClassList, nestedCandidate, value, lessValue, explicitClearPatch } = params;
+  const { rawSelector, fullSelector, eleClassList, nestedCandidate, explicitClearPatch } = params;
   const targetKey = resolveTargetKey({ cssObj, fullSelector, eleClassList, rawSelector });
   const topLevelTarget = cssObj[targetKey] && typeof cssObj[targetKey] === 'object'
     ? cssObj[targetKey] as Record<string, any>
@@ -1126,6 +1129,38 @@ function patchLessRule(cssObj: Record<string, any>, params: {
   if (!targetContainer[resolvedTargetKey]) {
     targetContainer[resolvedTargetKey] = {};
   }
+  return patchLessDeclarations(cssObj, params, {
+    targetKey,
+    targetContainer,
+    resolvedTargetKey,
+    nestedTarget,
+  });
+}
+
+/**
+ * 两条路径共用的声明写入。调用方已选定 targetContainer[resolvedTargetKey]：
+ * 可以是 patchLessRule 找到的 .b，也可以是共享 global 拆出的 .b。
+ * 例如该块原有 color: red !important，面板传入 color: blue，就在该块写入 color: blue !important。
+ * 返回修改后的规则位置和声明对象，供调用方处理删除项并提交文件。
+ */
+function patchLessDeclarations(
+  cssObj: Record<string, any>,
+  params: {
+    fullSelector: string;
+    ele: Element | null;
+    value: Record<string, any>;
+    lessValue: Record<string, any>;
+    explicitClearPatch?: ReturnType<typeof getExplicitClearPatch>;
+  },
+  target: {
+    targetKey: string;
+    targetContainer: Record<string, any>;
+    resolvedTargetKey: string;
+    nestedTarget?: NestedRuleTarget;
+  },
+) {
+  const { fullSelector, ele, value, lessValue, explicitClearPatch } = params;
+  const { targetKey, targetContainer, resolvedTargetKey, nestedTarget } = target;
   const targetStyle = targetContainer[resolvedTargetKey] as Record<string, any>;
 
   const computedStyle = ele ? getComputedStyle(ele as HTMLElement) : null;
@@ -2161,8 +2196,7 @@ export function genStyleValue(props) {
 
       const globalLessRule = matchedRule ?? appendTarget?.rule;
       if (globalLessRule) {
-        // 直接使用已匹配的源码位置完成写入，后面的普通定位和 AI 分流保持原样。
-        let rule = patchLessRule(globalLessRule.cssObj, {
+        const patch = {
           rawSelector,
           fullSelector: globalLessRule.selector,
           ele,
@@ -2171,7 +2205,28 @@ export function genStyleValue(props) {
           value,
           lessValue: appendTarget ? appendTarget.writes : value,
           explicitClearPatch,
-        });
+        };
+        let rule: ReturnType<typeof patchLessRule>;
+        const nested = globalLessRule.nestedCandidate;
+        // 仅当 findUniqueGlobalLessRule 已从共享声明中选出唯一要编辑的分支时，才进入拆分。
+        // 例：.card { :global { .a, .b { color: gray } } }，面板选中 B：
+        // branches 是源码中的全部分支 ['.a', '.b']；branch 是经面板地址和 DOM 核对后选中的 '.b'。
+        // 函数式 :global(.a), :global(.b) 同理，branch 保留源码写法 ':global(.b)'。
+        // 命中独立 .b 或准备新增 .b 时没有共享分支列表，走下方 else；候选仍有歧义时，上游不会返回匹配规则。
+        if (nested?.branches && nested.branch) {
+          // 在原容器拆开后只写 B，保留 A 的声明。
+          if (splitSharedGlobalRule(nested.container, nested.key, nested.branches)) {
+            rule = patchLessDeclarations(globalLessRule.cssObj, patch, {
+              targetKey: nested.branch,
+              targetContainer: nested.container,
+              resolvedTargetKey: nested.branch,
+              nestedTarget: nested,
+            });
+          }
+        } else {
+          // 单条 :global(.b) 或准备新增的规则已有普通写入入口，由 patchLessRule 选址后写声明。
+          rule = patchLessRule(globalLessRule.cssObj, patch);
+        }
         // 追加 .card 内的 .suffix 时，若实际写到了顶层 .suffix，丢弃草稿并继续后面的分流。
         if (appendTarget && rule) {
           const expected = appendTarget.rule.nestedCandidate;
