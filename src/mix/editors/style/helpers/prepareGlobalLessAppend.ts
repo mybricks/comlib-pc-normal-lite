@@ -11,7 +11,10 @@ import {
   type ParsedSelector,
 } from './findUniqueGlobalLessRule';
 
-/** 例：两段同名 .card 会被 Less 对象合并，.mixin() 调用也可能丢失。新增前核对原规则仍可完整写回。 */
+/**
+ * 把 Less 文本拆成可比较的片段。例如 .card { color: red; } 返回 [".", "card", "{", "color", ":", "red", "}"]。
+ * 忽略空白、注释和分号。追加前比较原文和重新生成的片段；若两段 .card 被合并，这两份片段就会不同。
+ */
 function lessTokens(source: string): string[] {
   const tokens: string[] = [];
   tokenize(source, (type, start, end) => {
@@ -23,8 +26,9 @@ function lessTokens(source: string): string[] {
 }
 
 /**
- * 例：.card 已在 @media、逗号列表或 :hover 中使用 .suffix。旧规则没命中时不追加常规态。
- * 遍历源码 key（含原始 :global 包装），.other 中的 .suffix 和 .card 中的 .suffixIcon 均不拦截。
+ * 检查准备追加的选择器是否会与文件中的规则冲突，返回第一个原因；通过检查时返回 undefined。
+ * 例如要在 .card 内新增 :global(.suffix)，但 @media 中已有 .card { :global(.suffix) {...} }，返回 existing-rule-unresolved。
+ * 若准备新增 :global(.btn > .suffix)，而 .btn 已是该模块的本地类，则返回 local-class-conflict。
  */
 function getGlobalAppendConflict(
   cssObj: LessObject,
@@ -34,12 +38,14 @@ function getGlobalAppendConflict(
   isModule: boolean,
   existingStyle?: LessObject,
 ): string | undefined {
-  // .btn 本来是 css.btn；再写 :global(.btn > .suffix) 会改变编译器导出的 btn 类名。
+  // 从选择器取出完整类名。例如 .btn > .suffixIcon 返回 ["btn", "suffixIcon"]，与目标 suffix 比较时不会误判。
   const classNames = (selector: string) => lessTokens(selector)
     .filter((_, i, tokens) => tokens[i - 1] === '.')
     .map(name => ident.decode(name));
   const globalNames = classNames(relative);
 
+  // 沿 Less 对象递归并保留父选择器。例如进入 .card 下的 @media 后，:global(.suffix) 仍属于 .card。
+  // 命中冲突就把原因返回给上一层；遍历完这个块仍无冲突则返回 undefined。
   function visit(container: LessObject, parents: string[]): string | undefined {
     for (const [key, value] of Object.entries(container)) {
       // 再次编辑推导出的 span.suffix 时，只排除它自己的声明块；其他同名候选仍会拦住写入。
@@ -72,8 +78,9 @@ function getGlobalAppendConflict(
 }
 
 /**
- * 例：.card .wrapper > .suffix:hover → .wrapper > .suffix:hover。
- * 同时生成 :scope .wrapper > .suffix 供 DOM 核对；鼠标移开时也能编辑 :hover。
+ * 把面板地址换算成业务块内的相对地址。例：scopeName 为 card，面板给 .card .wrapper > .suffix:hover。
+ * 返回 selector = ".wrapper > .suffix:hover" 写进 Less，domSelector = ":scope .wrapper > .suffix" 核对元素层级。
+ * DOM 核对时省去 :hover，鼠标移开也能编辑该状态；若路径含 + 等未支持的关系则返回 undefined。
  */
 function relativeGlobalSelector(
   requested: ParsedSelector,
@@ -108,15 +115,58 @@ function relativeGlobalSelector(
 }
 
 /**
- * 从选中元素向上找业务块。例如 index__module__less--card 下的 span，
- * 返回 index.module.less、源码块名 card 和对应的祖先元素，供后续核对 .card 内的选择器。
+ * 从 Less 源码取块。例如 .AA .BB { .DD {...} } 对应 cssObj[".AA .BB"][".DD"]。
+ * DOM 标记 .AA .BB .layout .DD 多出的布局层可以跳过。优先完整路径，否则只接受一个候选块。
+ */
+function findNestedScopeBlock(
+  cssObj: LessObject,
+  markedKeys: string[],
+) {
+  const leafKey = markedKeys[markedKeys.length - 1];
+  const candidates: { keys: string[]; block: LessObject }[] = [];
+
+  // 每次进入一个真实的 Less 块；一个 key 如 ".AA .BB" 可以消耗标记路径中的两段。
+  function visit(
+    container: LessObject,
+    parentKeys: string[],
+    fromIndex: number,
+  ) {
+    for (const [selector, block] of Object.entries(container)) {
+      if (!block || typeof block !== 'object') continue;
+      const keys = selector.trim().split(/\s+/);
+      let index = fromIndex - 1;
+      for (const key of keys) {
+        index = markedKeys.indexOf(key, index + 1);
+        if (index === -1) break;
+      }
+      // markedKeys 只含单类键；:global、@media、逗号和状态规则在这里连同子树一起跳过。
+      if (index === -1) continue;
+      const sourceKeys = parentKeys.concat(keys);
+      if (keys[keys.length - 1] === leafKey) candidates.push({ keys: sourceKeys, block });
+      if (index + 1 < markedKeys.length) visit(block, sourceKeys, index + 1);
+    }
+  }
+
+  visit(cssObj, [], 0);
+  // 类名已经逐段对齐；长度也相同即完整匹配。两种 Less 写法指向不同块时仍须区分歧义。
+  const exact = candidates.filter(candidate => candidate.keys.length === markedKeys.length);
+  const matches = exact.length ? exact : candidates;
+  if (matches.length === 1) return matches[0];
+}
+
+/**
+ * 从选中的元素沿 DOM 祖先查找所属 Less 文件和业务块。祖先是 index__module__less--card 时，优先取顶层 .card。
+ * 嵌套例：选中 .innerScope 下的 span，内层 div 标记了同一文件及路径 ".nestedScope .innerScope"。
+ * 源码和 DOM 都对上后，element 指向内层 div，scopeNames 为 ["nestedScope", "innerScope"]，
+ * block 指向 cssObj[".nestedScope"][".innerScope"]；后续直接在这个块内选追加位置。
  */
 function findGlobalAppendScope(
   files: LessFile[],
   ele: Element,
 ): {
   element: Element;
-  scopeName: string;
+  scopeNames: string[];
+  block: LessObject;
   modulePrefix: string;
   path: string;
   previous: string;
@@ -150,11 +200,49 @@ function findGlobalAppendScope(
     const previous = decodeURIComponent(file.source);
     const cssObj = tryParseLess(previous);
     if (!cssObj) return { reason: 'invalid-less' };
-    const scopes = names.filter(name => typeof cssObj['.' + ident.encode(name)] === 'object');
-    if (scopes.length !== 1) return { reason: 'no-unique-scope' };
+    // 例如祖先的本地类名为 card 和 active，Less 顶层只有 .card { padding: 8px; }，则 scopeNames = ["card"]。
+    // 若顶层还定义了 .active { color: red; }，两个块都能对应这个元素，返回 no-unique-scope。
+    const scopeNames = names.filter(name => typeof cssObj['.' + ident.encode(name)] === 'object');
+    if (scopeNames.length > 1) return { reason: 'no-unique-scope' };
+    let block: LessObject | undefined;
+    if (scopeNames.length === 1) {
+      block = cssObj['.' + ident.encode(scopeNames[0])];
+    } else {
+      // 例：.nestedScope { .innerScope { padding: 12px; } }。innerScope 在顶层零命中，进入这里。
+      // 内层 div 的 data-loc 须指向当前 Less 文件，data-zone-selector 须给出唯一地址，如 [".nestedScope .innerScope"]。
+      if (loc?.files?.less !== file.fileName || zoneSelectors?.length !== 1) return { reason: 'no-unique-scope' };
+      // 下面以 DOM 标记 ".caseBody .nestedScope .innerScope" 为例。
+      // keys = [".caseBody", ".nestedScope", ".innerScope"]，pathNames = ["caseBody", "nestedScope", "innerScope"]。
+      // ident.decode 还原 CSS 转义类名；keys 保留带点的选择器，供源码块匹配使用。
+      const keys = zoneSelectors[0].trim().split(/\s+/);
+      const pathNames = keys.map(key => ident.decode(key.slice(1)));
+      // 当前祖先的本地类 names 必须包含末段 innerScope，并且地址至少有两层。
+      // 各段还必须是单类选择器；".nestedScope > .innerScope" 的 > 或 ".innerScope.active" 均在这里停止。
+      if (keys.length < 2 || !names.includes(pathNames[pathNames.length - 1]) ||
+        keys.some((key, i) => key !== '.' + ident.encode(pathNames[i]))) return { reason: 'no-unique-scope' };
+
+      // 若文件为 index.module.less，runtimePath 会是
+      // ".index__module__less--caseBody .index__module__less--nestedScope .index__module__less--innerScope"。
+      // scope 是当前 innerScope 元素；它必须实际处在上述祖先下面，否则返回 dom-mismatch。
+      // 此处核对整个 DOM 路径，包含 Less 中可能独立定义的 caseBody 布局层。
+      const runtimePath = pathNames.map(name => '.' + ident.encode((owner?.prefix ?? '') + name)).join(' ');
+      if (!scope.matches(runtimePath)) return { reason: 'dom-mismatch' };
+
+      // Less 为 .caseBody { margin: 8px; } .nestedScope { .innerScope { padding: 12px; } } 时，
+      // match.keys = [".nestedScope", ".innerScope"]，match.block 指向含 padding 的内层对象。
+      // 若源码为 .nestedScope .innerScope { padding: 12px; }，则直接取得这个整体键对应的对象。
+      // 返回 undefined 表示零候选或无法唯一选块，继续交回原流程；选出块后，新增 global 就写在该块内。
+      const match = findNestedScopeBlock(cssObj, keys);
+      if (!match) return { reason: 'no-unique-scope' };
+      block = match.block;
+      // 记录实际源码路径 ["nestedScope", "innerScope"]，供后续拼出完整写入选择器。
+      scopeNames.push(...match.keys.map(key => ident.decode(key.slice(1))));
+    }
+    if (!block) return { reason: 'no-unique-scope' };
     return {
       element: scope,
-      scopeName: scopes[0],
+      scopeNames,
+      block,
       modulePrefix: owner?.prefix ?? '',
       path: file.fileName,
       previous,
@@ -165,9 +253,10 @@ function findGlobalAppendScope(
 }
 
 /**
- * 例：选中 <div class="index__module__less--card"><span class="suffix"/></div> 的 span。
- * 在 index.module.less 的 .card 找到 :global 时返回它和 '.suffix'，否则返回 .card 和 ':global(.suffix)'。
- * 只描述待新增的位置。写声明和登记历史均由 styleProxy 完成。
+ * 组合业务块和相对选择器，返回写入器要用的 container、key 及该规则是否已存在；定位失败时返回 reason。
+ * 例：在 .card 内编辑 .suffix。若源码是 .card { :global { ... } }，container 是 :global 块，key 是 ".suffix"；
+ * 若源码是 .card { padding: 12px; }，container 是 .card 块，key 是 ":global(.suffix)"，exists 为 false。
+ * 此处只定位；声明修改和文件提交由 styleProxy 执行。
  */
 export function resolveGlobalAppendTarget(
   files: LessFile[],
@@ -188,8 +277,9 @@ export function resolveGlobalAppendTarget(
 
   const scope = findGlobalAppendScope(files, ele);
   if ('reason' in scope) return scope;
-  const { element, scopeName, modulePrefix, path, previous, cssObj } = scope;
-  const scopeKey = '.' + ident.encode(scopeName);
+  const { element, scopeNames, block, modulePrefix, path, previous, cssObj } = scope;
+  const scopeName = scopeNames[scopeNames.length - 1];
+  const scopeSelector = scopeNames.map(name => '.' + ident.encode(name)).join(' ');
   const relative = relativeGlobalSelector(requested, scopeName, modulePrefix + scopeName);
   if (!relative) return { reason: 'unconfirmed-relative-selector' };
   if (inferredClass) {
@@ -198,14 +288,14 @@ export function resolveGlobalAppendTarget(
     relative.domSelector += qualifier;
   }
 
-  const block = cssObj[scopeKey];
   const container = block[':global'] ?? block;
   const key = block[':global'] ? relative.selector : `:global(${relative.selector})`;
   const existingStyle = container[key];
   if (existingStyle && !inferredClass) return { reason: 'existing-rule-unresolved' };
   const conflict = getGlobalAppendConflict(
     cssObj,
-    scopeName,
+    // .outer .inner 内的新增也要检查 .outer 中已有的条件规则。
+    scopeNames[0],
     targetName,
     relative.selector,
     !!modulePrefix,
@@ -222,15 +312,16 @@ export function resolveGlobalAppendTarget(
       path,
       previous,
       cssObj,
-      selector: block[':global'] ? `${scopeKey} :global ${key}` : `${scopeKey} ${key}`,
-      nestedCandidate: { container, key, selector: `${scopeKey} ${relative.selector}`, score: 4 },
+      selector: block[':global'] ? `${scopeSelector} :global ${key}` : `${scopeSelector} ${key}`,
+      nestedCandidate: { container, key, selector: `${scopeSelector} ${relative.selector}`, score: 4 },
     },
   };
 }
 
 /**
- * 例：.card 缺少 .suffix，输入 { color: 'unset', margin: null }，返回新增位置和 writes={ color: 'unset' }。
- * 若 .input span 补全后找到了已有 span.suffix，纯删除也返回该位置；目标缺失且只有删除时返回 undefined。
+ * 为 styleProxy 准备写入位置和声明。例：.card 缺少 .suffix，面板给 { color: "unset", margin: null }，
+ * 返回 { rule, writes: { color: "unset" } }。若只有 margin: null，缺失的规则无需创建，返回 undefined；
+ * 若 .input span 补全为 span.suffix 后定位到已有规则，则返回该位置和空的 writes，供调用方执行删除。
  */
 export function prepareGlobalLessAppend(
   files: LessFile[],
