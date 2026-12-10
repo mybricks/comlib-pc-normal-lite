@@ -30,7 +30,14 @@ export type GlobalLessRule = {
    * 平铺写法 .requirementsCard :global(.ant-card-body) { ... } 不需要这个字段，
    * patchLessRule 可以直接用上面的源码 selector 找到 cssObj 顶层规则。
    */
-  nestedCandidate?: { container: LessObject; key: string; selector: string; score: number };
+  nestedCandidate?: {
+    container: LessObject;
+    key: string;
+    selector: string;
+    score: number;
+    branch?: string;
+    branches?: string[];
+  };
 };
 
 // 在 `.tabs > .btn.active` 中，按钮组包含 .btn 和 .active，向左通过 > 找 .tabs。
@@ -315,6 +322,56 @@ function selectUniqueCandidate(candidates: MatchedCandidate[]): GlobalLessRule |
 }
 
 /**
+ * 例：:global(.a), :global(.b) → 两段原始 key；裸 :global 块里的 [title="a,b"], .b 同样只有两支。
+ * 只接受业务块内的 global 共享声明，用 AST 的位置保留分支原文供拆分写回。
+ */
+function readGlobalBranches(key: string, parentSelector: string): string[] {
+  try {
+    const list = parse(key, { context: 'selectorList', positions: true });
+    const nodes = list.children.toArray();
+    const bareGlobal = parentSelector === ':global' || parentSelector.endsWith(' :global');
+    if (!parentSelector || nodes.length < 2 || !nodes.every(node => bareGlobal || (
+      node.children.size === 1 && node.children.first.type === 'PseudoClassSelector' &&
+      node.children.first.name === 'global'
+    ))) return [];
+    return nodes.map(node => key.slice(node.loc.start.offset, node.loc.end.offset));
+  } catch {
+    // Less 插值等无法解析为确定的选择器列表，继续原预览路径。
+    return [];
+  }
+}
+
+/**
+ * 例：.a, .b {color:gray} .other {} → .a {color:gray} .b {color:gray} .other {}。
+ * 紧随共享块的 .a {font-size:20px} 覆盖共享的 15px；编辑 .b 的背景后，.a 仍为 20px，.b 仍为 15px。跨规则合并时返回 false。
+ */
+export function splitSharedGlobalRule(
+  container: LessObject,
+  key: string,
+  branches: string[],
+): boolean {
+  const sharedStyle = container[key];
+  const entries = Object.entries(container);
+  const following = entries.slice(entries.findIndex(([name]) => name === key) + 1);
+  for (const branch of branches) {
+    if (!Object.prototype.hasOwnProperty.call(container, branch)) continue;
+    if (branch !== following[0]?.[0]) return false;
+  }
+
+  for (const branch of branches) {
+    container[branch] = { ...sharedStyle, ...container[branch] };
+  }
+  delete container[key];
+  // 把 .other 等后续兄弟移回分支之后，避免改变同级选择器的覆盖顺序。
+  for (const [name, style] of following) {
+    if (branches.includes(name)) continue;
+    delete container[name];
+    container[name] = style;
+  }
+  return true;
+}
+
+/**
  * 为当前元素找到唯一可写的 global Less 规则；本方法只查位置，不修改源码。
  *
  * 输入示例：
@@ -369,56 +426,64 @@ export function findUniqueGlobalLessRule(
      * 进入 global 后，container = cssObj[':global']、parentSelector = ':global'，当前 key = '.btn'。
      * 匹配地址展开为 `.btn`，但收集的 rule.selector 仍是 `:global .btn`，nestedCandidate 保存原 container/key。
      * 输出为向 candidates 加入该位置，无返回值；调用方因此只改 global 中的 12px，顶层 5px 不变。
-     * 此处不拆分或修改声明；当前仍跳过媒体查询和逗号共享规则，最终候选选择在遍历结束后统一执行。
+     * 此处不拆分或修改声明；共享声明逐支匹配，媒体查询仍跳过，最终候选选择在遍历结束后统一执行。
      */
     const visit = (container: LessObject, parentSelector: string) => {
       Object.entries(container).forEach(([key, value]) => {
-        // 声明不继续遍历；仍跳过 @media 等条件规则及 `.a, .b` 共享规则。
-        // `[data-label="a,b"]` 的逗号属于字符串，按选择器语法判断，不直接排除。
         if (!value || typeof value !== 'object' || key.startsWith('@')) return;
-        if (key.includes(',') && !parseGlobalSelector(key)) return;
-        // `.tabs` + `:global(.btn)` → `.tabs :global(.btn)`；`.tabs` + `&.active` → `.tabs.active`。
-        const selector = parentSelector ? expandNestedSelector(parentSelector, key) : key;
-        // `.tabs { :global { .btn {} } }` 携带 `.tabs :global` 继续遍历，外壳自身不作为候选。
-        if (key.trim() === ':global') {
-          visit(value, selector);
-          return;
-        }
+        const shared = key.includes(',') && !parseGlobalSelector(key);
+        const branches = shared ? readGlobalBranches(key, parentSelector) : undefined;
+        // .a, .b { .icon {} } 需要拆祖先；本入口只拆直接包含声明的规则。
+        if (shared && (!branches?.length || Object.values(value).some(item => typeof item === 'object'))) return;
+        for (const part of branches ?? [key]) {
+          const branch = branches ? part : undefined;
+          // .a, .b {} 后已有独立 .b {}：编辑 .b 时由后者收集候选，无需拆共享规则。
+          if (branch && Object.prototype.hasOwnProperty.call(container, branch)) {
+            const keys = Object.keys(container);
+            if (keys.indexOf(branch) > keys.indexOf(key)) continue;
+          }
+          const selector = parentSelector ? expandNestedSelector(parentSelector, part) : part;
+          if (part.trim() === ':global') {
+            visit(value, selector);
+            continue;
+          }
 
-        // 依次解析、核对编辑地址、检查 DOM；多条规则如何选择由 selectUniqueCandidate 统一处理。
-        const source = selector.includes(':global') ? parseGlobalSelector(selector) : null;
-        const addressMatch = source ? matchesRequestedSelector(source, requested) : undefined;
-        // .table td 完整地址未对上时，补查省略中间层级的路径，再由原 DOM 检查核实完整结构。
-        const abbreviatedPath = !!source && !addressMatch && matchesAbbreviatedPath(source, requested);
-        if (
-          source && (addressMatch || abbreviatedPath) && matchesDomStructure(
-            source,
-            requested,
-            ele,
-            extractOriginalClassName,
-          )
-        ) {
-          candidates.push({
-            rule: {
-              path: file.fileName,
-              previous,
-              selector,
-              cssObj,
-              nestedCandidate: parentSelector
-                ? {
-                  container,
-                  key,
-                  selector: generate(source.ast),
-                  score: 4,
-                }
-                : undefined,
-            },
-            // 省略路径匹配要求目标组完整对应，目标条件因此完全一致。
-            exactSubject: addressMatch?.exactSubject ?? true,
-            abbreviatedPath,
-          });
+          // 依次解析、核对编辑地址、检查 DOM；多条规则如何选择由 selectUniqueCandidate 统一处理。
+          const source = selector.includes(':global') ? parseGlobalSelector(selector) : null;
+          const addressMatch = source ? matchesRequestedSelector(source, requested) : undefined;
+          // .table td 完整地址未对上时，补查省略中间层级的路径，再由原 DOM 检查核实完整结构。
+          const abbreviatedPath = !!source && !addressMatch && matchesAbbreviatedPath(source, requested);
+          if (
+            source && (addressMatch || abbreviatedPath) && matchesDomStructure(
+              source,
+              requested,
+              ele,
+              extractOriginalClassName,
+            )
+          ) {
+            candidates.push({
+              rule: {
+                path: file.fileName,
+                previous,
+                selector,
+                cssObj,
+                nestedCandidate: parentSelector
+                  ? {
+                    container,
+                    key,
+                    selector: generate(source.ast),
+                    score: 4,
+                    ...(branch && { branch, branches }),
+                  }
+                  : undefined,
+              },
+              // 省略路径匹配要求目标组完整对应，目标条件因此完全一致。
+              exactSubject: addressMatch?.exactSubject ?? true,
+              abbreviatedPath,
+            });
+          }
+          if (!branches) visit(value, selector);
         }
-        visit(value, selector);
       });
     };
 
