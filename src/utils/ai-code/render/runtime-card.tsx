@@ -202,6 +202,14 @@ export const genAIRuntime = ({title, orgName, examples, getDependencies, wrapper
         void (window as any)._sandbox_?.helpers?.ensureAIPanelOpen?.(id);
       }
       hadRuntimeFiles.current = runtimeFiles.length > 0;
+
+      if (runtimeFiles.length) {
+        // 有文件渲染底部AI入口
+        context.component?.actions?.notifyFilesInfo?.({})
+      } else {
+        // 没有文件不渲染
+        context.component?.actions?.notifyFilesInfo?.()
+      }
     }, [id, runtimeFiles.length]);
 
     useLayoutEffect(() => {
@@ -359,7 +367,9 @@ export const genAIRuntime = ({title, orgName, examples, getDependencies, wrapper
           />
         );
       }
-      if (data.generate && !runtimeFiles.length) return renderSender;
+      if (data.generate && !runtimeFiles.length) {
+        return renderSender;
+      }
       const showLoadingMask = runtimeFiles.length > 0 && data.loading;
       if ((data.document && !files.length) || showLoadingMask) {
         return (
