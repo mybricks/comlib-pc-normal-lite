@@ -400,6 +400,8 @@ const ProjectRuntime = (props) => {
 
 	useEffect(() => {
 		registerSandbox(props.id)
+		// 唤起引擎渲染 AI 入口
+		context.component?.actions?.notifyFilesInfo?.({})
 
 		const onRuntimeUrlCancel = cliLaunch ? () => {} : myContext.runtime.events.on('runtimeUrl', ({ url }) => {
 			setRuntimeUrl(url)
