@@ -1845,11 +1845,24 @@ export function genStyleValue(props) {
     splitTopLevelCommaKeys, splitCommaMergedTopLevelRuleForWrite,
   });
 
+  const resolveGlobalRule = (cssObj: Record<string, any>, selector: string, sourceProperty: string) => {
+    const globalPath = /^(\.[\w-]+) (:global\(\.[\w-]+\))$/.exec(selector);
+    if (!globalPath) return;
+    const container = cssObj[globalPath[1]];
+    const nested = container?.[globalPath[2]];
+    const rules = [nested, cssObj[selector]].filter(Boolean);
+    if (rules.length !== 1 || !Object.prototype.hasOwnProperty.call(rules[0], sourceProperty)) return;
+    const nestedCandidate: NestedRuleTarget | undefined = nested
+      ? { container, key: globalPath[2], selector, score: 4 }
+      : undefined;
+    return { nestedCandidate };
+  };
+
   const applyFreedomPlan = (plan: FreedomPlan) => {
     const files = context.component!.params.data.files;
     const drafts = new Map<string, { previous: string; cssObj: Record<string, any> }>();
 
-    for (const { target, selector, lessFile, style } of plan.changes) {
+    for (const { target, selector, lessFile, sourceProperty, style } of plan.changes) {
       const path = resolveLessFilePath(lessFile, files, config.getEntryFile());
       // 同一文件只读取、解析一次，父子元素的修改累计到同一个 Less 对象。
       if (!drafts.has(path)) {
@@ -1861,7 +1874,15 @@ export function genStyleValue(props) {
       const { cssObj } = drafts.get(path)!;
       const fullSelector = selector;
       const eleClassList = Array.from(target.classList);
-      const nestedCandidate = resolveNestedRuleTarget(cssObj, fullSelector, eleClassList);
+      let nestedCandidate: NestedRuleTarget | undefined;
+      if (sourceProperty) {
+        // CSSOM 只给出候选地址；源码中必须有唯一的 :global 规则，且它仍声明了原属性。
+        const globalRule = resolveGlobalRule(cssObj, selector, sourceProperty);
+        if (!globalRule) return false;
+        nestedCandidate = globalRule.nestedCandidate;
+      } else {
+        nestedCandidate = resolveNestedRuleTarget(cssObj, fullSelector, eleClassList);
+      }
       const entries = Object.entries(style);
       const writes = Object.fromEntries(entries.filter(([, value]) => value !== null));
       const deletions = entries.filter(([, value]) => value === null).map(([key]) => key);
@@ -1869,7 +1890,9 @@ export function genStyleValue(props) {
         rawSelector: selector, fullSelector, eleClassList, nestedCandidate,
         lessValue: writes, explicitClearPatch: getExplicitClearPatch(selector, style),
       })!;
-      deleteLessProperties(rule.targetStyle, deletions);
+      // 原属性这次又被重写过时保留新值，避免新增的简写被自己的清理逻辑删掉。
+      deleteLessProperties(rule.targetStyle,
+        sourceProperty && sourceProperty in writes ? deletions.filter(key => key !== sourceProperty) : deletions);
       removeEmptyLessRule(rule);
     }
 
