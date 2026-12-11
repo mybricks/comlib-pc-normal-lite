@@ -118,83 +118,62 @@ export function parseInteractiveScripts(content: string): InteractiveScriptPage[
   return pages
 }
 
-/** 独立页面或浮层画布内按 React 组件分组的展示场景。 */
+/** 页面或弹窗画布的展示场景，直接对应 YAML 的 canvas / scripts。 */
 export interface InteractiveScriptCanvas {
   canvas: string
-  components: InteractiveScriptLocation[]
+  scripts: InteractiveScript[]
 }
 
-/** 解析画布脚本，兼容旧 page / locations 字段，统一输出新结构。 */
+/** 解析画布场景；无效条目单独跳过，不影响其他画布和脚本。 */
 export function parseCanvasInteractiveScripts(content: string): InteractiveScriptCanvas[] {
   let raw: unknown
   try {
     raw = YAML.parse(content)
   } catch (error) {
-    console.error('YAML 解析失败', error)
     const message = error instanceof Error ? error.message : String(error)
     warnInteractiveScriptIssue('顶层', `YAML 解析失败：${message}`)
     return []
   }
-
   if (!Array.isArray(raw)) {
     warnInteractiveScriptIssue('顶层', '必须是数组')
     return []
   }
 
   const canvases: InteractiveScriptCanvas[] = []
+  const seen = new Set<string>()
   raw.forEach((value, index) => {
     const path = `[${index}]`
     if (!isRecord(value)) {
       warnInteractiveScriptIssue(path, '必须是对象')
       return
     }
-
-    const canvas = requiredString(value.canvas !== undefined ? value.canvas : value.page, `${path}.canvas`)
+    const canvas = requiredString(value.canvas, `${path}.canvas`)
     if (!canvas) return
-    const rawComponents = value.components !== undefined ? value.components : value.locations
-    if (!Array.isArray(rawComponents)) {
-      warnInteractiveScriptIssue(`${path}.components`, '必须是数组')
+    if (!/^(page|popup):.+:[^:\s]+$/.test(canvas)) {
+      warnInteractiveScriptIssue(`${path}.canvas`, '必须使用“page:文件路径:组件名”或“popup:文件路径:组件名”格式')
       return
     }
-
-    const components: InteractiveScriptLocation[] = []
-    rawComponents.forEach((componentValue, componentIndex) => {
-      const componentPath = `${path}.components[${componentIndex}]`
-      if (!isRecord(componentValue)) {
-        warnInteractiveScriptIssue(componentPath, '必须是对象')
+    if (seen.has(canvas)) {
+      warnInteractiveScriptIssue(`${path}.canvas`, '画布标识重复')
+      return
+    }
+    if (!Array.isArray(value.scripts)) {
+      warnInteractiveScriptIssue(`${path}.scripts`, '必须是数组')
+      return
+    }
+    const scripts: InteractiveScript[] = []
+    value.scripts.forEach((scriptValue, scriptIndex) => {
+      const scriptPath = `${path}.scripts[${scriptIndex}]`
+      if (!isRecord(scriptValue)) {
+        warnInteractiveScriptIssue(scriptPath, '必须是对象')
         return
       }
-
-      const title = requiredString(componentValue.title, `${componentPath}.title`)
-      const fileName = requiredString(componentValue.fileName, `${componentPath}.fileName`)
-      const loc = requiredString(componentValue.loc, `${componentPath}.loc`)
-      if (!title || !fileName || !loc) return
-      if (!isLocation(loc)) {
-        warnInteractiveScriptIssue(`${componentPath}.loc`, '必须使用“标签名:起始行-结束行”格式，且结束行不能小于起始行')
-        return
-      }
-      if (!Array.isArray(componentValue.scripts)) {
-        warnInteractiveScriptIssue(`${componentPath}.scripts`, '必须是数组')
-        return
-      }
-
-      const scripts: InteractiveScript[] = []
-      componentValue.scripts.forEach((scriptValue, scriptIndex) => {
-        const scriptPath = `${componentPath}.scripts[${scriptIndex}]`
-        if (!isRecord(scriptValue)) {
-          warnInteractiveScriptIssue(scriptPath, '必须是对象')
-          return
-        }
-        const title = requiredString(scriptValue.title, `${scriptPath}.title`)
-        const script = requiredString(scriptValue.script, `${scriptPath}.script`)
-        if (title && script) scripts.push({ title, script })
-      })
-
-      if (scripts.length) components.push({ title, fileName, loc, scripts })
+      const title = requiredString(scriptValue.title, `${scriptPath}.title`)
+      const script = requiredString(scriptValue.script, `${scriptPath}.script`)
+      if (title && script) scripts.push({ title, script })
     })
-
-    if (components.length) canvases.push({ canvas, components })
+    seen.add(canvas)
+    canvases.push({ canvas, scripts })
   })
-
   return canvases
 }

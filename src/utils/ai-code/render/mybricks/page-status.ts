@@ -86,7 +86,6 @@ export function notifyCanvasStatuses() {
       const path = canvasDom.getAttribute('data-desn-page')
       if (!path) return
       const canvas = canvasScripts.find((entry) => entry.canvas === canvasTag)
-        ?? canvasScripts.find((entry) => entry.canvas === path)
       if (!canvas) {
         mixContext.component?.actions?.notifyPageStatus?.(
           path,
@@ -97,11 +96,11 @@ export function notifyCanvasStatuses() {
 
       mixContext.component?.actions?.notifyPageStatus?.(
         path,
-        canvas.components.map(({ title, fileName, loc, scripts }) => {
-          const locationKey = [canvasTag, fileName, loc]
+        [canvas].map(({ scripts }) => {
+          const locationKey = [canvasTag]
           const normalKey = JSON.stringify([...locationKey, 'normal'])
           return {
-            title,
+            title: commonLang.normal,
             items: [
               {
                 title: commonLang.normal,
