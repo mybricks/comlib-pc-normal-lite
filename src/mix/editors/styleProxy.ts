@@ -1,3 +1,4 @@
+import { generate as generateGlobalSelector } from 'css-tree';
 import context, { config } from '../context';
 import { parseLess, stringifyLess, tryParseLess } from '../utils/transform/less';
 import { debounce } from '../../utils/debounce'
@@ -9,7 +10,8 @@ import { getElementLabel, buildElementStyleUpdateAiRequest, buildElementImageUpd
 import { patchJsxInlineStyle, patchDataStyleInfo, injectStyleAttrIntoJSX, appendToInlineStyleAttr, removeFromInlineStyleAttr, StyleInfoEntry,removeInlineStylePropertiesByRange, rewriteInlineShorthandStyle, isInlineShorthandProperty } from './style/helpers/patchJsxInlineStyle'
 import { resolveLessFilePath } from './style/helpers/resolveLessFilePath'
 import { createResolvedLessRulePatcher } from './style/helpers/createResolvedLessRulePatcher'
-import { findUniqueGlobalLessRule, splitSharedGlobalRule, type GlobalLessRule } from './style/helpers/findUniqueGlobalLessRule'
+import { findUniqueGlobalLessRule, parseGlobalSelector, splitSharedGlobalRule } from './style/helpers/findUniqueGlobalLessRule'
+import type { GlobalLessRule } from './style/helpers/findUniqueGlobalLessRule'
 import { prepareGlobalLessAppend } from './style/helpers/prepareGlobalLessAppend'
 import { createFreedomPlanWithInline } from './style/helpers/createFreedomPlanWithInline'
 import type { FreedomPlan } from './style/helpers/createFreedomPlanWithInline'
@@ -633,8 +635,9 @@ function resolveTargetKey(params: {
   if (!exactMatchKey) {
     const globalMatchKeys = Object.keys(cssObj).filter(key => {
       if (!key.includes(':global(')) return false;
-      const runtimeSelector = key.replace(/:global\((\.[\w-]+)\)/g, '$1');
-      return runtimeSelector === fullSelector || fullSelector.endsWith(' ' + runtimeSelector);
+      const parsed = parseGlobalSelector(key);
+      const runtimeSelector = parsed ? generateGlobalSelector(parsed.ast) : '';
+      return !!runtimeSelector && (runtimeSelector === fullSelector || fullSelector.endsWith(' ' + runtimeSelector));
     });
     if (globalMatchKeys.length === 1) return globalMatchKeys[0];
   }
@@ -751,7 +754,10 @@ function resolveNestedRuleTarget(
 
       if (depth > 0 || atRuleDepth > 0) {
         expandedSelectorEntries.forEach(({ branch, selector }) => {
-          const finalSegment = selector.trim().split(/\s+/).pop() || selector;
+          // CSSOM 已去掉 global 包装，比较时展开它，但写入仍保留原 key。
+          const parsed = selector.includes(':global') ? parseGlobalSelector(selector) : null;
+          const matchSelector = parsed ? generateGlobalSelector(parsed.ast) : selector;
+          const finalSegment = matchSelector.trim().split(/\s+/).pop() || matchSelector;
           const finalClasses = (finalSegment.match(/\.([^.#[:]+)/g) ?? []).map(item => item.slice(1));
           if (
             sourceClassNames.size > 0 &&
@@ -761,12 +767,15 @@ function resolveNestedRuleTarget(
             return;
           }
 
-          const score = getNestedSelectorMatchScore(fullSelector, selector);
-          if (score > 0) {
+          const requested = parsed ? parseGlobalSelector(fullSelector) : null;
+          const normalizedRequest = requested ? generateGlobalSelector(requested.ast) : fullSelector;
+          const score = getNestedSelectorMatchScore(normalizedRequest, matchSelector);
+          // global 规则不能仅凭末段类名猜位置，否则会改到另一个业务范围。
+          if (score > 0 && (!selector.includes(':global') || score >= 3)) {
             candidates.push({
               container,
               key,
-              selector,
+              selector: matchSelector,
               score,
               branch: branches.length > 1 ? branch : undefined,
             });
@@ -1036,7 +1045,11 @@ function patchLessRule(cssObj: Record<string, any>, params: {
   explicitClearPatch?: ReturnType<typeof getExplicitClearPatch>;
 }) {
   const { rawSelector, fullSelector, eleClassList, nestedCandidate, explicitClearPatch } = params;
-  const targetKey = resolveTargetKey({ cssObj, fullSelector, eleClassList, rawSelector });
+  const parsedTarget = fullSelector.includes(':global') ? parseGlobalSelector(fullSelector) : null;
+  const matchSelector = parsedTarget ? generateGlobalSelector(parsedTarget.ast) : fullSelector;
+  const targetKey = fullSelector.includes(':global')
+    ? fullSelector
+    : resolveTargetKey({ cssObj, fullSelector, eleClassList, rawSelector });
   const topLevelTarget = cssObj[targetKey] && typeof cssObj[targetKey] === 'object'
     ? cssObj[targetKey] as Record<string, any>
     : undefined;
@@ -1055,7 +1068,7 @@ function patchLessRule(cssObj: Record<string, any>, params: {
     topLevelDeclarations.every(key => nestedCandidateStyle[key] !== undefined);
   const nestedTarget = !hasExactFullSelector && nestedCandidate && (
     !topLevelTarget ||
-    nestedCandidate.score > getNestedSelectorMatchScore(fullSelector, targetKey) ||
+    nestedCandidate.score > getNestedSelectorMatchScore(matchSelector, targetKey) ||
     isLikelyNestedOrphan
   )
     ? nestedCandidate
@@ -1227,6 +1240,7 @@ function patchLessDeclarations(
     delete targetStyle['background'];
   }
 
+  // 声明修改完成后由调用方统一提交 Less 文件，避免在这里重复输出调试信息。
   return { targetKey, targetContainer, resolvedTargetKey, targetStyle, explicitClearDidMutate };
 }
 
@@ -2535,7 +2549,11 @@ export function genStyleValue(props) {
 
       // 先定位嵌套规则，竞争扫描需要使用 Less 展开后的完整选择器，
       // 否则 `.parent .child` 会被错误地按 `.child` 与自身规则比较。
-      const nestedCandidate = resolveNestedRuleTarget(cssObj, fullSelector, eleClassList);
+      const parsedGlobal = fullSelector.includes(':global') ? parseGlobalSelector(fullSelector) : null;
+      const nestedAddress = parsedGlobal ? generateGlobalSelector(parsedGlobal.ast) : fullSelector;
+      const nestedMatch = resolveNestedRuleTarget(cssObj, nestedAddress, eleClassList);
+      // 新增的完整 global 范围不能缩回旧的短规则；完全等价的原嵌套块仍可复用。
+      const nestedCandidate = parsedGlobal && nestedMatch?.score !== 4 ? undefined : nestedMatch;
 
       // 父级状态联动和单独编辑都只修改完整规则，不改公共样式或基础 inline。
       if (isScopedRuleWrite) {
