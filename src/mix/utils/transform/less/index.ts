@@ -141,7 +141,7 @@ const extractGlobals = (code: string): { sanitized: string; globalMap: Map<strin
   let i = 0;
   let counter = 0;
 
-  // 将计数器转为字母序列（a, b, ..., z, aa, ab, ...），确保占位符全为字母，不含数字
+  // 将计数器转为字母序列（a, b, ..., z, aa, ab, ...）
   const toLetters = (n: number): string => {
     let s = "";
     do {
@@ -188,7 +188,18 @@ const extractGlobals = (code: string): { sanitized: string; globalMap: Map<strin
       }
       // j 现在指向配对 ) 的下一位
       const innerContent = code.slice(i + 8, j - 1); // :global() 括号内的内容
-      const placeholder = `${prefix}${toLetters(counter++)}`;
+      // :global(.ant-row) 指页面上 Ant Design 的 .ant-row。读 Less 时，编辑器把整段先当成一个普通类名解析，
+      // 同时用 globalMap 记住它代表谁。假设这次随机前缀是 abcdef，按出现顺序编号 a、b、…、z、aa：
+      //   第 1 处   :global(.ant-row) { margin: 0; }              → .abcdefa_ { margin: 0; }
+      //   第 27 处  :global(.ant-spin-container) { display: flex; } → .abcdefaa_ { display: flex; }
+      // 箭头右边只用于解析。解析完要按表换回左边：页面元素用的是 .ant-row，若把 .abcdefa_ 写进稿件，margin 就匹配不到它。
+      //
+      // 为什么加 _？原来查找 .abcdefa 时也会命中 .abcdefaa 的开头，把第 27 处错写成 :global(.ant-row)a。
+      // 旧稿里若已有 :global(.ant-row)a，也不能靠“后面没有字母”来判断临时名结束，否则会漏换。
+      // 有了 _，第 1 处和第 27 处能分别还原。旧稿的 .abcdefa_a 也只换回 .abcdefa_，保留原有的尾字母 a。
+      // 面板即使只改 .workspace 的 padding-left，也会读写整份 Less。同文件的全局选择器原样写回，
+      // 就不会因此改变类名映射、重建画布节点，让刚选的固定值闪回旧变量。
+      const placeholder = `${prefix}${toLetters(counter++)}_`;
       globalMap.set(placeholder, innerContent.trim());
       result += `.${placeholder}`;
       i = j;
