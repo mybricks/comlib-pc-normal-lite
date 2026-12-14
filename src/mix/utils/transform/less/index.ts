@@ -251,15 +251,20 @@ const getRawSelector = (selectors: Rule["selectors"]): string => {
 };
 
 /**
- * 检测 Less AST 子树中是否含有 Variable 节点（@xxx 引用）。
- * 用于在调用 toCSS() 前快速判断是否需要走 AST 遍历路径。
+ * 判断整条声明的值是否需要按 AST 写回，保留 Less 变量和显式运算分组。
+ * - color: @primaryColor;           → true，写回时保留 @primaryColor。
+ * - width: calc((100% - 32px) / 3); → true，保留内层括号，先减去两个间距再三等分。
+ *   直接用 toCSS() 会写成 calc(100% - 32px / 3)，导致每个筛选框几乎占满一行。
+ * - width: (10px + 5px) * 2;       → true，calc 外的运算分组也会保留。
+ * - width: calc(100% - 32px);      → false，只有函数括号，沿用 toCSS()。
  */
-function hasVariableNode(node: any): boolean {
+function needsRawLessValue(node: any): boolean {
   if (!node) return false;
-  if ((node.type ?? node.constructor?.name) === 'Variable') return true;
-  if (Array.isArray(node.value))    return node.value.some((c: any) => hasVariableNode(c));
-  if (Array.isArray(node.args))     return node.args.some((a: any) => hasVariableNode(a));
-  if (Array.isArray(node.operands)) return node.operands.some((o: any) => hasVariableNode(o));
+  const type = node.type ?? node.constructor?.name;
+  if (type === 'Variable' || (type === 'Expression' && node.parens)) return true;
+  if (Array.isArray(node.value))    return node.value.some((c: any) => needsRawLessValue(c));
+  if (Array.isArray(node.args))     return node.args.some((a: any) => needsRawLessValue(a));
+  if (Array.isArray(node.operands)) return node.operands.some((o: any) => needsRawLessValue(o));
   return false;
 }
 
@@ -276,8 +281,13 @@ function extractRawLessValue(node: any): string {
   if (type === 'Value' && Array.isArray(node.value))
     return node.value.map((c: any) => extractRawLessValue(c)).join(', ');
 
-  if (type === 'Expression' && Array.isArray(node.value))
-    return node.value.map((c: any) => extractRawLessValue(c)).join(' ');
+  if (type === 'Expression' && Array.isArray(node.value)) {
+    // 例：padding: 4px calc((100% - @gap) / 3);
+    // 内层分组的 parens 为 true，把 "100% - @gap" 还原为 "(100% - @gap)"，确保先减后除。
+    // 外层沿用空格拼接，返回 "4px calc((100% - @gap) / 3)"，只给显式分组补括号。
+    const value = node.value.map((c: any) => extractRawLessValue(c)).join(' ');
+    return node.parens ? `(${value})` : value;
+  }
 
   if (type === 'Call' && node.name) {
     const args = Array.isArray(node.args)
@@ -412,11 +422,13 @@ class Parse {
       key = declaration.name[0].toCSS();
     }
 
-    // 若值中含有 Less 变量引用（如 @canvas-soft），直接从 AST 读取原始文本，
-    // 绕过 toCSS()——后者在无求值上下文时会将变量降级为空字符串。
+    // 修改表头背景色时，同文件的筛选框宽度也会写回。下面三种声明分别得到：
+    // width: calc((100% - 32px) / 3); → 按 AST 还原 "calc((100% - 32px) / 3)"，保持每行三列。
+    // color: @canvas-soft; → 按 AST 取回 "@canvas-soft"，避免 toCSS() 在未求值时输出空字符串。
+    // width: calc(100% - 32px); → 只有函数括号，直接用 toCSS() 得到 "calc(100% - 32px)"。
     const valueNode = declaration.value as any;
     let rawValue: string;
-    if (hasVariableNode(valueNode)) {
+    if (needsRawLessValue(valueNode)) {
       rawValue = extractRawLessValue(valueNode);
     } else {
       try {
