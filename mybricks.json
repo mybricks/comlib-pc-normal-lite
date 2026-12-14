@@ -1,6 +1,7 @@
 {
   "comAry": [
-    "./src/mix/com.json"
+    "./src/mix/com.json",
+    "./src/comAry/markdown/com.json"
   ],
   "domain": "",
   "sceneType": "PC",

@@ -1,0 +1,15 @@
+{
+  "title": "Markdown",
+  "namespace": "mybricks.basic-comlib.ai-markdown",
+  "author": "MyBricks Team",
+  "author_name": "MyBricks Team",
+  "version": "1.0.0",
+  "description": "Markdown",
+  "icon": "./icon.svg",
+  "runtime": "./runtime/index.tsx",
+  "runtime.edit": "./runtime/index.edit.tsx",
+  "editors": "./editors/index.tsx",
+  "data": "./data.json",
+  "slots": [],
+  "docs": ""
+}
