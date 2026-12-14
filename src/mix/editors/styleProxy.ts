@@ -635,8 +635,8 @@ function resolveTargetKey(params: {
   if (!exactMatchKey) {
     const globalMatchKeys = Object.keys(cssObj).filter(key => {
       if (!key.includes(':global(')) return false;
-      const parsed = parseGlobalSelector(key);
-      const runtimeSelector = parsed ? generateGlobalSelector(parsed.ast) : '';
+      const parsed = parseGlobalSelectorForMatch(key);
+      const runtimeSelector = parsed ? parsed.selector : '';
       return !!runtimeSelector && (runtimeSelector === fullSelector || fullSelector.endsWith(' ' + runtimeSelector));
     });
     if (globalMatchKeys.length === 1) return globalMatchKeys[0];
@@ -684,6 +684,13 @@ function expandNestedSelector(parentSelector: string, nestedSelector: string): s
     ? nestedSelector.replace(/&/g, parentSelector)
     : `${parentSelector} ${nestedSelector}`;
   return expanded.replace(/\s+/g, ' ').trim();
+}
+
+// 展开 global 生成比较地址，不修改源码 key；解析失败交给调用方保留原来的处理。
+function parseGlobalSelectorForMatch(selector: string): { selector: string } | null {
+  const parsed = parseGlobalSelector(selector);
+  if (!parsed) return null;
+  return { selector: generateGlobalSelector(parsed.ast) };
 }
 
 function getNestedSelectorMatchScore(fullSelector: string, candidate: string): number {
@@ -755,8 +762,8 @@ function resolveNestedRuleTarget(
       if (depth > 0 || atRuleDepth > 0) {
         expandedSelectorEntries.forEach(({ branch, selector }) => {
           // CSSOM 已去掉 global 包装，比较时展开它，但写入仍保留原 key。
-          const parsed = selector.includes(':global') ? parseGlobalSelector(selector) : null;
-          const matchSelector = parsed ? generateGlobalSelector(parsed.ast) : selector;
+          const parsed = selector.includes(':global') ? parseGlobalSelectorForMatch(selector) : null;
+          const matchSelector = parsed ? parsed.selector : selector;
           const finalSegment = matchSelector.trim().split(/\s+/).pop() || matchSelector;
           const finalClasses = (finalSegment.match(/\.([^.#[:]+)/g) ?? []).map(item => item.slice(1));
           if (
@@ -767,8 +774,8 @@ function resolveNestedRuleTarget(
             return;
           }
 
-          const requested = parsed ? parseGlobalSelector(fullSelector) : null;
-          const normalizedRequest = requested ? generateGlobalSelector(requested.ast) : fullSelector;
+          const requested = parsed ? parseGlobalSelectorForMatch(fullSelector) : null;
+          const normalizedRequest = requested ? requested.selector : fullSelector;
           const score = getNestedSelectorMatchScore(normalizedRequest, matchSelector);
           // global 规则不能仅凭末段类名猜位置，否则会改到另一个业务范围。
           if (score > 0 && (!selector.includes(':global') || score >= 3)) {
@@ -1045,11 +1052,19 @@ function patchLessRule(cssObj: Record<string, any>, params: {
   explicitClearPatch?: ReturnType<typeof getExplicitClearPatch>;
 }) {
   const { rawSelector, fullSelector, eleClassList, nestedCandidate, explicitClearPatch } = params;
-  const parsedTarget = fullSelector.includes(':global') ? parseGlobalSelector(fullSelector) : null;
-  const matchSelector = parsedTarget ? generateGlobalSelector(parsedTarget.ast) : fullSelector;
-  const targetKey = fullSelector.includes(':global')
-    ? fullSelector
-    : resolveTargetKey({ cssObj, fullSelector, eleClassList, rawSelector });
+  // 带 global 的地址先去掉包装来比较，但写回源码时保留完整地址
+  // 不带 global 的地址继续按原方法查找源码规则。
+  let matchSelector = fullSelector;
+  let targetKey: string;
+  if (fullSelector.includes(':global')) {
+    const parsedTarget = parseGlobalSelectorForMatch(fullSelector);
+    if (parsedTarget) {
+      matchSelector = parsedTarget.selector;
+    }
+    targetKey = fullSelector;
+  } else {
+    targetKey = resolveTargetKey({ cssObj, fullSelector, eleClassList, rawSelector });
+  }
   const topLevelTarget = cssObj[targetKey] && typeof cssObj[targetKey] === 'object'
     ? cssObj[targetKey] as Record<string, any>
     : undefined;
@@ -2549,8 +2564,8 @@ export function genStyleValue(props) {
 
       // 先定位嵌套规则，竞争扫描需要使用 Less 展开后的完整选择器，
       // 否则 `.parent .child` 会被错误地按 `.child` 与自身规则比较。
-      const parsedGlobal = fullSelector.includes(':global') ? parseGlobalSelector(fullSelector) : null;
-      const nestedAddress = parsedGlobal ? generateGlobalSelector(parsedGlobal.ast) : fullSelector;
+      const parsedGlobal = fullSelector.includes(':global') ? parseGlobalSelectorForMatch(fullSelector) : null;
+      const nestedAddress = parsedGlobal ? parsedGlobal.selector : fullSelector;
       const nestedMatch = resolveNestedRuleTarget(cssObj, nestedAddress, eleClassList);
       // 新增的完整 global 范围不能缩回旧的短规则；完全等价的原嵌套块仍可复用。
       const nestedCandidate = parsedGlobal && nestedMatch?.score !== 4 ? undefined : nestedMatch;
