@@ -25,50 +25,6 @@ function lessTokens(source: string): string[] {
   return tokens;
 }
 
-function mayTargetClass(
-  selector: string,
-  classes: string[],
-  targetClass: string,
-): boolean {
-  // .@{name} 可能展开为 .title，即使类名列表里没有 title，也要先拦住追加。
-  if (selector.includes('@{')) return true;
-
-  // .card .icon 不包含 .title，可以直接排除冲突。
-  // 下面的选择器包含目标类，还要判断它给哪个元素设置样式。
-  // selector = '.dataTable :global(.ant-table-thead > tr > th)'
-  // classes = ['dataTable', 'ant-table-thead']
-  // targetClass = 'ant-table-thead'
-  if (!classes.includes(targetClass)) return false;
-
-  // 去掉 :global 包装后，groups 依次对应 .dataTable、.ant-table-thead、tr、th。
-  // 解析失败时无法排除冲突，返回 true，避免重复追加规则。
-  const groups = parseGlobalSelector(selector)?.groups;
-  if (!groups) return true;
-
-  // 四组的 relationToLeft 依次为 undefined、' '、'>'、'>'，表示首组、后代、子元素、子元素。
-  // 遇到 .title + span 这样的兄弟关系，不能按祖先关系判断，返回 true。
-  for (const { relationToLeft, conditions } of groups) {
-    if (relationToLeft && ![' ', '>'].includes(relationToLeft)) {
-      return true;
-    }
-
-    // 前两组是类名（ClassSelector），tr 和 th 是标签名（TypeSelector），都可以继续判断。
-    // 如果 conditions 里还有 :hover 这样的伪类，则返回 true，按可能冲突处理。
-    for (const node of conditions) {
-      if (!['ClassSelector', 'TypeSelector'].includes(node.type)) {
-        return true;
-      }
-    }
-  }
-
-  // 最后一组是 th，样式只作用于单元格。.ant-table-thead 只限定祖先，返回 false，允许给表头追加规则。
-  // 如果最后一组是 thead.ant-table-thead，就包含目标类，返回 true，避免重复追加。
-  const subject = groups[groups.length - 1];
-  return subject.conditions.some(node =>
-    node.type === 'ClassSelector' && ident.decode(node.name) === targetClass
-  );
-}
-
 /**
  * 检查准备追加的选择器是否会与文件中的规则冲突，返回第一个原因；通过检查时返回 undefined。
  * 例如要在 .card 内新增 :global(.suffix)，但 @media 中已有 .card { :global(.suffix) {...} }，返回 existing-rule-unresolved。
@@ -100,9 +56,7 @@ function getGlobalAppendConflict(
       if (!isModule || path.includes(':global')) {
         const classes = classNames(path);
         const inScope = classes.includes(scopeName) || path.startsWith(':global') || (!isModule && !parents.length);
-        if (inScope && mayTargetClass(path, classes, targetClass)) {
-          return 'existing-rule-unresolved';
-        }
+        if (inScope && (classes.includes(targetClass) || path.includes('@{'))) return 'existing-rule-unresolved';
       }
       if (isModule && !parents.includes(':global') && classNames(key).some(name => globalNames.includes(name))) {
         // 在 .local :global(.btn) 中，css-tree 把 global 参数保留为 Raw，只检查外面的 .local。
