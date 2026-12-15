@@ -27,7 +27,7 @@ import EnvConfigPanel from './env-config-panel';
 import { getCompiledCssContent } from '../../css';
 import { notifyPageStatuses, notifyCanvasStatuses } from './page-status'
 
-const useBreakpoints = (path) => {
+const useBreakpoints = (path, context = mixContext) => {
   const [breakpoint, setBreakpoint] = useState<any>(null)
 
   useLayoutEffect(() => {
@@ -35,7 +35,7 @@ const useBreakpoints = (path) => {
       return
     }
 
-    const data = mixContext.component?.params.data
+    const data = context.component?.params.data
 
     const getViewports = () => {
       const event = prototype.events.getEvent('appConfig')
@@ -111,7 +111,7 @@ const useBreakpoints = (path) => {
 
   useEffect(() => {
     if (breakpoint) {
-      mixContext.component?.actions.loaded?.()
+      context.component?.actions.loaded?.()
     }
   }, [breakpoint])
 
@@ -308,6 +308,7 @@ function unwrapIfCustomWrapper(el: React.ReactElement): React.ReactElement {
 // ─────────────────────────────────────────────────────────────────────────────
 
 interface CreateMyBricksProps {
+  context?: typeof mixContext
   /** 组件ID */
   comId: string
   /** 运行模式标识（对应外层 runtimeMode） */
@@ -328,6 +329,7 @@ interface CreateMyBricksProps {
 }
 
 const createMyBricks = (props: CreateMyBricksProps) => {
+  const context = props.context ?? mixContext;
   const frontendMode = config.getFrontendMode()
 
   const Wrapper = config.getFrontendWrapper() || (({ children }) => children)
@@ -342,11 +344,11 @@ if (frontendMode === 'prototype') {
 
     update?.((appConfig) => {
       prototype.events.emit('appConfig', appConfig)
-      mixContext.component?.actions.updatePages?.([], {
+      context.component?.actions.updatePages?.([], {
         breakpoints: appConfig.viewports
       })
       // if (appConfig.viewports.length > 1) {
-      //   mixContext.component?.actions.updatePages?.([], {
+      //   context.component?.actions.updatePages?.([], {
       //     breakpoints: appConfig.viewports
       //   })
       // }
@@ -616,7 +618,7 @@ if (frontendMode === 'prototype') {
   }
 
   const useEnvCssVariables = () => {
-    const fileSystem = mixContext.fileSystem
+    const fileSystem = context.fileSystem
     const readVariables = () => getEnvCssVariables(fileSystem?.filesMap?.[ENV_CONFIG_FILENAME]?.file?.source)
     const [variables, setVariables] = useState(readVariables)
 
@@ -634,7 +636,7 @@ if (frontendMode === 'prototype') {
 
   const Page = (params: React.PropsWithChildren<{ path?: string, onMount?: (params: any) => void, defaultMount?: boolean, fallbackParams?: any }>) => {
     const { path = '/', onMount, children, defaultMount, fallbackParams } = params;
-    const theme = mixContext.resolveActiveTheme();
+    const theme = context.resolveActiveTheme();
     const envCssVariables = useEnvCssVariables();
     const containerRef = useRef<HTMLDivElement>(null);
     useElementResizeObserver(containerRef);
@@ -704,7 +706,7 @@ if (frontendMode === 'prototype') {
                 const { files } = loc;
                 if (files?.less && frontendMode !== 'prototype') {
                   if (files.less !== lessRef.current.filename) {
-                    const fileSystem = mixContext.fileSystem
+                    const fileSystem = context.fileSystem
                     lessRef.current.off()
                     lessRef.current.filename = files.less
                     lessRef.current.off = fileSystem.fileWatcher.watch(files.less, (event) => {
@@ -739,7 +741,7 @@ if (frontendMode === 'prototype') {
                 }
 
                 if (files?.jsx && widgetName) {
-                  const fileSystem = mixContext.fileSystem
+                  const fileSystem = context.fileSystem
                   const jsDocMap = fileSystem?.filesMap?.[params.filename]?.file?.jsDocMap || fileSystem?.filesMap?.[files.jsx]?.file?.jsDocMap
                   if (jsDocMap) {
                     const jsDoc = JSON.parse(decodeURIComponent(jsDocMap))
@@ -759,7 +761,7 @@ if (frontendMode === 'prototype') {
       })
     }, [])
 
-    const breakpoint = useBreakpoints(path)
+    const breakpoint = useBreakpoints(path, context)
 
     useLayoutEffect(() => {
       return () => {
@@ -993,7 +995,7 @@ if (frontendMode === 'prototype') {
   //   const [, forceUpdate] = useReducer((n: number) => n + 1, 0)
 
   //   useEffect(() => {
-  //     const fileSystem = mixContext.fileSystem
+  //     const fileSystem = context.fileSystem
   //     return fileSystem?.events.on('fileChange', ({ filename, type }) => {
   //       if (filename === ENV_CONFIG_FILENAME && ['create', 'update', 'delete'].includes(type)) {
   //         forceUpdate()
@@ -1001,7 +1003,7 @@ if (frontendMode === 'prototype') {
   //     })
   //   }, [])
 
-  //   const envFile = mixContext.fileSystem?.filesMap?.[ENV_CONFIG_FILENAME]?.file
+  //   const envFile = context.fileSystem?.filesMap?.[ENV_CONFIG_FILENAME]?.file
   //   return envFile ? (
   //     <EnvConfigPanel
   //       env={envFile.source}
@@ -1012,8 +1014,8 @@ if (frontendMode === 'prototype') {
 
   //         undoRedoManager.executeBranch({
   //           execute() {
-  //             mixContext.updateFile({ fileName: ENV_CONFIG_FILENAME, content: source })
-  //             mixContext.component!.actions.addUserAction({
+  //             context.updateFile({ fileName: ENV_CONFIG_FILENAME, content: source })
+  //             context.component!.actions.addUserAction({
   //               id: actionId,
   //               type: action.type,
   //               title: action.title,
@@ -1021,8 +1023,8 @@ if (frontendMode === 'prototype') {
   //             })
   //           },
   //           undo() {
-  //             mixContext.updateFile({ fileName: ENV_CONFIG_FILENAME, content: previousSource })
-  //             mixContext.component!.actions.removeUserAction(actionId)
+  //             context.updateFile({ fileName: ENV_CONFIG_FILENAME, content: previousSource })
+  //             context.component!.actions.removeUserAction(actionId)
   //           },
   //         })
   //       }}
@@ -1074,8 +1076,8 @@ if (frontendMode === 'prototype') {
 
           let unWatchYaml;
           if (['default', 'prototype'].includes(frontendMode)) {
-            unWatchYaml = mixContext.fileSystem!.fileWatcher.watch('.agent/display-mock/interactive-scripts.yaml', () => {
-              notifyCanvasStatuses()
+            unWatchYaml = context.fileSystem!.fileWatcher.watch('.agent/display-mock/interactive-scripts.yaml', () => {
+              notifyCanvasStatuses(context)
             })
           }
 
@@ -1089,10 +1091,10 @@ if (frontendMode === 'prototype') {
           const dialogRootsCount = Object.values(popupRefRegistry).reduce((sum, arr) => sum + arr.length, 0)
           let totalMountCount = (collectingRoutes.current.length || 1) + dialogRootsCount
           if (mountRef.current >= totalMountCount) {
-            mixContext.component?.actions.loaded?.()
+            context.component?.actions.loaded?.()
             // notifyPageStatuses(collectingRoutes.current.length > 0 ? collectingRoutes.current : ['/'])
             if (['default', 'prototype'].includes(frontendMode)) {
-              notifyCanvasStatuses()
+              notifyCanvasStatuses(context)
             }
           }
         }, [])
@@ -1146,7 +1148,7 @@ if (frontendMode === 'prototype') {
       // useLayoutEffect(() => {
       //   let cssFileNames: string[] = []
       //   if (frontendMode === 'prototype') {
-      //     const fileSystem = mixContext.fileSystem
+      //     const fileSystem = context.fileSystem
       //     const STYLE_REPLACE_ID = '__mybricks_ai_module_id__';
       //     Object.entries(fileSystem!.filesMap).forEach(([_, { file, module }]) => {
       //       if (file.filename.endsWith('.less')) {
@@ -1175,7 +1177,7 @@ if (frontendMode === 'prototype') {
 
       if (props._standalone) {
         useEffect(() => {
-          mixContext.component?.actions.loaded?.()
+          context.component?.actions.loaded?.()
         }, [])
 
         /**
@@ -1239,10 +1241,10 @@ if (frontendMode === 'prototype') {
           />
         )
       }
-      const theme = mixContext.resolveActiveTheme();
+      const theme = context.resolveActiveTheme();
       const envCssVariables = useEnvCssVariables();
       const [popupStyle, setPopupStyle] = useState({})
-      const breakpoint = useBreakpoints(popupCanvasPath)
+      const breakpoint = useBreakpoints(popupCanvasPath, context)
 
       if (isDesign()) {
         const containerRef = useRef<HTMLDivElement>(null);
@@ -1262,7 +1264,7 @@ if (frontendMode === 'prototype') {
         useLayoutEffect(() => {
           setContainer(containerRef.current!)
 
-          const fileSystem = mixContext.fileSystem!
+          const fileSystem = context.fileSystem!
           const offFileWatcher = fileSystem.events.on('fileChange', ({ filename, type }) => {
             if (type === 'update' && (filename.endsWith('.less') || filename.endsWith('.tsx'))) {
               setPopupStyle({
@@ -1314,7 +1316,7 @@ if (frontendMode === 'prototype') {
                 const { files } = loc;
                 if (files?.less && frontendMode !== 'prototype') {
                   if (files.less !== lessRef.current.filename) {
-                    const fileSystem = mixContext.fileSystem
+                    const fileSystem = context.fileSystem
                     lessRef.current.off()
                     lessRef.current.filename = files.less
                     lessRef.current.off = fileSystem.fileWatcher.watch(files.less, (event) => {
@@ -1344,7 +1346,7 @@ if (frontendMode === 'prototype') {
                 }
 
                 if (files?.jsx && widgetName) {
-                  const fileSystem = mixContext.fileSystem
+                  const fileSystem = context.fileSystem
                   const jsDocMap = fileSystem?.filesMap?.[params.filename]?.file?.jsDocMap || fileSystem?.filesMap?.[files.jsx]?.file?.jsDocMap
                   if (jsDocMap) {
                     const jsDoc = JSON.parse(decodeURIComponent(jsDocMap))
@@ -1502,7 +1504,7 @@ if (frontendMode === 'prototype') {
   }
 
   const useDesignToken = () => {
-    const theme = mixContext.resolveActiveTheme();
+    const theme = context.resolveActiveTheme();
     return theme?.vars?.reduce((pre, cur) => {
       const key = cssVarToToken(cur.propertyName);
       pre[key] = cur.value;
@@ -1541,7 +1543,7 @@ if (frontendMode === 'prototype') {
     updateConfigJson(filename, content) {
       try {
         if (filename === ENV_CONFIG_FILENAME) {
-          mixContext.updateFile({ fileName: filename, content: JSON.stringify(content, null, 2) })
+          context.updateFile({ fileName: filename, content: JSON.stringify(content, null, 2) })
         }
       } catch (e) {
         console.error(e)

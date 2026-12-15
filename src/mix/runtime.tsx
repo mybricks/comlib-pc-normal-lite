@@ -12,11 +12,11 @@ import {
   type LoggerBindings,
 } from '../utils/ai-code/render/logger'
 
-function createRuntimeLogger(mode: string, bindings: LoggerBindings = {}) {
+function createRuntimeLogger(mode: string, bindings: LoggerBindings = {}, runtimeContext = context) {
   return new Proxy({}, {
     get(_, prop: string | symbol) {
       if (prop === 'child') {
-        return (nextBindings?: LoggerBindings | string) => createRuntimeLogger(mode, mergeLoggerBindings(bindings, nextBindings));
+        return (nextBindings?: LoggerBindings | string) => createRuntimeLogger(mode, mergeLoggerBindings(bindings, nextBindings), runtimeContext);
       }
 
       if (!isLoggerMethod(prop)) {
@@ -25,14 +25,14 @@ function createRuntimeLogger(mode: string, bindings: LoggerBindings = {}) {
 
       return (...args: any[]) => {
         if (mode === 'runtime' || mode.includes('_runtime_')) {
-          context.pushLog(prop, args, { bindings });
+          runtimeContext.pushLog(prop, args, { bindings });
         }
       };
     }
   });
 }
 
-export default genAIRuntime({
+export const createRuntime = (runtimeContext = context) => genAIRuntime({
   title: 'AI',
   examples: [
     '创建一个后台数据看板，包含四个关键指标数据卡片，月度销售额趋势折线图，用户分布饼图',
@@ -55,5 +55,7 @@ export default genAIRuntime({
       </StyleProvider>
     )
   },
-  logger: ({ id, mode }) => createRuntimeLogger(mode)
+  logger: ({ id, mode }) => createRuntimeLogger(mode, {}, runtimeContext)
 })
+
+export default createRuntime()

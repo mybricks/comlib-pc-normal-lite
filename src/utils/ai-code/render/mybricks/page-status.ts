@@ -6,10 +6,10 @@ import { resetWindowProxy } from '../useDependencies/windowProxyStore'
 
 let activeZoneStatusKey: string | undefined
 
-export function notifyPageStatuses(pagePaths: string[]) {
+export function notifyPageStatuses(pagePaths: string[], context = mixContext) {
   try {
     const shadowRoot = getShadowRoot()
-    const scriptFile = mixContext.component!.params!.data.files.find(
+    const scriptFile = context.component!.params!.data.files.find(
       (file) => file.fileName === '.agent/display-mock/interactive-scripts.yaml'
     )
     const pagesScripts = scriptFile
@@ -20,14 +20,14 @@ export function notifyPageStatuses(pagePaths: string[]) {
       const page = pagesScripts.find((entry) => entry.page === path)
       if (!page) {
         const pageDom = shadowRoot.querySelector(`[data-desn-page="${path}"]`)
-        mixContext.component?.actions?.notifyPageStatus(
+        context.component?.actions?.notifyPageStatus(
           path,
           pageDom?.querySelector('[data-zone-status]') ? [] : null
         )
         return
       }
 
-      mixContext.component?.actions?.notifyPageStatus(
+      context.component?.actions?.notifyPageStatus(
         path,
         page.locations.map(({ title, fileName, loc, scripts }) => {
           const locationKey = [path, fileName, loc]
@@ -71,10 +71,10 @@ export function notifyPageStatuses(pagePaths: string[]) {
 }
 
 /** 按当前渲染的画布标识匹配并通知展示场景，不依赖路由列表。 */
-export function notifyCanvasStatuses() {
+export function notifyCanvasStatuses(context = mixContext) {
   try {
     const shadowRoot = getShadowRoot()
-    const scriptFile = mixContext.component!.params!.data.files.find(
+    const scriptFile = context.component!.params!.data.files.find(
       (file) => file.fileName === '.agent/display-mock/interactive-scripts.yaml'
     )
     const canvasScripts = scriptFile
@@ -87,14 +87,14 @@ export function notifyCanvasStatuses() {
       if (!path) return
       const canvas = canvasScripts.find((entry) => entry.canvas === canvasTag)
       if (!canvas) {
-        mixContext.component?.actions?.notifyPageStatus?.(
+        context.component?.actions?.notifyPageStatus?.(
           path,
           canvasDom.querySelector('[data-zone-status]') ? [] : null
         )
         return
       }
 
-      mixContext.component?.actions?.notifyPageStatus?.(
+      context.component?.actions?.notifyPageStatus?.(
         path,
         [canvas].map(({ scripts }) => {
           const locationKey = [canvasTag]

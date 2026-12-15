@@ -846,7 +846,8 @@ export interface DesignerLoadingOptions {
 export function createDesignerLoading(
   comId: string,
   focusArea: any,
-  options?: DesignerLoadingOptions
+  options?: DesignerLoadingOptions,
+  runtimeContext = context
 ) {
   const lockId = uuid();
   sandboxLogger.log(comId, 'createDesignerLoading', { lockId, comId, focusArea, options });
@@ -856,7 +857,7 @@ export function createDesignerLoading(
   let hasErrorOccurred: boolean = false;
   let extra: Record<string, any> = {}
 
-  const events = context.component!.events
+  const events = runtimeContext.component!.events
   const offCompileError = events.on('compileError', (error) => {
     compileError = error?.length ? error : null;
 
@@ -872,7 +873,7 @@ export function createDesignerLoading(
     }
   });
 
-  const { actions } = context.component!;
+  const { actions } = runtimeContext.component!;
 
   // 当前生效的锁模式：progress = actions.lock 整页锁；component = actions.lock 组件锁；null = 未上锁
   let currentMode: 'progress' | 'component' | null = null;

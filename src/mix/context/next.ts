@@ -95,7 +95,7 @@ type UserAction = {
   refElement: Element;
 }
 
-class Context {
+export class Context {
   audit = new Audit(this)
   /** 组件 */
   component: {

@@ -180,7 +180,8 @@ interface AIRuntimeProps {
 }
 
 export const genAIRuntime = ({title, orgName, examples, getDependencies, wrapper, logger}: AIRuntimeProps) =>
-  ({env, data, id}: any) => {
+  ({env, data, id, agentId = id, mixContext = context}: any) => {
+    const context = mixContext;
 
     // useEffect(() => {
     //   console.log(`[AI] 组件运行时初始化完成，组件 id: ${id}, env:`, env, ', data:', data)
@@ -199,7 +200,7 @@ export const genAIRuntime = ({title, orgName, examples, getDependencies, wrapper
       const firstRuntimeFile = !hadRuntimeFiles.current && runtimeFiles.length > 0;
       if (!openedForGeneration.current && firstRuntimeFile) {
         openedForGeneration.current = true;
-        void (window as any)._sandbox_?.helpers?.ensureAIPanelOpen?.(id);
+        void (window as any)._sandbox_?.helpers?.ensureAIPanelOpen?.(agentId);
       }
       hadRuntimeFiles.current = runtimeFiles.length > 0;
 
@@ -257,8 +258,8 @@ export const genAIRuntime = ({title, orgName, examples, getDependencies, wrapper
       if (pendingMessage) {
         setTimeout(() => {
           const helpers = (window as any)._sandbox_?.helpers;
-          helpers?.setSenderOptions?.(id, pendingMessage);
-          helpers?.sendToAgent?.(id, pendingMessage, { openPanel: false });
+          helpers?.setSenderOptions?.(agentId, pendingMessage);
+          helpers?.sendToAgent?.(agentId, pendingMessage, { openPanel: false });
         }, 500);
       }
     }, []);
@@ -298,6 +299,7 @@ export const genAIRuntime = ({title, orgName, examples, getDependencies, wrapper
     }, [])
 
     const dependencies = useDependencies({
+      context,
       id,
       env,
       data,
@@ -319,7 +321,7 @@ export const genAIRuntime = ({title, orgName, examples, getDependencies, wrapper
       if ((window as any)._sandbox_?.helpers?.renders?.renderStartView) {
         return (
           <div>
-            {(window as any)._sandbox_.helpers.renders.renderStartView({ comId: id })}
+            {(window as any)._sandbox_.helpers.renders.renderStartView({ comId: agentId })}
           </div>
         )
       }
@@ -363,7 +365,7 @@ export const genAIRuntime = ({title, orgName, examples, getDependencies, wrapper
             content={data.generateContent ?? ''}
             error={!!data.generateError}
             errorMessage={data.generateErrorMessage ?? ''}
-            comId={id}
+            comId={agentId}
           />
         );
       }
@@ -385,7 +387,7 @@ export const genAIRuntime = ({title, orgName, examples, getDependencies, wrapper
       }
 
       if (errorInfo) {
-        return <CompileErrorView title={errorInfo.title} desc={errorInfo.desc} errors={errorInfo.errors} comId={id} />;
+        return <CompileErrorView title={errorInfo.title} desc={errorInfo.desc} errors={errorInfo.errors} comId={agentId} />;
       }
 
       if (runtimeFiles.length) {
@@ -428,7 +430,7 @@ export const genAIRuntime = ({title, orgName, examples, getDependencies, wrapper
               context.component!.events.emit('runtimeError', error)
             }}
             ErrorView={({ error }) => {
-              return <ErrorView error={error} comId={id} />
+              return <ErrorView error={error} comId={agentId} />
             }}
             entryFile={config.getEntryFile()}
             onFileChange={({ filename, type }) => {

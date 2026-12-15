@@ -8,7 +8,7 @@ const HTTP_METHODS = new Set(['get', 'post', 'put', 'delete', 'patch'])
  * 用 Proxy 统一劫持 axios 实例上的 HTTP 方法，注入请求/响应日志。
  * 仅代理 get/post/put/delete/patch，其余属性透传。
  */
-function wrapAxiosWithLogger(axiosInstance: any): any {
+function wrapAxiosWithLogger(axiosInstance: any, runtimeContext = context): any {
   return new Proxy(axiosInstance, {
     get(target, prop: string) {
       if (!HTTP_METHODS.has(prop)) {
@@ -17,21 +17,21 @@ function wrapAxiosWithLogger(axiosInstance: any): any {
       const method = prop.toUpperCase();
       return (url: string, ...args: any[]) => {
         const firstMessage = `[HTTP] ${method} ${url}`
-        context.pushLog('info', [`${firstMessage} start:`, ...args]);
+        runtimeContext.pushLog('info', [`${firstMessage} start:`, ...args]);
         const result = target[prop](url, ...args);
         if (result && typeof result.then === 'function') {
           return result.then(
             (res: any) => {
-              context.pushLog('info', [`${firstMessage} response:`, res]);
+              runtimeContext.pushLog('info', [`${firstMessage} response:`, res]);
               return res;
             },
             (err: any) => {
-              context.pushLog('error', [`${firstMessage} error:`, err]);
+              runtimeContext.pushLog('error', [`${firstMessage} error:`, err]);
               return Promise.reject(err);
             }
           );
         } else {
-          context.pushLog('info', [`${firstMessage} response:`, result]);
+          runtimeContext.pushLog('info', [`${firstMessage} response:`, result]);
         }
         return result;
       };
@@ -205,6 +205,6 @@ export class DataSource {
     }
 
     // 统一注入日志代理，无论哪种环境均生效
-    this.axios = wrapAxiosWithLogger(this.axios);
+    this.axios = wrapAxiosWithLogger(this.axios, params.context);
   }
 }

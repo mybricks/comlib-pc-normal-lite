@@ -19,6 +19,7 @@ type Dependencies = Record<string, any>
 type DataSource = typeof EmptyDataSource
 
 interface Params {
+  context?: typeof context
   dependencies: Dependencies
   DataSource: DataSource
   id: string
@@ -30,6 +31,7 @@ interface Params {
   reload: any
 }
 const useDependencies = (params: Params) => {
+  const runtimeContext = params.context ?? context;
 
   // [TODO]
   const reload = params.activeEnv + "_" + params.reload
@@ -43,7 +45,7 @@ const useDependencies = (params: Params) => {
     
     class DataSourceWithProxy extends BaseDataSource {
       constructor(params) {
-        super({...params, pushLog: (method, data) => context.pushLog(method, data)});
+        super({...params, context: runtimeContext, pushLog: (method, data) => runtimeContext.pushLog(method, data)});
         // 保持方法引用稳定，避免作为 React effect 依赖时反复触发。
         const methodCache = new Map<PropertyKey, { original: Function; wrapped: Function }>();
         return new Proxy(this, {
@@ -74,7 +76,7 @@ const useDependencies = (params: Params) => {
     }
 
     const frontendMode = config.getFrontendMode()
-    const createMyBricksProps = { comId: id, runtimeMode, logger, env, data }
+    const createMyBricksProps = { context: runtimeContext, comId: id, runtimeMode, logger, env, data }
     let mybricks: any = {}
 
     if (frontendMode === 'kds_web') {
