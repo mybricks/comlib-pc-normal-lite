@@ -733,9 +733,11 @@ function resolveNestedRuleTarget(
   ) => {
     Object.entries(container).forEach(([key, value]) => {
       if (!value || typeof value !== 'object' || Array.isArray(value)) return;
-      // at-rule 不改变选择器祖先路径，但要继续递归其内部规则，
-      // 这样目标声明会写回原来的 @media / @container 块。
+      // at-rule 不改变选择器祖先路径，除 @media 外继续递归查找内部规则。
+      // 例如 .card { @container (width > 400px) { .title { color: red } } }，修改 .card .title 的颜色会写回原 @container 块。
       if (key.startsWith('@')) {
+        // 例如 .login 和 @media print 下都有 .login，普通改色只写到媒体查询外的 .login。
+        if (/^@media(?:\s|\(|$)/i.test(key)) return;
         visit(value, parentSelectors, depth, atRuleDepth + 1);
         return;
       }
