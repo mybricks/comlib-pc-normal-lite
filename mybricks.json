@@ -3,6 +3,7 @@
     "./src/mix/com.json",
     "./src/comAry/markdown/com.json"
   ],
+  "@load": "./load.ts",
   "domain": "",
   "sceneType": "PC",
   "title": "normal-pc-lite-comlib",
