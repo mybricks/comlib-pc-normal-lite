@@ -1,0 +1,14 @@
+{
+  "title": "PC-AI",
+  "namespace": "mybricks.basic-comlib.ai-mix",
+  "author": "MyBricks Team",
+  "author_name": "MyBricks Team",
+  "version": "1.0.23",
+  "description": "AI组件",
+  "icon": "./icon.svg",
+  "runtime": "./runtime/index.tsx",
+  "editors": "./editors/index.ts",
+  "data": "./data.json",
+  "slots": [],
+  "docs": ""
+}
