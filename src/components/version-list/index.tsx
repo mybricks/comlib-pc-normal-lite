@@ -1,7 +1,7 @@
 import React, { useEffect, useId, useRef, useState } from "react";
 import ReactDOM from "react-dom";
 import { Spin } from "antd";
-import type { VersionRecord } from "../../mix/context";
+import type { VersionRecord } from "../../mix/lowcodeView/types";
 import InfiniteScroll from "../../mix/lowcodeView/infinite-scroll";
 import { getLazyCss } from "../../mix/lowcodeView/utils/css";
 import * as lazyCss from "./index.lazy.less";

@@ -1,9 +1,10 @@
+import globalContext from '../global-context';
 import { auditPageI18n } from './audit-page.i18n';
 import getI18n from '../../helpers/i18n';
 import React from 'react';
 import { buildGuiCardHooks } from './configs/guiCard';
 import { buildHooks as buildPrototypeHooks } from './configs/prototype';
-import LowcodeView, {lowcodeViewEvents} from '../lowcodeView';
+import LowcodeView, {lowcodeViewEvents, LowcodeViewServices} from '../lowcodeView';
 import lowcodeViewCss from '../lowcodeView/index.lazy.less';
 import consoleViewCss from '../lowcodeView/console/index.lazy.less';
 import treeViewCss from '../lowcodeView/tree/index.lazy.less';
@@ -50,6 +51,25 @@ import {
   getClosestDomLoc,
   escapeCssAttributeValue,
 } from '../../helpers/dom'
+
+// Keep application singleton integration at the host boundary.
+const lowcodeViewServices: LowcodeViewServices = {
+  subscribeReady: listener => context.events.on('lowcodeViewReady', () => listener()),
+  subscribeVibing: listener => globalContext.events.on('vibing', listener),
+  subscribeDebugState: listener => context.comDebugStateEvents.on('change', () => listener(), false),
+  subscribeVersions: listener => context.versionStateEvents.on('change', listener, false),
+  getDebugState: () => context.comDebugStateMap,
+  getHistory: () => context.history,
+  getVersion: () => context.version,
+  setBottomTab: tab => context.setComBottomTab(tab),
+  setTasksContent: content => context.setTasksContent(content),
+  clearLogs: () => context.clearComLogs(),
+  updateFile: update => context.updateFile(update),
+  saveManualVersion: files => context.saveManualVersion(files),
+  saveVisualEditVersion: (files, type) => context.saveVisualEditVersion(files, type),
+  rollback: id => context.rollback?.(id),
+  getWorkspace: () => config.getWorkSpace(),
+};
 
 const errorSet = new Set();
 function getDebugEnvOptions(data: any) {
@@ -104,7 +124,7 @@ export function buildHooks(props: Props) {
         context.plugins = plugins;
         const showAIDialog = plugins.showAIDialog;
         (window as any)._showAIDialog_ = showAIDialog;
-        return <LowcodeView {...params} />;
+        return <LowcodeView {...params} services={lowcodeViewServices} />;
       },
       useCSS() {
         function transform(ns) {

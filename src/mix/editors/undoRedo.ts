@@ -1,9 +1,11 @@
-import context from '../context'
+import globalContext from '../global-context'
 import { getCurrentFileSnapshot } from './visualEditCommit'
 import type { VisualStyleOverlay } from './visualStyleOverlay'
 
 let isVibing = false
-let stopListeningVibing: (() => void) | undefined
+globalContext.events.on('vibing', (value) => {
+  isVibing = value
+})
 
 export interface BranchAIRequest {
   message: string
@@ -221,11 +223,6 @@ export { undoRedoManager }
 
 // ─── 默认导出：供编辑器快捷键系统调用 ────────────────────────────────────────
 export default function() {
-  if (!stopListeningVibing && context.component) {
-    stopListeningVibing = context.component.events.on('vibing', (vibing) => {
-      isVibing = vibing
-    })
-  }
 
   return {
     /** 撤销 */

@@ -1,3 +1,4 @@
+import globalContext from '../global-context'
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import context from '../context'
 import { getLazyCss } from '../lowcodeView/utils/css'
@@ -89,7 +90,7 @@ export function createUnderstandAnyUI(comId: string, sandbox: Files, subscribeFi
       const events = context.component?.events
       const offFile = events?.on('fileChange', refresh)
       const offLocalFile = subscribeFiles?.(refresh)
-      const offTurn = events?.on('vibing', (value: boolean) => { if (!value) { setWaiting(false); void refresh() } })
+      const offTurn = globalContext.events.on('vibing', (value: boolean) => { if (!value) { setWaiting(false); void refresh() } })
       void refresh()
       return () => { active = false; offFile?.(); offLocalFile?.(); offTurn?.() }
     }, [bindingTo])

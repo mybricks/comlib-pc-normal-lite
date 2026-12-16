@@ -1,7 +1,6 @@
-import React, { useCallback } from "react";
+import React from "react";
 import { Console } from "@mybricks/console-feed";
-import context from "../../context";
-import { LogMessage } from "../../context";
+import type { LogMessage } from "../types";
 import { useDarkMode } from "../../../utils/hooks";
 import * as lazyCss from "./index.lazy.less";
 import { getLazyCss } from "../utils/css";

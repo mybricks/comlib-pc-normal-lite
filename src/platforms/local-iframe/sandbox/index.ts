@@ -1,3 +1,4 @@
+import globalContext from '../../../mix/global-context';
 import { createUnderstandAnyUI } from '../../../mix/understand-any';
 import { understandChipDef } from '../../../mix/understand-any/chip';
 import { i18n as taskPanelI18n } from '../../../components/task-panel/index.i18n'
@@ -532,7 +533,7 @@ export function registerSandbox(comId: string) {
         loadingRef.current?.setExtra(extra);
         loadingRef.current?.setLock('lock');
 
-        context.component?.events.emit('vibing', true);
+        globalContext.events.emit('vibing', true);
 
         const gitDiff = await captureVersionGitDiff(true)
         const versionList = myContext.version.getList()
@@ -646,7 +647,7 @@ export function registerSandbox(comId: string) {
         loadingRef.current?.dispose();
         loadingRef.current = null;
 
-        context.component?.events.emit('vibing', false);
+        globalContext.events.emit('vibing', false);
       },
       async afterTurnSummary(turn, summary: string) {
         console.log(13, 'hooks:afterTurnSummary', {

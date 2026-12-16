@@ -1,37 +1,40 @@
 import React, { useState, useEffect, useCallback, useRef } from "react";
-import context from "../../context";
-import type { VersionRecord } from "../../context";
-import { Version } from "../../context";
+import type { VersionRecord, VersionServices } from "../types";
 import VersionListView from "../../../components/version-list";
 import { undoRedoManager } from '../../editors/undoRedo'
 
-export default function ({ render: _render }) {
+export interface VersionPanelProps {
+  render?: boolean;
+  services: VersionServices;
+}
+
+export default function VersionPanel({ services }: VersionPanelProps) {
   // history/version 在 registerSandbox 结束后才就绪；就绪后立刻挂载（不必等用户点「版本」），
   // 才能收到 SPA 还原等外部写入的 notifyVersionsChange。显隐仍由外层 display 控制。
   const [ready, setReady] = useState(
-    () => !!(context.history && context.version),
+    () => !!(services.getHistory() && services.getVersion()),
   )
 
   useEffect(() => {
     if (ready) return
     const timer = window.setInterval(() => {
-      if (context.history && context.version) {
+      if (services.getHistory() && services.getVersion()) {
         setReady(true)
         window.clearInterval(timer)
       }
     }, 100)
     return () => window.clearInterval(timer)
-  }, [ready])
+  }, [ready, services])
 
   if (!ready) return null
-  return <VersionPanel2 />
+  return <VersionPanel2 services={services} />
 }
 
-function VersionPanel2() {
+function VersionPanel2({ services }: VersionPanelProps) {
   const [{ history, version }] = useState(() => {
     return {
-      history: context.history,
-      version: context.version
+      history: services.getHistory()!,
+      version: services.getVersion()!
     }
   })
 
@@ -44,17 +47,18 @@ function VersionPanel2() {
     pageSize: 20,
     history,
     version,
+    subscribeVersions: services.subscribeVersions,
   })
   const [hasBranchHistory, setHasBranchHistory] = useState(() => undoRedoManager.hasBranchHistory())
   const [isVibing, setIsVibing] = useState(false)
 
   useEffect(() => undoRedoManager.onBranchHistoryChange(setHasBranchHistory), [])
-  useEffect(() => context.component?.events.on('vibing', setIsVibing), [])
+  useEffect(() => services.subscribeVibing(setIsVibing), [services])
 
   const handleRollback = useCallback((version: VersionRecord, latestVersion?: VersionRecord) => {
     if (undoRedoManager.hasBranchHistory() || isVibing || !latestVersion) return
 
-    const rollback = context.rollback;
+    const rollback = services.rollback;
 
     undoRedoManager.execute({
       execute() {
@@ -64,7 +68,7 @@ function VersionPanel2() {
         rollback?.(latestVersion.id);
       },
     })
-  }, [isVibing]);
+  }, [isVibing, services]);
 
   return (
     <VersionListView
@@ -86,13 +90,15 @@ interface UseVersionsOptions {
   history: {
     listVersions: (params: { pageSize: number, pageNum: number }) => Promise<{ total: number; list: VersionRecord[] }>
   }
-  version: Version
+  version: NonNullable<ReturnType<VersionServices["getVersion"]>>
+  subscribeVersions: VersionServices["subscribeVersions"]
 }
 export function useVersions(options: UseVersionsOptions) {
   const { 
     pageSize,
     history,
     version,
+    subscribeVersions,
   } = options;
   
   const [loading, setLoading] = useState(false);
@@ -171,7 +177,7 @@ export function useVersions(options: UseVersionsOptions) {
     } finally {
       setLoading(false);
     }
-  }, [currentPage, pageSize]);
+  }, [currentPage, pageSize, history, version]);
 
   // 加载更多
   const loadMore = useCallback(async () => {
@@ -187,8 +193,7 @@ export function useVersions(options: UseVersionsOptions) {
   useEffect(() => {
     fetchMaterials()
 
-    const off = context.versionStateEvents.on(
-      'change',
+    const off = subscribeVersions(
       (newVersion) => {
         setTotal(version.total)
         setVersions(prev => {
@@ -204,8 +209,7 @@ export function useVersions(options: UseVersionsOptions) {
 
           return [...prev]
         });
-      },
-      false
+      }
     );
 
     return () => {

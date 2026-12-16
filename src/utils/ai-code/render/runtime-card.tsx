@@ -1,3 +1,4 @@
+import globalContext from '../../../mix/global-context'
 import { runtimeCardI18n as copy } from './runtime-card.i18n'
 import React, {FunctionComponent, ReactElement, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState} from 'react'
 import { debugLogs } from '../../../mix/context/debugLogs'
@@ -213,8 +214,7 @@ export const genAIRuntime = ({title, orgName, examples, getDependencies, wrapper
     }, [id, runtimeFiles.length]);
 
     useLayoutEffect(() => {
-      const events = context.component!.events;
-      const cancelListenVibing = events.on('vibing', setVibing);
+      const cancelListenVibing = globalContext.events.on('vibing', setVibing);
 
       return () => {
         cancelListenVibing();

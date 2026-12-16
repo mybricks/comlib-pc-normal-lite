@@ -1,3 +1,4 @@
+import globalContext from '../global-context';
 import { domInfoI18n as domCopy } from "../../helpers/dom/dom-info.i18n";
 import { createUnderstandAnyUI } from '../understand-any';
 import { understandChipDef } from '../understand-any/chip';
@@ -1230,7 +1231,7 @@ async function registerSandboxInternal(comId: string): Promise<void> {
         loadingRef.current?.setExtra(extra);
         loadingRef.current?.setLock('lock');
 
-        context.component?.events.emit('vibing', true);
+        globalContext.events.emit('vibing', true);
       },
       async beforeTurn() {
         sandboxLogger.log(comId, 'hooks.beforeTurn', ...arguments);
@@ -1305,7 +1306,7 @@ async function registerSandboxInternal(comId: string): Promise<void> {
         refreshTaskNotification();
         await agentTurnLifecycle.onComplete(comId, turn);
 
-        context.component?.events.emit('vibing', false);
+        globalContext.events.emit('vibing', false);
       },
       async afterTurnSummary(
         turn: { id?: string },

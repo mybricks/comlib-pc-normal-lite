@@ -1,6 +1,7 @@
 import React, { useState, useMemo, useCallback, useRef, useEffect } from "react";
 import Editor, { HandlerType, Monaco, StandaloneCodeEditor } from "@mybricks/coder/dist/umd";
-import context, { config } from "../context";
+import type { LowcodeViewServices } from "./types";
+export type { LowcodeViewServices, VersionServices } from "./types";
 import ConsoleLogPanel from "./console";
 import VersionPanel from "./version";
 import DomainPanel from '../domain-audit/panel';
@@ -29,7 +30,8 @@ const isVsCode = isVSCodeEnv()
 const CODEEDITOR_ESLINT = isVsCode ? VSCODE_CODEEDITOR_ESLINT : undefined
 const CODEEDITOR_LOADER_CONFIG = isVsCode ? VSCODE_CODEEDITOR_LOADER_CONFIG : undefined
 
-interface Params {
+export interface LowcodeViewProps {
+  services: LowcodeViewServices;
   data: any;
   model: any;
 }
@@ -223,7 +225,8 @@ function getTaskDocumentContent(files: LowcodeFile[]): string | null {
   });
 }
 
-function LowcodeView(params: Params) {
+export function LowcodeView(params: LowcodeViewProps) {
+  const { services } = params;
   const [modifiedContent, setModifiedContent] = useState<Record<string, string>>({});
   const [hasBranchHistory, setHasBranchHistory] = useState(() => undoRedoManager.hasBranchHistory());
   const [isVibing, setIsVibing] = useState(false);
@@ -243,12 +246,12 @@ function LowcodeView(params: Params) {
   const folderInputRef = useRef<HTMLInputElement>(null);
   const pendingImportRef = useRef<PendingImport>(null);
 
-  // 从 context 读取当前组件的调试状态（强制刷新用的 tick）
+  // 订阅宿主提供的调试状态（强制刷新用的 tick）
   const [, setTick] = useState(0);
   const forceUpdate = useCallback(() => setTick(t => t + 1), []);
 
   useEffect(() => undoRedoManager.onBranchHistoryChange(setHasBranchHistory), []);
-  useEffect(() => context.component?.events.on('vibing', setIsVibing), []);
+  useEffect(() => services.subscribeVibing(setIsVibing), [services, componentId]);
 
   // 辅助：从 files 中找到初始/回退选中的文件
   const findFallbackFile = useCallback((fileList: typeof files) => {
@@ -259,7 +262,7 @@ function LowcodeView(params: Params) {
   // 订阅当前组件的调试/日志状态变更，并初始化选中文件
   useEffect(() => {
     if (!componentId) return;
-    const off = context.comDebugStateEvents.on('change', () => forceUpdate(), false);
+    const off = services.subscribeDebugState(forceUpdate);
     const fallback = findFallbackFile(files);
     if (fallback) {
       setSelectFile({
@@ -271,7 +274,7 @@ function LowcodeView(params: Params) {
       setSelectFile(null);
     }
     return () => off();
-  }, [componentId]);
+  }, [componentId, services]);
 
   // 用稳定的 key 字符串表示 files 快照，用于监听变化
   const filesKey = files.map((f) => `${f.fileName}:${f.source}`).join('|');
@@ -287,11 +290,11 @@ function LowcodeView(params: Params) {
   const pluginNames: string[] = (window as any)._sandbox_?.config?.pluginNames ?? [];
   const hasTaskPanel = (pluginNames.includes('task-first') || pluginNames.includes('task-overview'))
     && (overviewContent !== null || hasTasks(taskContent));
-  useEffect(() => context.setTasksContent(taskContent), [taskContent]);
+  useEffect(() => services.setTasksContent(taskContent), [taskContent, services]);
   const hasAutoSelectedTaskRef = useRef(false);
   useEffect(() => {
     hasAutoSelectedTaskRef.current = false;
-  }, [componentId]);
+  }, [componentId, services]);
   const treeNodes = useMemo(() => filesJsonToTree(files), [filesKey]);
   const rootNode = useMemo<FileTreeNode>(() => ({
     type: "directory",
@@ -327,14 +330,14 @@ function LowcodeView(params: Params) {
     });
   }, [filesKey]);
 
-  const debugState = componentId ? context.comDebugStateMap : null;
+  const debugState = componentId ? services.getDebugState() : null;
   const isDebugging = debugState?.isDebugging ?? false;
   const bottomTab = debugState?.bottomTab ?? 'version';
   const consoleLogs = debugState?.logs ?? [];
 
   const setBottomTab = useCallback((tab: 'task' | 'source' | 'console' | 'version' | 'domain') => {
-    if (componentId) context.setComBottomTab(tab);
-  }, [componentId]);
+    if (componentId) services.setBottomTab(tab);
+  }, [componentId, services]);
 
   useEffect(() => {
     if (!domainPanel && bottomTab === 'domain') setBottomTab('version');
@@ -550,18 +553,18 @@ function LowcodeView(params: Params) {
     undoRedoManager.execute({
       execute() {
         fileNames.forEach(fileName => {
-          context.updateFile({ fileName, type: "delete" });
+          services.updateFile({ fileName, type: "delete" });
         });
-        context.saveManualVersion(fileNames);
+        services.saveManualVersion(fileNames);
       },
       undo() {
         previousFiles.forEach(({ fileName, content }) => {
-          context.updateFile({ fileName, content, type: "update", updateSource: 'undo' });
+          services.updateFile({ fileName, content, type: "update", updateSource: 'undo' });
         });
-        context.saveManualVersion(fileNames);
+        services.saveManualVersion(fileNames);
       },
     });
-  }, [clearModifiedFiles, files, getFileContent]);
+  }, [clearModifiedFiles, files, getFileContent, services]);
 
   const applyImportedFiles = useCallback((node: FileTreeNode, importedFiles: ImportedFile[]) => {
     if (undoRedoManager.hasBranchHistory()) return;
@@ -601,19 +604,19 @@ function LowcodeView(params: Params) {
     undoRedoManager.execute({
       execute() {
         nextFiles.forEach(({ fileName, content }) => {
-          context.updateFile({ fileName, content, type: "update" });
+          services.updateFile({ fileName, content, type: "update" });
         });
-        context.saveManualVersion(fileNames);
+        services.saveManualVersion(fileNames);
       },
       undo() {
         previousFiles.forEach(({ fileName, content, existed }) => {
           if (existed) {
-            context.updateFile({ fileName, content, type: "update", updateSource: 'undo' });
+            services.updateFile({ fileName, content, type: "update", updateSource: 'undo' });
           } else {
-            context.updateFile({ fileName, type: "delete", updateSource: 'undo' });
+            services.updateFile({ fileName, type: "delete", updateSource: 'undo' });
           }
         });
-        context.saveManualVersion(fileNames);
+        services.saveManualVersion(fileNames);
       },
     });
 
@@ -633,7 +636,7 @@ function LowcodeView(params: Params) {
       source: firstFile.content,
       fileName: firstFile.fileName,
     });
-  }, [clearModifiedFiles, files, getFileContent]);
+  }, [clearModifiedFiles, files, getFileContent, services]);
 
   const openImportPicker = useCallback((node: FileTreeNode, mode: "file" | "directory") => {
     if (undoRedoManager.hasBranchHistory()) return;
@@ -741,7 +744,7 @@ function LowcodeView(params: Params) {
     if (typeof getSandbox !== 'function') throw new Error('Agent sandbox is unavailable')
     const sandbox = await getSandbox(comId)
     await sandbox.files.writeFiles(files)
-    context.saveVisualEditVersion(files.map((file) => file.path), 'manual')
+    services.saveVisualEditVersion(files.map((file) => file.path), 'manual')
   }
 
   // 保存所有有未保存修改的文件
@@ -959,7 +962,7 @@ function LowcodeView(params: Params) {
 
     const onCopy = (e: ClipboardEvent) => {
       const codeContent = e.clipboardData?.getData('text/plain')
-      const workspace = config.getWorkSpace()
+      const workspace = services.getWorkspace()
       workspace?.onCodeEditorCopy?.({ filename: selectFileRef.current?.fileName, code: codeContent })
     }
 
@@ -1072,7 +1075,7 @@ function LowcodeView(params: Params) {
             type="button"
             className={`${css['lowcode-view-toolbar-button']}`}
             onClick={() => {
-              context.clearComLogs();
+              services.clearLogs();
             }}
           >
             {commonLang.clear}
@@ -1125,9 +1128,9 @@ function LowcodeView(params: Params) {
                 wrapperClassName={css['coder']}
                 loaderConfig={CODEEDITOR_LOADER_CONFIG}
                 eslint={CODEEDITOR_ESLINT}
-                {...config.getWorkSpace()?.coder}
+                {...services.getWorkspace()?.coder}
                 options={{
-                  ...config.getWorkSpace()?.coder?.options,
+                  ...services.getWorkspace()?.coder?.options,
                   ...editorOptions,
                 }}
                 onChange={handleEditorChange}
@@ -1160,13 +1163,13 @@ function LowcodeView(params: Params) {
               task.id && data.taskVersionIds?.[task.id]
             )}
             onRevert={(task) => {
-              const latestVersion = context.version?.list[0];
+              const latestVersion = services.getVersion()?.list[0];
               if (undoRedoManager.hasBranchHistory() || isVibing || !latestVersion) return true;
 
               const versionId = task.id ? data.taskVersionIds?.[task.id] : undefined;
               if (!versionId) return false;
 
-              const rollback = context.rollback;
+              const rollback = services.rollback;
               if (!rollback) return false;
 
               undoRedoManager.execute({
@@ -1204,7 +1207,7 @@ function LowcodeView(params: Params) {
       )}
       {/* 版本面板 */}
       <div className={css['lowcode-view']} style={{ display: bottomTab === 'version' ? 'flex' : 'none' }}>
-        <VersionPanel render={bottomTab === 'version'} />
+        <VersionPanel services={services} render={bottomTab === 'version'} />
       </div>
       {contextMenu && !hasBranchHistory ? (
         <div
@@ -1256,19 +1259,14 @@ function LowcodeView(params: Params) {
   )
 }
 
-export default function(params: Params) {
-  const [render, setRender] = useState(false)
+export default function LowcodeViewContainer(params: LowcodeViewProps) {
+  const { services } = params;
+  const [ready, setReady] = useState(!services.subscribeReady);
   useEffect(() => {
-    const off = context.events.on('lowcodeViewReady', () => {
-      setRender(true)
-    })
-
-    return () => {
-      off()
-    }
-  }, [])
-
-  return render && <LowcodeView {...params} />
+    setReady(!services.subscribeReady);
+    return services.subscribeReady?.(() => setReady(true));
+  }, [services]);
+  return ready ? <LowcodeView {...params} /> : null;
 }
 
 const FileIcon = <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 16 16" fill="currentColor"><path d="M2 1.75C2 .784 2.784 0 3.75 0h6.586c.464 0 .909.184 1.237.513l2.914 2.914c.329.328.513.773.513 1.237v9.586A1.75 1.75 0 0 1 13.25 16h-9.5A1.75 1.75 0 0 1 2 14.25Zm1.75-.25a.25.25 0 0 0-.25.25v12.5c0 .138.112.25.25.25h9.5a.25.25 0 0 0 .25-.25V6h-2.75A1.75 1.75 0 0 1 9 4.25V1.5Zm6.75.062V4.25c0 .138.112.25.25.25h2.688l-.011-.013-2.914-2.914-.013-.011Z"/></svg>;

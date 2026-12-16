@@ -131,8 +131,6 @@ class Context {
       'runtimeError': Error | null
       /** 编译错误 */
       'compileError': any[]
-      /** vibing状态 */
-      'vibing': boolean
       /** 打开dos面板 */
       'openDocs': any
       /** 根据id渲染页面 */
