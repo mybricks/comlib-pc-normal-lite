@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useLayoutEffect, useRef } from 'react';
 import { genSvgReplacer, registerSvgAppliedCallback, applyRawSvg } from '../../styleProxy';
 import IconLibraryModal from '../IconLibraryModal';
 import { DownloadIcon, UploadIcon } from '../../icons/ai-img';
@@ -20,6 +20,53 @@ function normalizeSvgSize(svgHtml: string, size = 48): string {
   svg.style.setProperty('width', `${size}px`, 'important');
   svg.style.setProperty('height', `${size}px`, 'important');
   return svg.outerHTML;
+}
+
+function applySvgPreviewStyles(source: SVGElement, preview: SVGElement, comId: string) {
+  // 例如 .card .chart rect { fill: var(--blue) } 在侧栏缺少 .card。
+  // 在画布上匹配规则，记录每个子节点声明过的属性，保留预览根节点的 48px 尺寸。
+  const properties = new Map<Element, Set<string>>();
+  function collect(rules: CSSRuleList) {
+    for (const rule of rules) {
+      if (rule instanceof CSSStyleRule) {
+        source.querySelectorAll(rule.selectorText).forEach(node => {
+          const names = properties.get(node) ?? new Set<string>();
+          for (const name of rule.style) names.add(name);
+          properties.set(node, names);
+        });
+      } else if (rule instanceof CSSGroupingRule) {
+        if (rule instanceof CSSMediaRule && !window.matchMedia(rule.conditionText).matches) continue;
+        if (rule instanceof CSSSupportsRule && !CSS.supports(rule.conditionText)) continue;
+        collect(rule.cssRules);
+      }
+    }
+  }
+
+  // 例如 u_ERZX1_pages_Chart_index__module__less 和 u_ERZX1_global__less 都属于当前项目。
+  // 沿用画布注入样式时的 ID 前缀，避免把宿主的 * { box-sizing: border-box } 写进普通图标。
+  const root = source.getRootNode() as Document | ShadowRoot;
+  const projectStyles = root.querySelectorAll<HTMLStyleElement>(`style[id^="${CSS.escape(comId)}_"]`);
+  for (const { sheet } of projectStyles) {
+    if (sheet && !sheet.disabled) collect(sheet.cssRules);
+  }
+  if (!properties.size) return;
+
+  // 例如 <rect> 在画布上是蓝色、预览中是 none，只给副本补上浏览器算出的蓝色。
+  // 先读完再写，避免逐根柱子触发样式重算。两边相同的 currentColor 图标保持原样。
+  const copies = preview.querySelectorAll<SVGElement>('*');
+  const changes: [SVGElement, string, string][] = [];
+  source.querySelectorAll('*').forEach((node, index) => {
+    const names = properties.get(node);
+    if (!names) return;
+    const original = window.getComputedStyle(node);
+    const copy = copies[index];
+    const current = window.getComputedStyle(copy);
+    names.forEach(name => {
+      const value = original.getPropertyValue(name);
+      if (value !== current.getPropertyValue(name)) changes.push([copy, name, value]);
+    });
+  });
+  for (const [copy, name, value] of changes) copy.style.setProperty(name, value);
 }
 
 function getSvgComputedColor(el: Element | null): string | undefined {
@@ -65,13 +112,21 @@ function SvgEditorPanel({ editConfig, comId }: { editConfig: any; comId: string 
   // 存在代码标注，则代表 svg 是真实存在代码里的，否则可能是引入的三方库
   const isSvgElement = !!svgEle?.dataset.loc;
   const [pickerOpen, setPickerOpen] = useState(false);
-  const [currentSvgHtml, setCurrentSvgHtml] = useState(svgEle?.outerHTML ?? '');
+  // 例如用 <circle fill="red" /> 替换柱状图，预览和下载都使用上传原文，不再套用柱子的样式。
+  const [replacedSvg, setReplacedSvg] = useState<string | null>(null);
+  const currentSvgHtml = replacedSvg ?? svgEle?.outerHTML ?? '';
   const [svgColor] = useState<string | undefined>(() => getSvgComputedColor(svgEle));
+  const panelRef = useRef<HTMLDivElement>(null);
+
+  useLayoutEffect(() => {
+    // 例如 .bar { fill: blue } 只补到当前面板的图表预览，不影响上传、下载按钮里的 SVG。
+    if (!svgEle || replacedSvg !== null) return;
+    const preview = panelRef.current?.querySelector<SVGElement>(`.${css.previewInner} svg`);
+    if (preview) applySvgPreviewStyles(svgEle, preview, comId);
+  }, [svgEle, replacedSvg, currentSvgHtml, comId]);
 
   useEffect(() => {
-    registerSvgAppliedCallback((rawSvg: string) => {
-      setCurrentSvgHtml(rawSvg);
-    });
+    registerSvgAppliedCallback(setReplacedSvg);
     return () => registerSvgAppliedCallback(null);
   }, []);
 
@@ -81,7 +136,7 @@ function SvgEditorPanel({ editConfig, comId }: { editConfig: any; comId: string 
   };
 
   return (
-    <div className={css.panel}>
+    <div ref={panelRef} className={css.panel}>
       <SvgPreview svgHtml={currentSvgHtml} color={svgColor} />
       <div className={css.btnRow}>
         <button
