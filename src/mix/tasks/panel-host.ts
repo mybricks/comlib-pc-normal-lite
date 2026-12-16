@@ -1,7 +1,13 @@
-import context from '../../mix/context'
-import { findTaskDocumentFile } from '../../mix/tasks/notify'
-import { applyTaskTransition } from '../../mix/tasks/transition'
-import type { TaskStatus } from './index.i18n'
+import context from '../context'
+import { findTaskDocumentFile } from './notify'
+import { applyTaskTransition } from './transition'
+import type { TaskStatus } from '../../components/task-panel/index.i18n'
+
+import { randomUUID } from '../utils/uuid'
+import { attachShadowStyles } from '../understand-any/shadow-styles'
+import { i18n } from '../../components/task-panel/index.i18n'
+import type { PanelHost } from '../../components/task-panel'
+import { Popconfirm } from '../../components/version-list'
 
 type UpdateFiles = (file: { path: string; content: string }, previousFile: { path: string; content: string }) => Promise<void>
 
@@ -60,13 +66,6 @@ export function sendTaskMessage(message: string) {
     attachments: [],
   })
 }
-
-
-import { randomUUID } from '../../mix/utils/uuid'
-import { attachShadowStyles } from '../../mix/understand-any/shadow-styles'
-import { i18n } from './index.i18n'
-import type { PanelHost } from './panel-host'
-import { Popconfirm } from '../version-list'
 
 export function createMyBricksHost(updateFiles?: UpdateFiles): PanelHost {
   const append = (payload: object) => {

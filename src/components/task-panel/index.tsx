@@ -1,11 +1,17 @@
-import React, { useMemo } from 'react'
+import React from 'react'
 import TaskPanel from './panel'
-import { PanelHostContext } from './panel-host'
-import { createMyBricksHost } from './mybricks-host'
+import { PanelHostContext, type PanelHost } from './panel-host'
 
 export { hasTasks } from './panel'
+export type { PanelHost, ConfirmProps } from './panel-host'
 
-export default function MyBricksTaskPanel(props: React.ComponentProps<typeof TaskPanel>) {
-  const host = useMemo(() => createMyBricksHost(props.updateFiles), [props.updateFiles])
+export type TaskPanelProps = React.ComponentProps<typeof TaskPanel> & {
+  /** Optional host capabilities. Omitted capabilities remain unavailable. */
+  host?: PanelHost
+}
+
+const defaultHost: PanelHost = {}
+
+export default function ConfigurableTaskPanel({ host = defaultHost, ...props }: TaskPanelProps) {
   return <PanelHostContext.Provider value={host}><TaskPanel {...props} /></PanelHostContext.Provider>
 }

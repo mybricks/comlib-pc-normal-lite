@@ -8,6 +8,7 @@ import myContext, { type VersionRecord } from '../../context'
 import VersionListView, { Popconfirm } from '../../../../components/version-list'
 import { i18n as lowcodeI18n } from './index.i18n'
 import TaskPanel, { hasTasks } from '../../../../components/task-panel'
+import { createMyBricksHost } from '../../../../mix/tasks/panel-host'
 import taskPanelCss from '../../../../components/task-panel/index.lazy.less'
 import * as taskPanelCssNS from '../../../../components/task-panel/index.lazy.less'
 import versionListViewCss from '../../../../components/version-list/index.lazy.less'
@@ -346,7 +347,7 @@ function LowcodeViewShell() {
         </div>
       </div>
       <div className={css['lowcode-view']}>
-        {activeTab === 'task' && hasTaskPanel && <TaskPanel content={tasksContent} overviewContent={overviewContent} allowDelete />}
+        {activeTab === 'task' && hasTaskPanel && <TaskPanel host={createMyBricksHost()} content={tasksContent} overviewContent={overviewContent} allowDelete />}
         {activeTab === 'version' && <VersionPanel />}
         {/* {activeTab === 'review' && <ReviewPanel content={reviewContent} />} */}
         {showTerminal && activeTab === 'terminal' && <RuntimePanel />}

@@ -8,6 +8,7 @@ import DomainPanel from '../domain-audit/panel';
 import { copy as domainCopy } from '../domain-audit/panel/index.i18n';
 import { getDomainPanel, subscribeDomainPanels } from '../domain-audit';
 import TaskPanel, { hasTasks } from "../../components/task-panel";
+import { createMyBricksHost } from "../tasks/panel-host";
 import * as lazyCss from "./index.lazy.less";
 import { Events } from "../../utils";
 import { useDarkMode } from "../../utils/hooks";
@@ -1182,7 +1183,7 @@ export function LowcodeView(params: LowcodeViewProps) {
               });
               return true;
             }}
-            updateFiles={async (file, previousFile) => {
+            host={createMyBricksHost(async (file, previousFile) => {
               const getSandbox = (window as any)._sandbox_?.helpers?.getAgentSandbox
               if (!componentId || typeof getSandbox !== 'function') return
               let pending: Promise<void> | undefined
@@ -1196,7 +1197,7 @@ export function LowcodeView(params: LowcodeViewProps) {
                 },
               });
               await pending
-            }}
+            })}
           />
         </div>
       )}

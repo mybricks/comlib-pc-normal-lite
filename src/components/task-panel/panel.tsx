@@ -457,9 +457,6 @@ interface TaskTransition {
   requiresReason?: boolean
 }
 
-type UpdateFiles = (file: { path: string; content: string }, previousFile: { path: string; content: string }) => Promise<void>
-
-
 function getTaskTransitions(task: TaskItem): TaskTransition[] {
   const transitions: Record<TaskStatus, TaskTransition[]> = {
     '处理中': [{
@@ -542,7 +539,6 @@ function TaskRow({
   selectable,
   selected,
   allowDelete,
-  updateFiles,
   isVibing = false,
   onRevert,
   canRevert,
@@ -558,7 +554,6 @@ function TaskRow({
   selectable?: boolean
   selected?: boolean
   allowDelete?: boolean
-  updateFiles?: UpdateFiles
   isVibing?: boolean
   onRevert?: OnRevert
   canRevert?: CanRevert
@@ -796,11 +791,10 @@ function getSharedTransitions(tasks: TaskItem[]): TaskTransition[] {
   )
 }
 
-function TaskPanel({ content, overviewContent = null, allowDelete = false, updateFiles, isVibing = false, onRevert, canRevert }: {
+function TaskPanel({ content, overviewContent = null, allowDelete = false, isVibing = false, onRevert, canRevert }: {
   content: string | null
   overviewContent?: string | null
   allowDelete?: boolean
-  updateFiles?: UpdateFiles
   isVibing?: boolean
   onRevert?: OnRevert
   canRevert?: CanRevert
@@ -1043,7 +1037,6 @@ function TaskPanel({ content, overviewContent = null, allowDelete = false, updat
                       selectable={!isVibing && (selectedStatus === null || task.status === selectedStatus)}
                       selected={selected.has(task.id ?? task.title)}
                       allowDelete={allowDelete}
-                      updateFiles={updateFiles}
                       isVibing={isVibing}
                       onRevert={onRevert}
                       canRevert={canRevert}
