@@ -1,6 +1,7 @@
 import createWireframeStyleHandler from './createWireframeStyleHandler'
 import { calculate, compare } from 'specificity';
-import context, { config } from '../../../context'
+import config from '../../../context/config'
+import type { StyleContextProps } from '../context'
 import { debounce } from '../../../../helpers/debounce'
 import { getShadowRoot } from '../../../../helpers/designer'
 import { convertCamelToHyphen } from '../../../../utils/string'
@@ -221,7 +222,7 @@ const appendPropsToExistingInlineStyle = (
   return appendToInlineStyleAttrByTagRange(source, jsxStart, tagEnd, propsToAdd)
 }
 
-const getJsxFileInfo = (targetEle: HTMLElement) => {
+const getJsxFileInfo = (targetEle: HTMLElement, context: StyleContextProps['context']) => {
   const loc = parseJSON<any>(targetEle.dataset.loc)
   const fileName: string | undefined = loc?.files?.jsx
   if (!fileName) return null
@@ -532,7 +533,7 @@ const isHtmlTagSelector = (value: string) => {
   return !!tag && !(document.createElement(tag) instanceof HTMLUnknownElement)
 }
 
-const patchLessStyles = (lessStyle: LessStyleMap, fallbackLessFile?: string): FileUpdate[] => {
+const patchLessStyles = (lessStyle: LessStyleMap, fallbackLessFile: string | undefined, { context }: StyleContextProps): FileUpdate[] => {
   const lesss: FileUpdate[] = []
 
   if (!lessStyle.size) return lesss
@@ -636,6 +637,7 @@ export const patchSingleElementInlineStyle = (
   targetEle: HTMLElement,
   nextStyle: Record<string, StyleValue>,
   initialInlineCssText = '',
+  { context }: StyleContextProps,
 ): {
   fileName: string;
   previousCode: string;
@@ -644,7 +646,7 @@ export const patchSingleElementInlineStyle = (
   sourceReplacements: SourceReplacement[];
   writtenStyle: Record<string, string>;
 } | null => {
-  const jsxInfo = getJsxFileInfo(targetEle)
+  const jsxInfo = getJsxFileInfo(targetEle, context)
   if (!jsxInfo) return null
 
   const styleInfo = parseJSON<Record<string, StyleKeyInfo>>(targetEle.dataset.styleInfo)
@@ -777,6 +779,7 @@ export const patchSingleElementInlineStyle = (
 export default function createSetStyleHandler(
   getEle: (ctx: any, params: any) => HTMLElement,
   getStyle: (ctx: any, params: any) => Record<string, number> | undefined,
+  { context }: StyleContextProps,
 ) {
   // [引擎兼容处理] start、finish状态可能没有style，在ing阶段进行收集
   let style = {}
@@ -799,7 +802,7 @@ export default function createSetStyleHandler(
   let previewInlineSnapshots: InlineStyleSnapshot[] = []
   let temporaryPreviewRules: CSSStyleRule[] = []
   let pendingImplicitStyleUpdate: { ctx: any; params: any } | null = null
-  const handleWireframeStyle = createWireframeStyleHandler(getEle, getStyle)
+  const handleWireframeStyle = createWireframeStyleHandler(getEle, getStyle, { context })
 
   const findStyleRule = (sheet: CSSStyleSheet, selector: string) => {
     return Array.from(sheet.cssRules).find((rule): rule is CSSStyleRule => {
@@ -1025,7 +1028,7 @@ export default function createSetStyleHandler(
           }
           // 仅补充跨文件 freeform 子元素自身的定位规则，后续沿用原有调整链路。
           if (getComputedStyle(ele).getPropertyValue('--freeform-position').trim() === 'absolute') {
-            matchedRules.push(...getCrossFileFreeformRules(ele, lessFile, shadowRoot))
+            matchedRules.push(...getCrossFileFreeformRules(ele, lessFile, shadowRoot, { context }))
           }
           const specificities = new Map<CSSStyleRule, ReturnType<typeof calculate>>()
           const sortableMatchedRules = matchedRules.filter((rule) => {
@@ -1249,9 +1252,9 @@ export default function createSetStyleHandler(
           const prevStyleInfoStr = ele.dataset.styleInfo
 
           const inlineUpdate = Object.keys(inlineStyle).length
-            ? patchSingleElementInlineStyle(ele, inlineStyle, initialInlineCssText)
+            ? patchSingleElementInlineStyle(ele, inlineStyle, initialInlineCssText, { context })
             : null
-          const lessUpdates = patchLessStyles(lessStyle, lessFile)
+          const lessUpdates = patchLessStyles(lessStyle, lessFile, { context })
           const inlineUpdateAsFileUpdate: FileUpdate | null = inlineUpdate
             ? {
               fileName: inlineUpdate.fileName,
@@ -1522,13 +1525,13 @@ export default function createSetStyleHandler(
         // patchSingleElementInlineStyle 同时支持更新已有静态 style 和注入新的 style 属性。
         const prevFallbackStyleInfoStr = ele.dataset.styleInfo
         const fallbackInlineUpdate = Object.keys(fallbackInlineStyle).length
-          ? patchSingleElementInlineStyle(ele, fallbackInlineStyle, initialInlineCssText)
+          ? patchSingleElementInlineStyle(ele, fallbackInlineStyle, initialInlineCssText, { context })
           : null
         if (fallbackInlineUpdate) {
           pushJsxUpdate(fallbackInlineUpdate)
         }
 
-        const lesss = patchLessStyles(lessStyle, lessFile)
+        const lesss = patchLessStyles(lessStyle, lessFile, { context })
         const jsxInlineStyleSnapshots = jsxStyle
           .filter((entry): entry is typeof entry & { ele: HTMLElement } => !!entry.ele)
           .map((entry) => getInitialInlineStyleSnapshot(

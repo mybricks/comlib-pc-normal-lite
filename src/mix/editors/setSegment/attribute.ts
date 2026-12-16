@@ -1,6 +1,6 @@
 import { randomUUID } from '../../utils/uuid'
 import { undoRedoManager } from '../undoRedo'
-import context from '../../context'
+import type { SegmentContextProps } from './index'
 import { getElementLabel } from './elementChip'
 
 interface Options {
@@ -9,7 +9,7 @@ interface Options {
   attribute: string
 }
 
-export default function (type: 'setAttribute' | 'removeAttribute', options: Options) {
+export default function (type: 'setAttribute' | 'removeAttribute', options: Options, { context }: SegmentContextProps) {
   const { targetEle, value, attribute } = options
   const previousValue = targetEle.getAttribute(attribute)
 

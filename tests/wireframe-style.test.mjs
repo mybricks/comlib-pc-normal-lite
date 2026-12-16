@@ -46,6 +46,10 @@ function setup(initial = 'color: red !important;', local = false) {
   const commands = []
   const actions = new Set()
   let flush
+  const context = { component: { actions: {
+    addUserAction: action => actions.add(action.id),
+    removeUserAction: id => actions.delete(id),
+  } } }
   const createHandler = runInNewContext((local ? localSource : source)
     .replace(/^export const /gm, 'const ')
     .replace('export default function createSetStyleHandler', 'function createSetStyleHandler')
@@ -55,13 +59,10 @@ function setup(initial = 'color: red !important;', local = false) {
     convertCamelToHyphen: key => key.replace(/[A-Z]/g, letter => `-${letter.toLowerCase()}`),
     randomUUID: () => String(commands.length),
     getElementLabel: () => 'node',
-    context: { component: { actions: {
-      addUserAction: action => actions.add(action.id),
-      removeUserAction: id => actions.delete(id),
-    } } },
+    context,
     undoRedoManager: { executeBranch(command) { command.execute(); commands.push(command) } },
   })
-  const handler = local ? createHandler() : createHandler((_, params) => params.ele ?? ele, (_, params) => params.style)
+  const handler = local ? createHandler() : createHandler((_, params) => params.ele ?? ele, (_, params) => params.style, { context })
   return {
     style, commands, actions,
     handle: params => handler({ focusArea: { ele } }, { mode: 'wireframe', ...params }),

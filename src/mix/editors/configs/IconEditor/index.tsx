@@ -1,3 +1,4 @@
+import type { StyleContextProps } from '../../style/context';
 import React, { useState, useEffect } from 'react';
 import globalContext from '../../../global-context';
 import {
@@ -43,9 +44,9 @@ function downloadSvg(svg: string): void {
 
 // ─── IconEditorPanel ──────────────────────────────────────────────────────────
 
-const iconReplacer = genIconReplacer();
 
-function IconEditorPanel({ editConfig, comId }: { editConfig: any; comId: string }) {
+function IconEditorPanel({ editConfig, comId, context }: { editConfig: any; comId: string } & StyleContextProps) {
+  const iconReplacer = React.useMemo(() => genIconReplacer({ context }), [context]);
   const ele: Element | null = editConfig.editConfig?.ele ?? null;
 
   const iconName = ele?.getAttribute('data-zone-icon') ?? '';
@@ -139,6 +140,7 @@ function IconEditorPanel({ editConfig, comId }: { editConfig: any; comId: string
       </div>
 
       <IconLibraryModal
+        context={context}
         visible={pickerOpen}
         params={syntheticParams}
         comId={comId}
@@ -151,14 +153,14 @@ function IconEditorPanel({ editConfig, comId }: { editConfig: any; comId: string
 
 // ─── export ───────────────────────────────────────────────────────────────────
 
-export function buildIconEditorItems(comId: string) {
+export function buildIconEditorItems(comId: string, { context }: StyleContextProps) {
   return [
     {
       title: lang.iconEditorTitle,
       type: 'editorRender',
       options: {
         render(editConfig: any) {
-          return <IconEditorPanel editConfig={editConfig} comId={comId} />;
+          return <IconEditorPanel editConfig={editConfig} comId={comId} context={context} />;
         },
       },
     },

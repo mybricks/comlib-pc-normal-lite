@@ -1,10 +1,15 @@
-import context, { config } from '../../context';
+import { config } from '../../context';
 import { syncFromFigmaJson } from '../figma-to-dom/sync';
 import type { Props, FigmaComponentPatch, FigmaImportItem } from '../types';
 import { ensureGuiCard, getGuiCardField, setGuiCardField } from './guiCard';
 import lang from './i18n';
 
-export function buildPagePanel(props: Props) {
+export interface PagePanelProps extends Props {
+  context: Pick<typeof import('../../context').default, 'getCanvasList'>;
+}
+
+export function buildPagePanel(props: PagePanelProps) {
+  const { context } = props;
   const comId = props.model?.runtime?.id || props.id;
   const frontendMode = config.getFrontendMode();
 

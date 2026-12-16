@@ -1,8 +1,8 @@
-import context from '../../../../mix/context'
+import type { SegmentContextProps } from '../../../../mix/editors/setSegment'
 import { undoRedoManager } from '../../../../mix/editors/undoRedo'
 import { randomUUID } from '../../../../mix/utils/uuid'
 import { buildElementDuplicateAiRequest } from '../../../../mix/editors/setSegment/elementChip'
-import { formatDisplayClassName } from '../style'
+import { formatDisplayClassName } from '../../../../utils/string'
 
 import sharedDuplicate from '../../../../mix/editors/setSegment/duplicate'
 
@@ -19,8 +19,8 @@ function buildLabel(ele: HTMLElement) {
   return `复制 ${labelTarget}`
 }
 
-export default function (options: Props) {
-  if (options.mode === 'wireframe') return sharedDuplicate(options)
+export default function (options: Props, { context }: SegmentContextProps) {
+  if (options.mode === 'wireframe') return sharedDuplicate(options, { context })
   const { fromEle } = options
   if (!fromEle?.parentNode) {
     return {

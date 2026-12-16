@@ -1,11 +1,13 @@
+import type { StyleContextProps } from './context'
 import createSetStyleHandler from './helpers/createSetStyleHandler'
 
-export default function() {
+export default function({ context }: StyleContextProps) {
   let style: Record<string, number> = {}
 
   const handler = createSetStyleHandler(
     (ctx) => ctx.focusArea.ele,
     () => style,
+    { context },
   )
 
   return {

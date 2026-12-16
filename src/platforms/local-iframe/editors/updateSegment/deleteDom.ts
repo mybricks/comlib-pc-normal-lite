@@ -1,8 +1,8 @@
-import context from '../../../../mix/context'
+import type { SegmentContextProps } from '../../../../mix/editors/setSegment'
 import { undoRedoManager } from '../../../../mix/editors/undoRedo'
 import { randomUUID } from '../../../../mix/utils/uuid'
 import { buildElementDeleteAiRequest } from '../../../../mix/editors/setSegment/elementChip'
-import { formatDisplayClassName } from '../style'
+import { formatDisplayClassName } from '../../../../utils/string'
 
 function buildLabel(ele: HTMLElement) {
   const rawClassNames = Array.from(ele.classList).filter(Boolean)
@@ -11,7 +11,7 @@ function buildLabel(ele: HTMLElement) {
   return `删除 ${labelTarget}`
 }
 
-export default function ({ fromEle: ele }) {
+export default function ({ fromEle: ele }, { context }: SegmentContextProps) {
   if (!ele) {
     return {
       type: 'success',

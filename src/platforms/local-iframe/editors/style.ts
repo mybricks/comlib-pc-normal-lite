@@ -5,8 +5,10 @@ import context from '../../../mix/context'
 import { undoRedoManager } from '../../../mix/editors/undoRedo'
 import { randomUUID } from '../../../mix/utils/uuid'
 import { buildElementStyleUpdateAiRequest } from '../../../mix/editors/setSegment/elementChip'
-import { convertCamelToHyphen } from '../../../utils/string'
+import { convertCamelToHyphen, formatDisplayClassName } from '../../../utils/string'
 import { debounce } from '../../../helpers/debounce'
+
+export { formatDisplayClassName } from '../../../utils/string'
 
 export type StyleEntry = [string, any]
 
@@ -117,29 +119,6 @@ function splitSelectorList(selectorText: string): string[] {
 
   parts.push(selectorText.slice(start).trim())
   return parts.filter(Boolean)
-}
-
-export function formatDisplayClassName(className: string): string {
-  if (!className) return className
-
-  if (!className.startsWith('lingchuang-')) return className
-
-  return className.split('__')[1]
-
-  // if (!className.includes('%2F')) return className
-
-  // let decodedClassName = className
-  // try {
-  //   decodedClassName = decodeURIComponent(className)
-  // } catch (_) {
-  //   return className
-  // }
-
-  // const firstSeparator = decodedClassName.indexOf('--')
-  // const lastSeparator = decodedClassName.lastIndexOf('--')
-  // if (firstSeparator < 0 || lastSeparator <= firstSeparator) return decodedClassName
-
-  // return decodedClassName.slice(firstSeparator + 2, lastSeparator) || decodedClassName
 }
 
 // 优先找和当前元素 class 相关的样式表，减少无关样式表的遍历。

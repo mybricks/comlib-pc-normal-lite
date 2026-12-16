@@ -1,6 +1,7 @@
+import type { StyleContextProps } from './context'
 import createSetStyleHandler from './helpers/createSetStyleHandler'
 
-export default function () {
+export default function ({ context }: StyleContextProps) {
   return {
     /** 画布上各种可视化调整 */
     '@setStyle': createSetStyleHandler(
@@ -14,6 +15,7 @@ export default function () {
         }
         return undefined
       },
+      { context },
     ),
   }
 }

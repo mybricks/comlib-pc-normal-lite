@@ -1,4 +1,5 @@
-import { getFileSnapshot } from '../editors/visualEditSession'
+import { createVisualEditSession, getFileSnapshot } from '../editors/visualEditSession'
+import { getShadowRoot } from '../../helpers/designer'
 import type { UserTaskInfo } from '../tasks/types'
 export type { UserTaskInfo } from '../tasks/types'
 import { Events } from "../../utils/events";
@@ -68,8 +69,17 @@ type UserAction = {
   refElement: Element;
 }
 
-class Context {
+export class Context {
   audit = new Audit(this)
+  readonly visualEditSession = createVisualEditSession({
+    getFiles: () => this.component?.params?.data?.files ?? [],
+    updateFile: update => this.updateFile(update),
+    saveManualVersion: files => this.saveManualVersion(files),
+    saveVisualEditVersion: (files, type, turnId) => this.saveVisualEditVersion(files, type, turnId),
+    getStyleRoot: () => this.getVisualEditStyleRoot(),
+  })
+
+  constructor(private readonly getVisualEditStyleRoot: () => ShadowRoot = getShadowRoot) {}
   /** 组件 */
   component: {
     /** 数据源、各类api */
@@ -128,6 +138,7 @@ class Context {
 
   /** 设置组件 */
   setComponent({ params, actions }) {
+    // [NEXT TODO] 实现多实例时，不能通过这里注册
     undoRedoManager.setFileSnapshotProvider(() => getFileSnapshot(this.component?.params?.data?.files ?? []))
     /**
      * [TODO] 这里观察下是不是设置一次就行了？

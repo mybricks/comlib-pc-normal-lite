@@ -95,6 +95,7 @@ export default function () {
   const setWireframeStyle = createWireframeStyleHandler(
     (ctx, params) => params.ele ?? ctx?.focusArea?.ele,
     (_, params) => params.style,
+    { context },
   )
 
   // 把暂存的样式修改提交成一次 undo/redo 分支。

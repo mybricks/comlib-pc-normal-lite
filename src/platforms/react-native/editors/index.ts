@@ -1,8 +1,8 @@
-import { buildHooks } from '../../../mix/editors/hooks'
+import { buildHooks, type HooksProps } from '../../../mix/editors/hooks'
 
-export default function () {
+export default function (props: HooksProps) {
   return {
-    '@lowcode': buildHooks()['@lowcode'],
+    '@lowcode': buildHooks(props)['@lowcode'],
     '[data-zone-noselector]': {}
   }
 }

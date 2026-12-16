@@ -4,7 +4,8 @@ import { message } from 'antd'
 import babelPlugin from '../../../utils/ai-code/plugins/babelPlugin'
 import type { JSXElementDataAttributes } from '../../../utils/ai-code/plugins/babelPlugin'
 import styleAnalysisPlugin from '../../../utils/ai-code/plugins/styleAnalysisPlugin'
-import context, { config } from '../../context'
+import config from '../../context/config'
+import type { SegmentContextProps } from './index'
 import { randomUUID } from '../../utils/uuid'
 import { getShadowRoot } from '../../../helpers/designer'
 import { undoRedoManager } from '../undoRedo'
@@ -414,7 +415,7 @@ const shiftTargetStartAtInsertionBoundary = (target: HTMLElement, patch: SourceP
   }
 }
 
-const runInsertByAI = (options: ResolvedInsertOptions, preview: InsertPreview | null, title: string) => {
+const runInsertByAI = (options: ResolvedInsertOptions, preview: InsertPreview | null, title: string, { context }: SegmentContextProps) => {
   if (!preview) return handlePreviewFailure()
 
   const actionId = randomUUID()
@@ -445,7 +446,7 @@ const runInsertByAI = (options: ResolvedInsertOptions, preview: InsertPreview | 
 }
 
 /** Wireframe insertion always records an AI request and positions the rendered root. */
-const insertWireframe = (options: ResolvedInsertOptions, title: string) => {
+const insertWireframe = (options: ResolvedInsertOptions, title: string, { context }: SegmentContextProps) => {
   const preview = createPreview(options.code)
   if (preview && options.style) {
     const root = preview.container as HTMLElement | SVGElement
@@ -453,21 +454,21 @@ const insertWireframe = (options: ResolvedInsertOptions, title: string) => {
     root.style.top = `${options.style.top}px`
     root.style.position = options.style.position ?? 'absolute'
   }
-  return runInsertByAI(options, preview, title)
+  return runInsertByAI(options, preview, title, { context })
 }
 
-const insertBySource = (options: ResolvedInsertOptions, title: string) => {
+const insertBySource = (options: ResolvedInsertOptions, title: string, { context }: SegmentContextProps) => {
   const { code, type } = options
   const elementTarget = options.toEle as HTMLElement
 
   try {
     const locValue = elementTarget.dataset.loc
-    if (!locValue) return runInsertByAI(options, createPreview(code), title)
+    if (!locValue) return runInsertByAI(options, createPreview(code), title, { context })
 
     const shadowRoot = getShadowRoot()
     const sameLocationElements = Array.from(shadowRoot.querySelectorAll<HTMLElement>('[data-loc]'))
       .filter((element) => element.dataset.loc === locValue)
-    if (sameLocationElements.length !== 1) return runInsertByAI(options, createPreview(code), title)
+    if (sameLocationElements.length !== 1) return runInsertByAI(options, createPreview(code), title, { context })
 
     const loc = JSON.parse(locValue)
     const fileName = loc?.files?.jsx
@@ -485,7 +486,7 @@ const insertBySource = (options: ResolvedInsertOptions, title: string) => {
       end <= start ||
       end > source.length
     ) {
-      return runInsertByAI(options, createPreview(code), title)
+      return runInsertByAI(options, createPreview(code), title, { context })
     }
 
     let insertPosition: number
@@ -499,11 +500,11 @@ const insertBySource = (options: ResolvedInsertOptions, title: string) => {
       // source shape, so leave that case to the AI fallback.
       const targetSource = source.slice(start, end)
       if (/\/\s*>$/.test(targetSource)) {
-        return runInsertByAI(options, createPreview(code), title)
+        return runInsertByAI(options, createPreview(code), title, { context })
       }
       const closingTagOffset = targetSource.lastIndexOf('</')
       if (closingTagOffset < 0) {
-        return runInsertByAI(options, createPreview(code), title)
+        return runInsertByAI(options, createPreview(code), title, { context })
       }
       insertPosition = start + closingTagOffset
     }
@@ -511,11 +512,11 @@ const insertBySource = (options: ResolvedInsertOptions, title: string) => {
     const sourceWithJsx = source.slice(0, insertPosition) + jsxInsertion + source.slice(insertPosition)
     const imports = mergeImports(sourceWithJsx, code.import)
     if (!imports || !validateSource(imports.source, fileName)) {
-      return runInsertByAI(options, createPreview(code), title)
+      return runInsertByAI(options, createPreview(code), title, { context })
     }
 
     const finalJsxStart = getPositionAfterPatches(insertPosition, imports.patches)
-    if (finalJsxStart == null) return runInsertByAI(options, createPreview(code), title)
+    if (finalJsxStart == null) return runInsertByAI(options, createPreview(code), title, { context })
     const dataAttributes = collectCompiledDataAttributes(
       imports.source,
       fileName,
@@ -570,11 +571,11 @@ const insertBySource = (options: ResolvedInsertOptions, title: string) => {
     return { type: 'success', actionId, refElement: preview.container }
   } catch (_) {
     console.error("insert:", _)
-    return runInsertByAI(options, createPreview(code), title)
+    return runInsertByAI(options, createPreview(code), title, { context })
   }
 }
 
-const insert = (options: InsertOptions) => {
+const insert = (options: InsertOptions, { context }: SegmentContextProps) => {
   const { toEle, type } = options
   if (!toEle || (type !== 'before' && type !== 'after' && type !== 'child') || !options.code) return
 
@@ -585,14 +586,14 @@ const insert = (options: InsertOptions) => {
   const targetLabel = getElementLabel(toEle, '节点')
   const title = `在 ${targetLabel}${type === 'before' ? '前' : type === 'after' ? '后' : '内部'}插入内容`
 
-  if (options.mode === 'wireframe') return insertWireframe(resolvedOptions, title)
+  if (options.mode === 'wireframe') return insertWireframe(resolvedOptions, title, { context })
 
   if (toEle.nodeType !== Node.ELEMENT_NODE) {
     // 文本节点没有可安全映射到 JSX 元素范围的 data-loc，交给 AI 按文本上下文定位。
-    return runInsertByAI(resolvedOptions, createPreview(code), title)
+    return runInsertByAI(resolvedOptions, createPreview(code), title, { context })
   }
 
-  return insertBySource(resolvedOptions, title)
+  return insertBySource(resolvedOptions, title, { context })
 }
 
 export default insert

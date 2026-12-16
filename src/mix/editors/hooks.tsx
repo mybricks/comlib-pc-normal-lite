@@ -40,10 +40,11 @@ import taskPanelCss from '../../components/task-panel/index.lazy.less';
 import * as taskPanelCssNS from '../../components/task-panel/index.lazy.less';
 import { updateDoc } from '../../helpers/editors/updateDoc'
 
-import context, { config } from '../context';
+import config from '../context/config';
 import { agentTurnLifecycle } from '../sandbox/agent-turn-lifecycle';
 // import { createAuditTransaction, failActiveAuditTransaction } from '../sandbox/auditTransaction';
 import type {Props} from './types';
+import { createEditorTasksAdapter } from './createTasksHost';
 import prototype from '../../utils/ai-code/render/mybricks/prototype'
 import { notifyPageStatuses } from '../../utils/ai-code/render/mybricks/page-status'
 
@@ -53,23 +54,27 @@ import {
 } from '../../helpers/dom'
 
 // Keep application singleton integration at the host boundary.
-const lowcodeViewServices: LowcodeViewServices = {
-  subscribeReady: listener => globalContext.events.on('lowcodeViewReady', () => listener()),
-  subscribeVibing: listener => globalContext.events.on('vibing', listener),
-  subscribeDebugState: listener => globalContext.lowcodeViewStateEvents.on('change', () => listener(), false),
-  subscribeVersions: listener => globalContext.versionStateEvents.on('change', listener, false),
-  getDebugState: () => globalContext.lowcodeViewState,
-  getHistory: () => globalContext.history,
-  getVersion: () => globalContext.version,
-  setBottomTab: tab => globalContext.setBottomTab(tab),
-  setTasksContent: content => context.setTasksContent(content),
-  clearLogs: () => globalContext.clearLogs(),
-  updateFile: update => context.updateFile(update),
-  saveManualVersion: files => context.saveManualVersion(files),
-  saveVisualEditVersion: (files, type) => context.saveVisualEditVersion(files, type),
-  rollback: id => globalContext.rollback?.(id),
-  getWorkspace: () => config.getWorkSpace(),
-};
+function createLowcodeViewServices(context: HooksProps['context']): LowcodeViewServices {
+  const { createMyBricksHost } = createEditorTasksAdapter({ context });
+  return {
+    subscribeReady: listener => globalContext.events.on('lowcodeViewReady', () => listener()),
+    subscribeVibing: listener => globalContext.events.on('vibing', listener),
+    subscribeDebugState: listener => globalContext.lowcodeViewStateEvents.on('change', () => listener(), false),
+    subscribeVersions: listener => globalContext.versionStateEvents.on('change', listener, false),
+    getDebugState: () => globalContext.lowcodeViewState,
+    getHistory: () => globalContext.history,
+    getVersion: () => globalContext.version,
+    setBottomTab: tab => globalContext.setBottomTab(tab),
+    setTasksContent: content => context.setTasksContent(content),
+    clearLogs: () => globalContext.clearLogs(),
+    updateFile: update => context.updateFile(update),
+    saveManualVersion: files => context.saveManualVersion(files),
+    saveVisualEditVersion: (files, type) => context.saveVisualEditVersion(files, type),
+    rollback: id => globalContext.rollback?.(id),
+    getWorkspace: () => config.getWorkSpace(),
+    createTaskPanelHost: createMyBricksHost,
+  };
+}
 
 const errorSet = new Set();
 function getDebugEnvOptions(data: any) {
@@ -105,7 +110,16 @@ function getDefaultDebugEnv(data: any) {
   return debugEnvOptions[0]?.value ?? 'prod';
 }
 
-export function buildHooks(props: Props) {
+export interface HooksProps extends Props {
+  context: Pick<typeof import('../context').default,
+    'component' | 'notifyChanged' | 'audit' | 'updateFile' |
+    'setTasksContent' | 'saveManualVersion' | 'saveVisualEditVersion' |
+    'tasksContent' | 'tasksEvents' | 'notifyUserTaskInfo'>;
+}
+
+export function buildHooks(props: HooksProps) {
+  const { context } = props;
+  const lowcodeViewServices = createLowcodeViewServices(context);
   const frontendMode = config.getFrontendMode()
   const hooks = {}
   if (frontendMode === 'gui_card') {

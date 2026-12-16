@@ -1,5 +1,5 @@
+import type { StyleContextProps } from '../../style/context';
 import React from 'react';
-import context from '../../../context';
 import { genElementReplacer } from '../../styleProxy';
 import { AiBlingblingIcon } from '../../icons/ai-svg-blingbling';
 import * as styles from '../ImgEditor/style.lazy.less';
@@ -9,7 +9,7 @@ const css = getLazyCss(styles);
 
 const elementReplacer = genElementReplacer();
 
-function ElementReplacerPanel({ editConfig, comId }: { editConfig: any; comId: string }) {
+function ElementReplacerPanel({ editConfig, comId, context }: { editConfig: any; comId: string } & StyleContextProps) {
   const ele = editConfig.editConfig?.ele as HTMLElement | null;
   const tag = ele?.tagName?.toLowerCase?.();
 
@@ -42,14 +42,14 @@ function ElementReplacerPanel({ editConfig, comId }: { editConfig: any; comId: s
   );
 }
 
-export function buildElementReplacerItems(comId: string) {
+export function buildElementReplacerItems(comId: string, { context }: StyleContextProps) {
   return [
     {
       title: '',
       type: 'editorRender',
       options: {
         render(editConfig: any) {
-          return <ElementReplacerPanel editConfig={editConfig} comId={comId} />;
+          return <ElementReplacerPanel editConfig={editConfig} comId={comId} context={context} />;
         },
       },
     },

@@ -1,4 +1,4 @@
-import context from '../../context'
+import type { SegmentContextProps } from './index'
 import { undoRedoManager } from '../undoRedo'
 import { randomUUID } from '../../utils/uuid'
 import { getElementLabel, buildElementMoveAiRequest } from './elementChip'
@@ -417,7 +417,7 @@ const buildMoveDescription = (fromLabel: string, toLabel: string, type: MovePlac
 
 const getWidgetRoot = (ele: Element) => ele.closest('[data-widget-name]')
 
-const changeOrder = (options) => {
+const changeOrder = (options, { context }: SegmentContextProps) => {
   const { fromEle, toEle, type } = options
   // console.log('[changeOrder]', options)
   if (!isDOMMoveAllowed(fromEle, toEle, type)) return

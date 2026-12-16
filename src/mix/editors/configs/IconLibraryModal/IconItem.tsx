@@ -1,3 +1,4 @@
+import type { StyleContextProps } from '../../style/context';
 import React from 'react';
 import { applyRawSvg } from '../../styleProxy';
 import * as styleNS from './style.lazy.less';
@@ -7,10 +8,11 @@ const css = getLazyCss(styleNS);
 import type { DumpIconItem } from './utils';
 
 export default function IconItem({
+  context,
   icon,
   params,
   onClose,
-}: {
+}: StyleContextProps & {
   icon: DumpIconItem;
   params: any;
   onClose: () => void;
@@ -21,7 +23,7 @@ export default function IconItem({
       className={css.iconItem}
       title={icon.name}
       onClick={() => {
-        applyRawSvg(params, icon.svg);
+        applyRawSvg(params, icon.svg, { context });
         onClose();
       }}
     >

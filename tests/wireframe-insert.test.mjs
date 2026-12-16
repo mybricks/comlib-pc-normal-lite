@@ -19,6 +19,13 @@ function setup() {
     get dataset() { throw new Error('wireframe read source metadata') },
     appendChild(node) { node.mounted = true },
   }
+  const context = {
+    updateFile() { assert.fail('wireframe wrote source') },
+    component: { actions: {
+      addUserAction: action => actions.add(action.id),
+      removeUserAction: id => actions.delete(id),
+    } },
+  }
   const insert = runInNewContext(source + '\ninsert', {
     console, Node: { ELEMENT_NODE: 1 },
     window: { Babel: { transform: () => ({ code: 'exports.default = function Component() {}' }) } },
@@ -27,20 +34,13 @@ function setup() {
     ReactDOM: { flushSync: fn => fn(), render() {} },
     styleAnalysisPlugin() {},
     config: { getAllDependencies: () => ({}) },
-    context: {
-      updateFile() { assert.fail('wireframe wrote source') },
-      component: { actions: {
-        addUserAction: action => actions.add(action.id),
-        removeUserAction: id => actions.delete(id),
-      } },
-    },
     getShadowRoot() { assert.fail('wireframe accessed source targets') },
     getElementLabel: () => 'node',
     randomUUID: () => 'action',
     buildElementInsertAiRequest: options => ({ jsx: options.jsx }),
     undoRedoManager: { executeBranch(command) { command.execute(); commands.push(command) } },
   })
-  return { insert, root, target, commands, actions }
+  return { insert: options => insert(options, { context }), root, target, commands, actions }
 }
 
 test('wireframe always uses AI, styles the final DOM and supports undo/redo', () => {

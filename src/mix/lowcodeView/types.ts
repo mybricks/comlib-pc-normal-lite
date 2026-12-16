@@ -1,3 +1,5 @@
+import type { createEditorTasksAdapter } from '../editors/createTasksHost';
+
 /** Host capabilities required by the low-code panels. No application singleton is used. */
 export interface VersionRecord {
   id: string;
@@ -37,6 +39,7 @@ export interface LowcodeViewState {
 }
 
 export interface LowcodeViewServices extends VersionServices {
+  createTaskPanelHost: ReturnType<typeof createEditorTasksAdapter>['createMyBricksHost'];
   subscribeReady?: Subscribe<void>;
   subscribeDebugState: Subscribe<void>;
   getDebugState: () => { isDebugging: boolean; bottomTab: BottomTab; logs: LogMessage[] };

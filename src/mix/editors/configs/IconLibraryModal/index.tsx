@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { Modal } from 'antd';
 import { loadIconLibraries, deleteIconLibrary, type DumpIconsLibrary, type IconPanel } from './utils';
 import { applyRawSvg, applyIconWithSvg } from '../../styleProxy';
-import context from '../../../context';
+import type { StyleContextProps } from '../../style/context';
 import AIInputBar from './AIInputBar';
 import EmptyState from './EmptyState';
 import * as styles from './style.lazy.less';
@@ -12,20 +12,21 @@ import lang from '../i18n';
 const css = getLazyCss(styles);
 
 export default function IconLibraryModal({
+  context,
   visible,
   params,
   comId,
   mode = 'replace',
   applyFn = applyRawSvg,
   onClose,
-}: {
+}: StyleContextProps & {
   visible: boolean;
   params: any;
   comId: string;
   /** replace: 点击选中后可替换 SVG 或 AI 修改（默认）；manage: 图标库设置入口，点击选中后只可 AI 修改 */
   mode?: 'replace' | 'manage';
   /** 自定义替换函数，默认为 applyRawSvg；图标组件编辑器传入 applyIconWithSvg */
-  applyFn?: (params: any, svg: string) => void;
+  applyFn?: typeof applyRawSvg;
   onClose: () => void;
 }) {
   const [iconPanel, setIconPanel] = useState<IconPanel>('overview');
@@ -35,7 +36,7 @@ export default function IconLibraryModal({
   const [selectedIconKey, setSelectedIconKey] = useState<string | null>(null);
 
   const refreshLibraries = async () => {
-    const libraries = await loadIconLibraries(comId);
+    const libraries = await loadIconLibraries(comId, { context });
     const sortedLibraries = [...libraries].sort((a, b) => (b.updatedAt ?? 0) - (a.updatedAt ?? 0));
     setIconLibraries(sortedLibraries);
   };
@@ -53,7 +54,7 @@ export default function IconLibraryModal({
     return () => {
       cancelled = true;
     };
-  }, [visible, comId]);
+  }, [visible, comId, context]);
 
   // AI 修改/生成图标后自动刷新展示，不依赖弹窗重新打开
   useEffect(() => {
@@ -63,7 +64,7 @@ export default function IconLibraryModal({
     };
     window.addEventListener('vibe-icons-generated', onIconsGenerated);
     return () => window.removeEventListener('vibe-icons-generated', onIconsGenerated);
-  }, [visible, comId]);
+  }, [visible, comId, context]);
 
   const handleOpenLibraryDetail = (libraryId: string) => {
     setActiveLibraryId(libraryId);
@@ -218,7 +219,7 @@ export default function IconLibraryModal({
                 </div>
               </>
             ) : (
-              <EmptyState onClose={onClose} />
+              <EmptyState onClose={onClose} context={context} />
             )}
           </>
         )}
@@ -247,7 +248,7 @@ export default function IconLibraryModal({
                         className={css.iconItemApplyBtn}
                         onClick={e => {
                           e.stopPropagation();
-                          applyFn(params, icon.svg);
+                          applyFn(params, icon.svg, { context });
                           onClose();
                         }}
                       >

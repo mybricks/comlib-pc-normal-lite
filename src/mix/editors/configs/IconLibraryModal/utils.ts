@@ -1,4 +1,4 @@
-import context from '../../../context';
+import type { StyleContextProps } from '../../style/context';
 
 export type DumpIconItem = {
   id?: string;
@@ -49,7 +49,7 @@ export async function deleteIconLibrary(id: string): Promise<void> {
  * 优先走应用通过 componentRuntime 透传的 getIconsLibraries（实时拿 ref，AI 新生成的也能拿到），
  * 拿不到再回退到组件 dump 里的 iconsState.libraries。
  */
-export async function loadIconLibraries(comId: string): Promise<DumpIconsLibrary[]> {
+export async function loadIconLibraries(comId: string, { context }: StyleContextProps): Promise<DumpIconsLibrary[]> {
   const componentRuntime = (window as any)._sandbox_?.config?.componentRuntime;
   const getIconsLibraries = componentRuntime?.getIconsLibraries;
   if (typeof getIconsLibraries === 'function') {

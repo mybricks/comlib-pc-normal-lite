@@ -1,4 +1,4 @@
-import context from '../../context'
+import type { SegmentContextProps } from './index'
 import { undoRedoManager } from '../undoRedo'
 import { randomUUID } from '../../utils/uuid'
 import { getElementLabel, buildElementDeleteAiRequest } from './elementChip'
@@ -16,7 +16,7 @@ const createDeletePlaceholder = (length: number) => {
   return placeholder.length >= length ? placeholder : placeholder + ' '.repeat(length - placeholder.length)
 }
 
-const runDeleteByAI = (fromEle) => {
+const runDeleteByAI = (fromEle, { context }: SegmentContextProps) => {
   const fromLabel = getElementLabel(fromEle, '节点1')
   const actionId = randomUUID()
 
@@ -45,18 +45,18 @@ const runDeleteByAI = (fromEle) => {
   return { type: 'success' }
 }
 
-const runDelete = (options) => {
+const runDelete = (options, { context }: SegmentContextProps) => {
   const { fromEle } = options
   const loc = fromEle.dataset.loc
 
   if (!loc) {
-    return runDeleteByAI(fromEle)
+    return runDeleteByAI(fromEle, { context })
   } else {
     const shadowRoot = getShadowRoot()
     const elements = shadowRoot.querySelectorAll(`[data-loc='${loc}']`)
     if (elements.length > 1) {
       // 有多个，走AI
-      return runDeleteByAI(fromEle)
+      return runDeleteByAI(fromEle, { context })
     } else {
       const { files, jsx } = JSON.parse(loc)
       const file = context.component!.params!.data!.files.find((file) => file.fileName === files.jsx)
@@ -65,7 +65,7 @@ const runDelete = (options) => {
       const end = jsx?.end
 
       if (!file || typeof start !== 'number' || typeof end !== 'number' || start < 0 || end <= start || end > source.length) {
-        return runDeleteByAI(fromEle)
+        return runDeleteByAI(fromEle, { context })
       }
 
       const placeholder = createDeletePlaceholder(end - start)

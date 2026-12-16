@@ -12,3 +12,9 @@ export const convertCamelToHyphen = (str: string) => {
 export const convertHyphenToCamel = (str: string) => {
   return str.replace(/-(\w)/g, (match, p1) => p1.toUpperCase());
 }
+
+export function formatDisplayClassName(className: string): string {
+  if (!className) return className
+  if (!className.startsWith('lingchuang-')) return className
+  return className.split('__')[1]
+}

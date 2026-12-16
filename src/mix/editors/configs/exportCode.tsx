@@ -1,6 +1,7 @@
+import type { StyleContextProps } from '../style/context';
 import React, { useState, useEffect } from 'react';
 import { RequirementViewModal } from '../../../utils/requirement-view';
-import context, { config } from '../../context';
+import { config } from '../../context';
 import type { Props, FigmaImportItem } from '../types';
 import IconLibraryModal from './IconLibraryModal';
 import * as styles from './style.lazy.less';
@@ -9,7 +10,12 @@ import lang from './i18n';
 
 const css = getLazyCss(styles)
 
-function ProjectActionsBar({ comId, props }: { comId: string; props: Props }) {
+export interface ExportCodeProps extends Props {
+  context: StyleContextProps['context'] & Pick<typeof import('../../context').default, 'getCanvasList'>;
+}
+
+function ProjectActionsBar({ comId, props }: { comId: string; props: ExportCodeProps }) {
+  const { context } = props;
   const [prdVisible, setPrdVisible] = useState(false);
   const [iconLibVisible, setIconLibVisible] = useState(false);
   const showPrdDocumentButton = config.getShowPrdDocumentButton();
@@ -23,14 +29,14 @@ function ProjectActionsBar({ comId, props }: { comId: string; props: Props }) {
     } catch {
       return null;
     }
-  }, [comId]);
+  }, [comId, context]);
 
   useEffect(() => {
     const events = context.component?.events as any;
     const handler = () => setPrdVisible(true);
     events.on('openDocs', handler, false);
     return () => events.off('openDocs', handler);
-  }, [comId]);
+  }, [comId, context]);
 
   return (
     <div className={css.actionsBar}>
@@ -46,6 +52,7 @@ function ProjectActionsBar({ comId, props }: { comId: string; props: Props }) {
         <RequirementViewModal compiled={compiled} onClose={() => setPrdVisible(false)} />
       )}
       <IconLibraryModal
+        context={context}
         visible={iconLibVisible}
         params={props}
         comId={comId}
@@ -56,7 +63,8 @@ function ProjectActionsBar({ comId, props }: { comId: string; props: Props }) {
   );
 }
 
-export function buildExportCodeConfig(props: Props) {
+export function buildExportCodeConfig(props: ExportCodeProps) {
+  const { context } = props;
   const expand: any[] = []
 
   const mode = config.getFrontendMode()

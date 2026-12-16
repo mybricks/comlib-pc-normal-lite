@@ -1,10 +1,9 @@
 import changeOrder from './changeOrder'
 import updateText from './updateText'
 import runDelete from './delete'
-import context from '../../context'
+import type { Context } from '../../context/next'
 import globalContext from '../../global-context'
 import { undoRedoManager } from '../undoRedo'
-import { visualEditSession } from '../visualEditSessionHost'
 import { getChangedFileNames } from '../visualEditSession'
 import insert from './insert'
 import duplicate from './duplicate'
@@ -13,22 +12,30 @@ console.log('wireframe', wireframe)
 import { buildElementWireframeDescAiRequest } from './elementChip'
 import attribute from './attribute'
 
-export default function () {
+export interface SegmentContextProps {
+  context: Pick<Context, 'component' | 'updateFile'>
+}
+
+export interface SetSegmentProps {
+  context: SegmentContextProps['context'] & Pick<Context, 'visualEditSession'>
+}
+
+export default function ({ context }: SetSegmentProps) {
   return {
     '@updateSegment'(ctx: any, type: string, options: any) {
       console.log('@updateSegment', type, options)
       if (type === 'cutTo') {
-        return changeOrder(options)
+        return changeOrder(options, { context })
       } else if (type === 'updateText') {
-        return updateText(options)
+        return updateText(options, { context })
       } else if (type === 'delete') {
-        return runDelete(options)
+        return runDelete(options, { context })
       } else if (type === 'insert') {
-        return insert(options)
+        return insert(options, { context })
       } else if (type === 'duplicate') {
-        return duplicate(options)
+        return duplicate(options, { context })
       } else if (type === 'setAttribute' || type === 'removeAttribute') {
-        return attribute(type, options)
+        return attribute(type, options, { context })
       }
     },
     async '@commitUserActions'(_context, update) {
@@ -111,7 +118,7 @@ export default function () {
           undoRedoManager.completeBranch()
           return true
         }
-        const files = getChangedFileNames(beforeFiles, visualEditSession.getCurrentFileSnapshot())
+        const files = getChangedFileNames(beforeFiles, context.visualEditSession.getCurrentFileSnapshot())
         await globalContext.syncManualFilesToRemoteFs(
           files,
           context.component?.params?.data?.files ?? [],
@@ -119,7 +126,7 @@ export default function () {
         )
 
         // afterTurn 会消费这份快照，并把整个可视化分支压入主栈。
-        visualEditSession.setPendingVisualAICommit(globalContext.agentId, beforeFiles, styleOverlays)
+        context.visualEditSession.setPendingVisualAICommit(globalContext.agentId, beforeFiles, styleOverlays)
         globalContext.sendToAgent({
           message,
           meta: {
@@ -134,7 +141,7 @@ export default function () {
         return true
       }
 
-      const command = visualEditSession.createVisualEditMainCommand(beforeFiles, visualEditSession.getCurrentFileSnapshot(), 'manual', '', styleOverlays)
+      const command = context.visualEditSession.createVisualEditMainCommand(beforeFiles, context.visualEditSession.getCurrentFileSnapshot(), 'manual', '', styleOverlays)
       if (command) {
         command.execute()
         undoRedoManager.record(command)

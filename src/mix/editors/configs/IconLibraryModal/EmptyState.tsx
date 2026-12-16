@@ -1,5 +1,5 @@
 import React from 'react';
-import context from '../../../context';
+import type { StyleContextProps } from '../../style/context';
 import AIInputBar from './AIInputBar';
 import * as styleNS from './style.lazy.less';
 import { getLazyCss } from '../../../lowcodeView/utils/css';
@@ -7,7 +7,7 @@ import lang from '../i18n';
 
 const css = getLazyCss(styleNS);
 
-export default function EmptyState({ onClose }: { onClose: () => void }) {
+export default function EmptyState({ onClose, context }: { onClose: () => void } & StyleContextProps) {
   const handleGenerate = (content: string) => {
     const plugins = (context as any).plugins as any;
     const aiService = plugins?.aiService;

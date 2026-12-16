@@ -1,4 +1,4 @@
-import context from '../../../../mix/context'
+import type { SegmentContextProps } from '../../../../mix/editors/setSegment'
 import { undoRedoManager } from '../../../../mix/editors/undoRedo'
 import { randomUUID } from '../../../../mix/utils/uuid'
 import { buildElementInsertAiRequest, getElementLabel } from '../../../../mix/editors/setSegment/elementChip'
@@ -21,8 +21,8 @@ function createFallbackPreview(doc: Document) {
   return marker
 }
 
-export default function insert(options: Props) {
-  if (options.mode === 'wireframe') return sharedInsert(options)
+export default function insert(options: Props, { context }: SegmentContextProps) {
+  if (options.mode === 'wireframe') return sharedInsert(options, { context })
   const { toEle, type, code: codeOption } = options
   if (!toEle || !['before', 'after', 'child'].includes(type) || !codeOption) return
   if (!toEle.parentNode && !(type === 'child' && toEle.nodeType === 1)) return

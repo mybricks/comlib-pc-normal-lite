@@ -1,8 +1,8 @@
-import context from '../../../../mix/context'
+import type { SegmentContextProps } from '../../../../mix/editors/setSegment'
 import { undoRedoManager } from '../../../../mix/editors/undoRedo'
 import { randomUUID } from '../../../../mix/utils/uuid'
 import { buildElementTextUpdateAiRequest } from '../../../../mix/editors/setSegment/elementChip'
-import { formatDisplayClassName } from '../style'
+import { formatDisplayClassName } from '../../../../utils/string'
 import { createTextPreview } from '../../../../mix/editors/setSegment/textPreview'
 
 function buildLabel(ele: HTMLElement) {
@@ -12,7 +12,7 @@ function buildLabel(ele: HTMLElement) {
   return `修改 ${labelTarget} 内容`
 }
 
-export default function ({ fromEle: ele, content }) {
+export default function ({ fromEle: ele, content }, { context }: SegmentContextProps) {
   if (!ele) {
     return {
       type: 'success',

@@ -1,4 +1,4 @@
-import context from '../../context'
+import type { SegmentContextProps } from './index'
 import { randomUUID } from '../../utils/uuid'
 import { getShadowRoot } from '../../../helpers/designer'
 import { undoRedoManager } from '../undoRedo'
@@ -141,7 +141,7 @@ const createAIPreviewClone = (fromEle: HTMLElement) => {
   return clone
 }
 
-const runDuplicateByAI = (fromEle: HTMLElement, jsx: string, title: string) => {
+const runDuplicateByAI = (fromEle: HTMLElement, jsx: string, title: string, { context }: SegmentContextProps) => {
   const clone = createAIPreviewClone(fromEle)
   const actionId = randomUUID()
 
@@ -168,7 +168,7 @@ const runDuplicateByAI = (fromEle: HTMLElement, jsx: string, title: string) => {
   }
 }
 
-const runDuplicateByAIForWireframe = ({fromEle, parentEle, title}) => {
+const runDuplicateByAIForWireframe = ({fromEle, parentEle, title}, { context }: SegmentContextProps) => {
   fromEle.style.left = `${(parseFloat(fromEle.style.left) || 0) + 10}px`
   fromEle.style.top = `${(parseFloat(fromEle.style.top) || 0) + 10}px`
   const actionId = randomUUID()
@@ -195,14 +195,14 @@ const runDuplicateByAIForWireframe = ({fromEle, parentEle, title}) => {
   }
 }
 
-const duplicate = (options: Options) => {
+const duplicate = (options: Options, { context }: SegmentContextProps) => {
   const { fromEle, parentEle, mode } = options;
   // const fromEle = options?.fromEle
   const label = getElementLabel(fromEle, '节点')
   const title = `复制 ${label}`
 
   if (mode === 'wireframe') {
-    return runDuplicateByAIForWireframe({fromEle, parentEle, title})
+    return runDuplicateByAIForWireframe({fromEle, parentEle, title}, { context })
   }
 
   if (!fromEle?.parentNode) return
@@ -211,12 +211,12 @@ const duplicate = (options: Options) => {
   const fallbackJsx = createAIPreviewClone(fromEle).outerHTML
 
   if (!locValue) {
-    return runDuplicateByAI(fromEle, fallbackJsx, title)
+    return runDuplicateByAI(fromEle, fallbackJsx, title, { context })
   }
 
   const location = getUniqueLocationElement(fromEle, locValue)
   if (!location) {
-    return runDuplicateByAI(fromEle, fallbackJsx, title)
+    return runDuplicateByAI(fromEle, fallbackJsx, title, { context })
   }
 
   try {
@@ -242,7 +242,7 @@ const duplicate = (options: Options) => {
       loc?.swappable !== true ||
       !hasValidRange
     ) {
-      return runDuplicateByAI(fromEle, hasValidRange ? source.slice(range.start, range.end) : fallbackJsx, title)
+      return runDuplicateByAI(fromEle, hasValidRange ? source.slice(range.start, range.end) : fallbackJsx, title, { context })
     }
 
     const jsx = source.slice(range.start, range.end)
@@ -250,7 +250,7 @@ const duplicate = (options: Options) => {
     const newSource = source.slice(0, range.end) + insertion.content + source.slice(range.end)
 
     if (!validateSource(newSource, fileName)) {
-      return runDuplicateByAI(fromEle, jsx, title)
+      return runDuplicateByAI(fromEle, jsx, title, { context })
     }
 
     const sourceLocationSnapshot = createDOMSourceLocationSnapshot(location.shadowRoot, fileName)
@@ -310,7 +310,7 @@ const duplicate = (options: Options) => {
       actionId,
     }
   } catch (_) {
-    return runDuplicateByAI(fromEle, fallbackJsx, title)
+    return runDuplicateByAI(fromEle, fallbackJsx, title, { context })
   }
 }
 

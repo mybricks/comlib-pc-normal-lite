@@ -17,8 +17,11 @@ import doc from './doc'
 import refresh from './refresh'
 import zoneStatus from './zoneStatus'
 import { buildPagePanel } from '../../../mix/editors/configs/pagePanel'
+import type { PagePanelProps } from '../../../mix/editors/configs/pagePanel'
+import type { SegmentContextProps } from '../../../mix/editors/setSegment'
 
-export default function (props) {
+export default function (props: PagePanelProps & SegmentContextProps) {
+  const { context } = props
   return {
     '@lowcode': lowcode,
     '@debug': debug,
@@ -44,7 +47,7 @@ export default function (props) {
     },
     '@commitUserActions': commitUserActions,
     '@cancelUserActions': cancelUserActions,
-    '@updateSegment': updateSegment,
+    '@updateSegment': updateSegment({ context }),
     '@setStyle': setStyle(),
     // '@runTest': runTest,
     '@resizePage': resizePage,

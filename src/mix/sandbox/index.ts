@@ -26,7 +26,6 @@ import { checkVisibility } from '../../utils/ai-code/render/mybricks/checkVisibi
 import { isRuntimeFile } from '../../utils/ai-code/runtime-files';
 import { undoRedoManager } from '../editors/undoRedo';
 import type { FileSnapshot } from '../editors/undoRedo';
-import { visualEditSession } from '../editors/visualEditSessionHost';
 import { normalizeRestoreLess } from '../utils/transform/less';
 import commonLang from '../../helpers/i18n/common';
 import { agentTurnLifecycle } from './agent-turn-lifecycle';
@@ -760,7 +759,7 @@ async function persistAiVersionAfterTurn(
 
   if (options?.visualBranchBeforeFiles) {
     const aiSourceChanged = hasSourceChanged(data.files ?? [], requestSnapshot)
-    const command = visualEditSession.createVisualEditMainCommand(
+    const command = context.visualEditSession.createVisualEditMainCommand(
       options.visualBranchBeforeFiles,
       files,
       aiSourceChanged ? 'ai' : 'manual',
@@ -1274,7 +1273,7 @@ async function registerSandboxInternal(comId: string): Promise<void> {
           persistTaskVersionIds(data, newTaskIds, latestVersionIdBeforeTurn);
         }
 
-        const visualAICommit = visualEditSession.takePendingVisualAICommit(globalContext.agentId)
+        const visualAICommit = context.visualEditSession.takePendingVisualAICommit(globalContext.agentId)
         let sourceChanged = false
         if (history && !isRemoteAgent && data && typeof data === 'object') {
           sourceChanged = await persistAiVersionAfterTurn(comId, history, data, turn, {

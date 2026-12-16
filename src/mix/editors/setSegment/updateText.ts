@@ -1,4 +1,4 @@
-import context from '../../context'
+import type { SegmentContextProps } from './index'
 import { undoRedoManager } from '../undoRedo'
 import { randomUUID } from '../../utils/uuid'
 import { getElementLabel, buildElementTextUpdateAiRequest } from './elementChip'
@@ -21,7 +21,7 @@ const toSafeJSXText = (content: string) => {
     .join('<br/>')
 }
 
-const runUpdateTextByAI = (fromEle, content: string) => {
+const runUpdateTextByAI = (fromEle, content: string, { context }: SegmentContextProps) => {
   const fromLabel = getElementLabel(fromEle, '节点1')
   const actionId = randomUUID()
 
@@ -48,7 +48,7 @@ const runUpdateTextByAI = (fromEle, content: string) => {
   return { type: 'success' }
 }
 
-const updateText = (options) => {
+const updateText = (options, { context }: SegmentContextProps) => {
   const { fromEle } = options
   const content = String(options.content ?? '').replace(/\r\n?/g, '\n')
 
@@ -56,20 +56,20 @@ const updateText = (options) => {
 
   if (!zoneTextEditable) {
     // 没有 data-zone-text-editable 属性，添加到对话框
-    return runUpdateTextByAI(fromEle, content)
+    return runUpdateTextByAI(fromEle, content, { context })
   }
 
   try {
     const locValue = fromEle.dataset.loc
     if (!locValue) {
-      return runUpdateTextByAI(fromEle, content)
+      return runUpdateTextByAI(fromEle, content, { context })
     }
 
     const shadowRoot = getShadowRoot()
     const elements = shadowRoot.querySelectorAll(`[data-loc='${locValue}']`)
     if (elements.length > 1) {
       // 有多个相同 data-loc，直接修改会影响多个渲染实例，走 AI
-      return runUpdateTextByAI(fromEle, content)
+      return runUpdateTextByAI(fromEle, content, { context })
     }
 
     const loc = JSON.parse(locValue)
@@ -81,7 +81,7 @@ const updateText = (options) => {
     const end = textloc.jsx?.end
 
     if (!file || !fileName || typeof start !== 'number' || typeof end !== 'number' || start < 0 || end <= start || end > source.length) {
-      return runUpdateTextByAI(fromEle, content)
+      return runUpdateTextByAI(fromEle, content, { context })
     }
 
     const nextValue = toSafeJSXText(content)
@@ -122,7 +122,7 @@ const updateText = (options) => {
       actionId,
     }
   } catch (e) {
-    return runUpdateTextByAI(fromEle, content)
+    return runUpdateTextByAI(fromEle, content, { context })
   }
 }
 

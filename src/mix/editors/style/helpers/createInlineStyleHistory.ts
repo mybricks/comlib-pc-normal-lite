@@ -1,4 +1,5 @@
-import context from '../../../context';
+import type { StyleContextProps } from '../context';
+
 import { debounce } from '../../../../utils/debounce';
 import { randomUUID } from '../../../utils/uuid';
 import { undoRedoManager } from '../../undoRedo';
@@ -27,8 +28,8 @@ export type InlineStyleBatch = {
 
 /** 每个样式代理独立维护 inline 合并窗口，避免不同代理共享 pending 状态。 */
 export function createInlineStyleHistory({
-  getShadowDoc, getStyleActionTitle, endStyleFileBranch,
-}: {
+  context, getShadowDoc, getStyleActionTitle, endStyleFileBranch,
+}: StyleContextProps & {
   getShadowDoc(): Document | ShadowRoot;
   getStyleActionTitle(ele: Element): string;
   endStyleFileBranch(): void;

@@ -1,4 +1,5 @@
-import context, { config } from '../../../context';
+import type { StyleContextProps } from '../context';
+import config from '../../../context/config';
 import { parseLess, stringifyLess } from '../../../utils/transform/less';
 import { resolveLessFilePath } from './resolveLessFilePath';
 import { prepareFreedomInlineWrite } from './prepareFreedomInlineWrite';
@@ -10,8 +11,8 @@ export type FreedomPlan = {
 
 /** 准备含 inline 项的 freeform 文件补丁和节点变更，统一交给 inline 历史入口提交。 */
 export function createFreedomPlanWithInline({
-  patchLessChange, updateInlineStyleBatchInBranch,
-}: {
+  context, patchLessChange, updateInlineStyleBatchInBranch,
+}: StyleContextProps & {
   patchLessChange(cssObj: Record<string, any>, change: FreedomPlan['changes'][number]): void;
   updateInlineStyleBatchInBranch(batch: InlineStyleBatch): void;
 }) {

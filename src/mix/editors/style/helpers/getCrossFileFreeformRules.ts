@@ -1,8 +1,9 @@
-import context, { config } from '../../../context'
+import config from '../../../context/config'
+import type { StyleContextProps } from '../context'
 import { resolveLessFilePath } from './resolveLessFilePath'
 
 /** 跨文件 freeform 的布局规则归父容器文件，供拖动和缩放复用原有写回链路。 */
-export function getCrossFileFreeformRules(ele: HTMLElement, lessFile: string, shadowRoot: ParentNode): CSSStyleRule[] {
+export function getCrossFileFreeformRules(ele: HTMLElement, lessFile: string, shadowRoot: ParentNode, { context }: StyleContextProps): CSSStyleRule[] {
   const parent = ele.parentElement!
   // 只处理源码父容器下的跨文件子元素。
   if (!parent.dataset.loc) return []

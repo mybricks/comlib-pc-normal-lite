@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { resolve } from 'node:path'
 import { JSDOM } from 'jsdom'
 import { createSourceLoader, projectRoot } from './helpers/source-loader.mjs'
+import { createLifecycle } from './helpers/harness.mjs'
 
 function modules() {
   const overrides = new Map(['src/mix/context/index.ts', 'src/mix/context/next.ts', 'src/mix/global-context.ts', 'src/helpers/designer.ts'].map(name => [
@@ -103,6 +104,69 @@ test('待消费 AI 提交按会话隔离，同一 Agent 标识不串数据，快
   assert.equal(pending.styleOverlays[0].cssText, 'a{}')
   assert.equal(a.takePendingVisualAICommit('agent'), null)
   assert.equal(b.takePendingVisualAICommit('agent').beforeFiles[0].content, 'B')
+})
+
+test('Context 持有独立会话，分别读取实例文件与画布', async t => {
+  const { context } = await createLifecycle(t)
+  const Context = context.constructor
+  const roots = ['a', 'b'].map(() => document.createElement('div').attachShadow({ mode: 'open' }))
+  const a = new Context(() => roots[0])
+  const b = new Context(() => roots[1])
+  for (const [instance, fileName] of [[a, 'a.ts'], [b, 'b.ts']]) {
+    instance.component = { params: { data: { files: [{ fileName, source: fileName }] } } }
+    const session = instance.visualEditSession
+    const files = session.getCurrentFileSnapshot()
+    assert.deepEqual(files, [{ path: fileName, content: fileName }])
+    session.setPendingVisualAICommit('agent', files)
+    session.applyVisualStyleOverlay({ id: 'overlay', cssText: `${fileName} {}` })
+  }
+  assert.equal(a.visualEditSession.takePendingVisualAICommit('agent').beforeFiles[0].path, 'a.ts')
+  assert.equal(b.visualEditSession.takePendingVisualAICommit('agent').beforeFiles[0].path, 'b.ts')
+  assert.equal(roots[0].textContent, 'a.ts {}')
+  assert.equal(roots[1].textContent, 'b.ts {}')
+})
+
+test('主编辑器和 local-iframe 的 Segment 命令只修改注入实例的操作记录', t => {
+  const dom = new JSDOM('<div id="main"></div><div id="iframe"></div>')
+  t.after(() => dom.window.close())
+  const overrides = new Map()
+  const path = name => resolve(projectRoot, name)
+  const override = (name, value) => overrides.set(path(name), () => value)
+  for (const name of ['src/mix/context/index.ts', 'src/mix/context/next.ts']) {
+    overrides.set(path(name), () => { throw new Error(`Unexpected context import: ${name}`) })
+  }
+  const commands = []
+  override('src/mix/editors/undoRedo.ts', { undoRedoManager: { executeBranch(command) { command.execute(); commands.push(command) } } })
+  override('src/mix/editors/setSegment/wireframe.md', { default: '' })
+  override('src/mix/context/config.ts', { default: {} })
+  override('src/mix/global-context.ts', { default: { langType: 'zh' } })
+  override('src/mix/editors/setSegment/elementChip.ts', { getElementLabel: () => '节点' })
+  const load = createSourceLoader(overrides)
+  const setSegment = load(path('src/mix/editors/setSegment/index.ts')).default
+  const updateSegment = load(path('src/platforms/local-iframe/editors/updateSegment/index.ts')).default
+  const makeContext = () => {
+    const actions = new Set()
+    return { actions, context: { component: { actions: {
+      addUserAction: action => actions.add(action.id),
+      removeUserAction: id => actions.delete(id),
+    } } } }
+  }
+  const main = makeContext(), iframe = makeContext()
+  const editMain = setSegment(main)['@updateSegment']
+  const editIframe = updateSegment(iframe)
+  const runEdit = (edit, id) => edit({}, 'setAttribute', {
+    targetEle: dom.window.document.getElementById(id), attribute: 'data-label', value: id,
+  })
+  const a = runEdit(editMain, 'main'), b = runEdit(editIframe, 'iframe')
+  assert.deepEqual([...main.actions], [a.actionId])
+  assert.deepEqual([...iframe.actions], [b.actionId])
+  commands[0].undo()
+  assert.equal(a.refElement.hasAttribute('data-label'), false)
+  assert.equal(b.refElement.getAttribute('data-label'), 'iframe')
+  assert.equal(main.actions.size, 0)
+  assert.deepEqual([...iframe.actions], [b.actionId])
+  commands[0].execute()
+  assert.deepEqual([...main.actions], [a.actionId])
 })
 
 test('撤销管理器通过注入读取分支快照，不加载组件 context', t => {

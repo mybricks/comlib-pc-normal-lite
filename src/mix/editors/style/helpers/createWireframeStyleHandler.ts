@@ -1,4 +1,4 @@
-import context from '../../../context'
+import type { StyleContextProps } from '../context'
 import { debounce } from '../../../../helpers/debounce'
 import { convertCamelToHyphen } from '../../../../utils/string'
 import { undoRedoManager } from '../../undoRedo'
@@ -11,6 +11,7 @@ type StyleValues = Record<string, string | number | null | undefined>
 export default function createWireframeStyleHandler(
   getEle: (ctx: any, params: any) => HTMLElement | undefined,
   getStyle: (ctx: any, params: any) => StyleValues | undefined,
+  { context }: StyleContextProps,
 ) {
   let edit: { ele: HTMLElement; initialCssText: string } | null = null
   let pendingImplicitFinish = false

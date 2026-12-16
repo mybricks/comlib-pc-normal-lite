@@ -1,6 +1,6 @@
+import type { StyleContextProps } from '../../style/context';
 import React, { useState, useEffect } from 'react';
 import ReactDOM from 'react-dom';
-import context from '../../../context';
 import { STATIC_SRC_RE, genImgSrcReplacer, registerImgAppliedCallback } from '../../styleProxy';
 import * as styles from './style.lazy.less';
 import { getLazyCss } from '../../../lowcodeView/utils/css';
@@ -9,7 +9,6 @@ import lang from '../i18n';
 
 const css = getLazyCss(styles);
 
-const imgReplacer = genImgSrcReplacer();
 
 function readImgSrc(ele: HTMLElement | null): string {
   if (!ele) return '';
@@ -109,7 +108,8 @@ function ImgPreview({ src }: { src: string }) {
   );
 }
 
-function ImgEditorPanel({ editConfig, comId }: { editConfig: any; comId: string }) {
+function ImgEditorPanel({ editConfig, comId, context }: { editConfig: any; comId: string } & StyleContextProps) {
+  const imgReplacer = React.useMemo(() => genImgSrcReplacer({ context }), [context]);
   const ele = editConfig.editConfig?.ele as HTMLElement | null;
   const loc = JSON.parse((ele as any)?.dataset?.loc ?? '{}');
   const jsxPath = loc.files?.jsx;
@@ -173,14 +173,14 @@ function ImgEditorPanel({ editConfig, comId }: { editConfig: any; comId: string 
   );
 }
 
-export function buildImgEditorItems(comId: string) {
+export function buildImgEditorItems(comId: string, { context }: StyleContextProps) {
   return [
     {
       title: lang.imagePanelTitle,
       type: 'editorRender',
       options: {
         render(editConfig: any) {
-          return <ImgEditorPanel editConfig={editConfig} comId={comId} />;
+          return <ImgEditorPanel editConfig={editConfig} comId={comId} context={context} />;
         },
       },
     },

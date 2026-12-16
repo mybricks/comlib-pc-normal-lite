@@ -1,6 +1,7 @@
 import globalContext from '../global-context';
 import { generate as generateGlobalSelector } from 'css-tree';
-import context, { config } from '../context';
+import config from '../context/config';
+import type { StyleContextProps } from './style/context';
 import { parseLess, stringifyLess, tryParseLess } from '../utils/transform/less';
 import { debounce } from '../../utils/debounce'
 import { undoRedoManager } from './undoRedo'
@@ -1288,7 +1289,8 @@ function removeEmptyLessRule({ targetStyle, targetContainer, resolvedTargetKey }
 
 // ── 工厂函数 ──────────────────────────────────────────────────────────────────
 
-export function genStyleValue(props) {
+export function genStyleValue(props: StyleContextProps & { id: string }) {
+  const { context } = props;
   type AIStylePayload = {
     jsxFileName?: string;
     lineStart?: number;
@@ -1783,6 +1785,7 @@ export function genStyleValue(props) {
   };
 
   const inlineStyleHistory = createInlineStyleHistory({
+    context,
     getShadowDoc,
     getStyleActionTitle,
     endStyleFileBranch: () => { pendingStyleFileBranch = null; },
@@ -1913,6 +1916,7 @@ export function genStyleValue(props) {
   };
 
   const applyFreedomPlanWithInline = createFreedomPlanWithInline({
+    context,
     updateInlineStyleBatchInBranch: inlineStyleHistory.updateInlineStyleBatchInBranch,
     patchLessChange(cssObj, { target, selector, style }) {
       const eleClassList = Array.from(target.classList);
@@ -2815,7 +2819,7 @@ export function registerImgAppliedCallback(cb: ((src: string) => void) | null): 
   _imgAppliedCallback = cb;
 }
 
-export function genImgSrcReplacer() {
+export function genImgSrcReplacer({ context }: StyleContextProps) {
   return {
     get(params: any) {
       const ele = params.focusArea?.ele ?? params.focusArea;
@@ -2895,7 +2899,7 @@ export function genImgSrcReplacer() {
             if (imageSize) {
               imageStyle.width = `${imageSize.width}px`;
               imageStyle.height = `${imageSize.height}px`;
-              inlineUpdate = patchSingleElementInlineStyle(ele, imageStyle);
+              inlineUpdate = patchSingleElementInlineStyle(ele, imageStyle, '', { context });
             }
           } catch (error) {
             console.warn('[image-replacer] 无法更新新图片尺寸，继续替换图片', error);
@@ -3273,7 +3277,7 @@ let _lastSvgState: {
   end: number;          // 上次替换后 SVG 在新源码中的实际结束位置
 } | null = null;
 
-export function applyRawSvg(params: any, rawSvg: string): void {
+export function applyRawSvg(params: any, rawSvg: string, { context }: StyleContextProps): void {
   const ele = getFocusAreaEle(params)
   if (!ele) return
 
@@ -3437,7 +3441,7 @@ export function scanIconsFromDOM(): Array<{ name: string; svg: string }> {
     .filter(icon => icon.name && icon.svg);
 }
 
-export function genSvgReplacer() {
+export function genSvgReplacer({ context }: StyleContextProps) {
   return {
     set(params: any) {
       const input = document.createElement('input');
@@ -3447,7 +3451,7 @@ export function genSvgReplacer() {
         const file = (e.target as HTMLInputElement).files?.[0];
         if (!file) return;
         const rawSvg = await file.text();
-        applyRawSvg(params, rawSvg);
+        applyRawSvg(params, rawSvg, { context });
       };
       input.click();
     },
@@ -3506,7 +3510,7 @@ function findActualIconTagRange(
  * 使用 findActualIconTagRange 动态确定标签范围，避免 patchIconSizeInTsx 改过源码后
  * data-loc.jsx.end 失效导致截断不完整的问题。
  */
-export function applyIconWithSvg(params: any, rawSvg: string): void {
+export function applyIconWithSvg(params: any, rawSvg: string, { context }: StyleContextProps): void {
   const ele = getFocusAreaEle(params)
   if (!ele) return
 
@@ -3596,7 +3600,7 @@ export function applyIconWithSvg(params: any, rawSvg: string): void {
 }
 
 /** 触发文件选择框，用户上传 SVG 后替换第三方图标组件 */
-export function genIconReplacer() {
+export function genIconReplacer({ context }: StyleContextProps) {
   return {
     set(params: any) {
       const input = document.createElement('input');
@@ -3606,7 +3610,7 @@ export function genIconReplacer() {
         const file = (e.target as HTMLInputElement).files?.[0];
         if (!file) return;
         const rawSvg = await file.text();
-        applyIconWithSvg(params, rawSvg);
+        applyIconWithSvg(params, rawSvg, { context });
       };
       input.click();
     },
@@ -3678,7 +3682,7 @@ function patchSvgOpenTagSize(svgSource: string, size: { width?: number; height?:
   return openTag + svgSource.slice(openTagMatch[0].length)
 }
 
-export function patchSvgSizeInTsx(params: any, size: { width?: number; height?: number }): void {
+export function patchSvgSizeInTsx(params: any, size: { width?: number; height?: number }, { context }: StyleContextProps): void {
   const focusAreaEle = getFocusAreaEle(params)
   const loc = JSON.parse(focusAreaEle?.dataset?.loc ?? '{}')
   const jsxPath = loc.files?.jsx
@@ -3736,7 +3740,7 @@ export function patchSvgSizeInTsx(params: any, size: { width?: number; height?: 
   })
 }
 
-export function genSvgResizer() {
+export function genSvgResizer({ context }: StyleContextProps) {
   let style: Record<string, number> = {}
 
   return {
@@ -3759,7 +3763,7 @@ export function genSvgResizer() {
           patchSvgSizeInTsx(params, {
             width: style.width,
             height: style.height,
-          })
+          }, { context })
         }
       },
     },
@@ -3827,7 +3831,7 @@ function patchStylePropInJsxSnippet(
  * 优先读 style.fontSize；若 AI 生成了旧式 style.width/height 则作为 fallback 兼容读取。
  * 找不到显式尺寸时返回 { w: 0, h: 0 }，调用方可回退到 DOM 测量。
  */
-export function readIconSizeFromJsx(params: any): { w: number; h: number } {
+export function readIconSizeFromJsx(params: any, { context }: StyleContextProps): { w: number; h: number } {
   const focusAreaEle = getFocusAreaEle(params);
   const loc = JSON.parse(focusAreaEle?.dataset?.loc ?? '{}');
   const jsxPath = loc.files?.jsx;
@@ -3865,7 +3869,7 @@ export function readIconSizeFromJsx(params: any): { w: number; h: number } {
   return { w: 0, h: 0 };
 }
 
-export function patchIconSizeInTsx(params: any, size: { width: number; height: number }): void {
+export function patchIconSizeInTsx(params: any, size: { width: number; height: number }, { context }: StyleContextProps): void {
   const focusAreaEle = getFocusAreaEle(params);
   const loc = JSON.parse(focusAreaEle?.dataset?.loc ?? '{}');
   const jsxPath = loc.files?.jsx;

@@ -1,3 +1,4 @@
+import type { StyleContextProps } from '../../style/context';
 import React, { useState, useEffect, useLayoutEffect, useRef } from 'react';
 import { genSvgReplacer, registerSvgAppliedCallback, applyRawSvg } from '../../styleProxy';
 import IconLibraryModal from '../IconLibraryModal';
@@ -105,9 +106,9 @@ function SvgPreview({ svgHtml, color }: { svgHtml: string; color: string | undef
 
 // ─── SvgEditorPanel ──────────────────────────────────────────────────────────
 
-const svgReplacer = genSvgReplacer();
 
-function SvgEditorPanel({ editConfig, comId }: { editConfig: any; comId: string }) {
+function SvgEditorPanel({ editConfig, comId, context }: { editConfig: any; comId: string } & StyleContextProps) {
+  const svgReplacer = React.useMemo(() => genSvgReplacer({ context }), [context]);
   const svgEle = editConfig.editConfig?.ele as SVGElement | null;
   // 存在代码标注，则代表 svg 是真实存在代码里的，否则可能是引入的三方库
   const isSvgElement = !!svgEle?.dataset.loc;
@@ -189,6 +190,7 @@ function SvgEditorPanel({ editConfig, comId }: { editConfig: any; comId: string 
         )}
       </div>
       <IconLibraryModal
+        context={context}
         visible={pickerOpen}
         params={syntheticParams}
         comId={comId}
@@ -201,14 +203,14 @@ function SvgEditorPanel({ editConfig, comId }: { editConfig: any; comId: string 
 
 // ─── export ───────────────────────────────────────────────────────────────────
 
-export function buildSvgEditorItems(comId: string) {
+export function buildSvgEditorItems(comId: string, { context }: StyleContextProps) {
   return [
     {
       title: lang.iconEditorTitle,
       type: 'editorRender',
       options: {
         render(editConfig: any) {
-          return <SvgEditorPanel editConfig={editConfig} comId={comId} />;
+          return <SvgEditorPanel editConfig={editConfig} comId={comId} context={context} />;
         },
       },
     },

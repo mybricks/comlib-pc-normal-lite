@@ -1,9 +1,9 @@
-import context from '../../../../mix/context'
+import type { SegmentContextProps } from '../../../../mix/editors/setSegment'
 import { undoRedoManager } from '../../../../mix/editors/undoRedo'
 import { randomUUID } from '../../../../mix/utils/uuid'
 import { buildElementMoveAiRequest } from '../../../../mix/editors/setSegment/elementChip'
 import { isDOMMoveAllowed } from '../../../../helpers/dom'
-import { formatDisplayClassName } from '../style'
+import { formatDisplayClassName } from '../../../../utils/string'
 
 function buildLabel(ele: HTMLElement) {
   const rawClassNames = Array.from(ele.classList).filter(Boolean)
@@ -18,7 +18,7 @@ interface Props {
   type: 'before' | 'after' | 'child'
 }
 
-export default function ({ fromEle, toEle, type }: Props) {
+export default function ({ fromEle, toEle, type }: Props, { context }: SegmentContextProps) {
   if (!fromEle || !toEle || fromEle === toEle || !fromEle.parentNode || !toEle.parentNode) {
     return {
       type: 'success',
