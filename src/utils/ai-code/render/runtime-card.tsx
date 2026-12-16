@@ -54,7 +54,7 @@ export const RuntimeCardErrorView = ({ title = copy.error(), desc = '', errors =
         message = copy.errorDetail(desc || title || copy.unknown());
       } 
     }
-    (window as any)._sandbox_?.helpers?.sendToAgent?.(comId, { message });
+    globalContext.sendToAgent({ message });
   }, [comId, desc, error, errors, source, title]);
 
   return (
@@ -97,7 +97,7 @@ const GenerateLoadingView = ({
 }: { fileName?: string; content?: string; error?: boolean; errorMessage?: string; comId?: string }) => {
   const onRetry = useCallback(() => {
     const message = errorMessage || copy.unknown();
-    (window as any)._sandbox_?.helpers?.sendToAgent?.(comId, { message });
+    globalContext.sendToAgent({ message });
   }, [comId, errorMessage]);
 
   return (
@@ -200,7 +200,7 @@ export const genAIRuntime = ({title, orgName, examples, getDependencies, wrapper
       const firstRuntimeFile = !hadRuntimeFiles.current && runtimeFiles.length > 0;
       if (!openedForGeneration.current && firstRuntimeFile) {
         openedForGeneration.current = true;
-        void (window as any)._sandbox_?.helpers?.ensureAIPanelOpen?.(id);
+        void (window as any)._sandbox_?.helpers?.ensureAIPanelOpen?.(globalContext.agentId);
       }
       hadRuntimeFiles.current = runtimeFiles.length > 0;
 
@@ -257,8 +257,8 @@ export const genAIRuntime = ({title, orgName, examples, getDependencies, wrapper
       if (pendingMessage) {
         setTimeout(() => {
           const helpers = (window as any)._sandbox_?.helpers;
-          helpers?.setSenderOptions?.(id, pendingMessage);
-          helpers?.sendToAgent?.(id, pendingMessage, { openPanel: false });
+          helpers?.setSenderOptions?.(globalContext.agentId, pendingMessage);
+          globalContext.sendToAgent(pendingMessage, { openPanel: false });
         }, 500);
       }
     }, []);
@@ -319,7 +319,7 @@ export const genAIRuntime = ({title, orgName, examples, getDependencies, wrapper
       if ((window as any)._sandbox_?.helpers?.renders?.renderStartView) {
         return (
           <div>
-            {(window as any)._sandbox_.helpers.renders.renderStartView({ comId: id })}
+            {(window as any)._sandbox_.helpers.renders.renderStartView({ comId: globalContext.agentId })}
           </div>
         )
       }

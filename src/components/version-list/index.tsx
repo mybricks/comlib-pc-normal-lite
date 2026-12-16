@@ -1,4 +1,5 @@
 import React, { useEffect, useId, useRef, useState } from "react";
+import globalContext from '../../mix/global-context';
 import ReactDOM from "react-dom";
 import { Spin } from "antd";
 import type { VersionRecord } from "../../mix/lowcodeView/types";
@@ -143,7 +144,7 @@ function VersionItem({
 
   const isActive = isHovered || popconfirmVisible;
 
-  const timeLocale = (window as any).__lang_type__ === 'en' ? 'en-US' : 'zh-CN'
+  const timeLocale = globalContext.langType === 'en' ? 'en-US' : 'zh-CN'
   const timeStr = new Date(version.createdAt).toLocaleString(timeLocale, {
     year: "numeric",
     month: "2-digit",

@@ -1210,7 +1210,7 @@ async function registerSandboxInternal(comId: string): Promise<void> {
     { getFiles, updateFiles, deleteFiles },
     sandboxAPI.helpers.createFileCommands,
   );
-  const connectToAIRef = connectToAI(comId, {
+  const connectToAIRef = connectToAI(globalContext.agentId, {
     understandAnyUI: createUnderstandAnyUI(comId, agentSandbox),
     agentSandbox, tasksManager, pageAnalysis, designer,
     domainAudit: createDomainAuditImplementation(comId, getFiles, () =>
@@ -1225,7 +1225,7 @@ async function registerSandboxInternal(comId: string): Promise<void> {
       async beforeRequest({ extra }) {
         // console.log('hooks:beforeRequest', extra)
         sandboxLogger.log(comId, 'hooks.beforeRequest', ...arguments);
-        (window as any).__vibeCodingCallbacks__?.onStart?.();
+        globalContext.vibeCodingCallbacks?.onStart?.();
 
         loadingRef.current?.setExtra(extra);
         loadingRef.current?.setLock('lock');
@@ -1235,7 +1235,7 @@ async function registerSandboxInternal(comId: string): Promise<void> {
       async beforeTurn() {
         sandboxLogger.log(comId, 'hooks.beforeTurn', ...arguments);
         taskIdsBeforeTurn = new Set(parseTasksForNotify(getTaskFileContent() ?? '').map(task => task.id));
-        agentTurnLifecycle.onStart(comId);
+        agentTurnLifecycle.onStart(globalContext.agentId);
         const focusArea = (window as any)?._ai_focus_params_?.focusArea;
         // 先销毁上一实例，避免泄漏的 fileChange 监听在 turn 结束后继续响应并重新上锁（loading 卡住）
         loadingRef.current?.dispose();
@@ -1294,10 +1294,10 @@ async function registerSandboxInternal(comId: string): Promise<void> {
           }
         } catch {}
 
-        (window as any).__vibeCodingCallbacks__?.onComplete?.(turn);
+        globalContext.vibeCodingCallbacks?.onComplete?.(turn);
 
         refreshTaskNotification();
-        await agentTurnLifecycle.onComplete(comId, turn);
+        await agentTurnLifecycle.onComplete(globalContext.agentId, turn);
 
         globalContext.events.emit('vibing', false);
       },

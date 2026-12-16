@@ -1,3 +1,4 @@
+import globalContext from '../../../mix/global-context'
 import { undoRedoManager } from '../../../mix/editors/undoRedo'
 import { buildElementWireframeDescAiRequest } from '../../../mix/editors/setSegment/elementChip'
 import wireframe from '../../../mix/editors/setSegment/wireframe.md'
@@ -12,7 +13,7 @@ export default function (props, update?: WireframeUpdate) {
     const aiRequests = update.labelDesc.map(({ oriDom, content, index }) =>
       buildElementWireframeDescAiRequest({ ele: oriDom, content, index }),
     )
-    window._sandbox_?.helpers?.sendToAgent(props.id, {
+    globalContext.sendToAgent({
       message: wireframe + (aiRequests.length ? '#脚注\n' + aiRequests.map(request => request.message).join('\n') : ''),
       meta: { chips: aiRequests.flatMap(request => request.chips) },
       attachments: [{ type: 'image', content: update.image, title: '截图' }],
@@ -32,7 +33,7 @@ export default function (props, update?: WireframeUpdate) {
   console.log('commitUserActions', {message, chips})
 
   if (message) {
-    window._sandbox_?.helpers?.sendToAgent(props.id, {
+    globalContext.sendToAgent({
       message,
       meta: {
         chips

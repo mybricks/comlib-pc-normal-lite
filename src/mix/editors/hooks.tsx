@@ -442,7 +442,7 @@ export function buildHooks(props: Props) {
 
       return new Promise<ReturnType<typeof context.audit.get>>((resolve, reject) => {
 
-        agentTurnLifecycle.register(hookContext.id, (turn) => {
+        agentTurnLifecycle.register(globalContext.agentId, (turn) => {
           try {
             if (turn?.status === 'success') {
               resolve(context.audit.get({
@@ -460,7 +460,7 @@ export function buildHooks(props: Props) {
             onError()
           }
         })
-        window._sandbox_.helpers.sendToAgent(hookContext.id, {
+        globalContext.sendToAgent({
           message: agentMessage,
           aiRole: 'fast',
         });
@@ -499,13 +499,13 @@ export function buildHooks(props: Props) {
       // const ele = hookContext.focusArea.ele;
       // const agentMessage = `使用 audit-power 来更新${ele.dataset.zoneTitle}(${ele.dataset.zoneFilename})${detail}`;
 
-      // agentTurnLifecycle.register(hookContext.id, (turn) => {
+      // agentTurnLifecycle.register(globalContext.agentId, (turn) => {
       //   if (turn?.status === 'success') {
       //     return onComplete()
       //   }
       //   return onError()
       // })
-      // window._sandbox_?.helpers?.sendToAgent?.(hookContext.id, {
+      // globalContext.sendToAgent({
       //   message: agentMessage,
       //   aiRole: 'fast',
       // });
@@ -626,16 +626,16 @@ export function buildHooks(props: Props) {
         console.log('@createZoneStatus:ele', ele)
         // const pagePath = ele.getAttribute('data-desn-page') ?? ele.closest('[data-desn-page]')?.getAttribute('data-desn-page')
         // const componentId = context.component!.params.id
-        // agentTurnLifecycle.register(componentId, () => {
+        // agentTurnLifecycle.register(globalContext.agentId, () => {
         //   notifyPageStatuses([pagePath])
         // })
 
-        // window._sandbox_.helpers.sendToAgent(componentId, {
+        // globalContext.sendToAgent({
         //   message: `参考 mybricks 使用指南「画布展示状态覆盖与交互脚本」，分析当前画布（画布标识：${pagePath ?? '待确认'}）内的组件，接入有意义的展示状态覆盖，并为当前画布编写交互脚本。处理范围仅限当前画布，不扩展到其他页面或独立渲染的浮层画布。`,
         // })
         const tag = ele.getAttribute('data-canvas-tag')
         const componentId = context.component!.params.id
-        window._sandbox_.helpers.sendToAgent(componentId, {
+        globalContext.sendToAgent({
           // message: `[$mbs-template:generate-page-states]模拟路由「${pagePath}」对应页面的状态。`,
           message: `[$mbs-template:generate-page-states] 模拟画布「${tag}」的状态`,
           // message: `对于画布（画布标识：${tag}）\n\n` + 

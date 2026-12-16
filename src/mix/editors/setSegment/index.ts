@@ -54,7 +54,7 @@ export default function () {
          * image: string; base 64
          */
         const componentId = context.component!.params.id
-        const sendToAgent = window._sandbox_?.helpers?.sendToAgent
+
 
         const { image, labelDesc } = update
 
@@ -75,7 +75,7 @@ export default function () {
 
         // return
 
-        sendToAgent(componentId, {
+        globalContext.sendToAgent({
           // message: message + '\n所有操作都要结合截图进行分析',
           message: wireframe + (aiRequests.length ? 
           '#脚注\n' + message : ''),
@@ -112,8 +112,8 @@ export default function () {
 
       if (message) {
         const componentId = context.component!.params.id
-        const sendToAgent = window._sandbox_?.helpers?.sendToAgent
-        if (!sendToAgent) {
+
+        if (!globalContext.canSendToAgent) {
           undoRedoManager.completeBranch()
           return true
         }
@@ -126,7 +126,7 @@ export default function () {
 
         // afterTurn 会消费这份快照，并把整个可视化分支压入主栈。
         setPendingVisualAICommit(componentId, beforeFiles, styleOverlays)
-        sendToAgent(componentId, {
+        globalContext.sendToAgent({
           message,
           meta: {
             chips

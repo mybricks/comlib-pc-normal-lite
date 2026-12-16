@@ -1,10 +1,12 @@
+import globalContext from '../../global-context'
+
 function i18n<T extends Record<string, Record<string, string>>>(langs: T): { [K in keyof T]: string } {
   return new Proxy(langs, {
     get(target, key) {
       const entry = target[key as keyof T]
       if (!entry) return undefined
 
-      const langType = (window as any).__lang_type__ || 'zh'
+      const langType = globalContext.langType || 'zh'
       return entry[langType] || entry.zh || `${langType} not found`
     },
   }) as unknown as { [K in keyof T]: string }

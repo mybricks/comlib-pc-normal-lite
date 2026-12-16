@@ -1,3 +1,4 @@
+import globalContext from '../../../mix/global-context'
 import { auditPageI18n } from '../../../mix/editors/audit-page.i18n'
 import { agentTurnLifecycle } from '../../../mix/sandbox/agent-turn-lifecycle'
 import context from '../context'
@@ -38,7 +39,7 @@ export default function (hookContext, params) {
   const agentMessage = auditPageI18n.pageMessage(iframePath, message);
 
   return new Promise<Awaited<ReturnType<typeof context.audit.get>>>((resolve, reject) => {
-    agentTurnLifecycle.register(hookContext.id, async (turn) => {
+    agentTurnLifecycle.register(globalContext.agentId, async (turn) => {
       try {
         if (turn?.status !== 'success') {
           throw new Error('Page audit failed')
@@ -57,7 +58,7 @@ export default function (hookContext, params) {
         onError()
       }
     })
-    ;(window as any)._sandbox_?.helpers?.sendToAgent?.(hookContext.id, {
+    ;globalContext.sendToAgent({
       message: agentMessage,
       aiRole: 'fast',
     })

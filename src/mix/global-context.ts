@@ -14,6 +14,62 @@ async function hashFileContent(content: string): Promise<string | undefined> {
 
 /** 应用级共享状态与事件，不依赖组件实例缓存 context。 */
 class GlobalContext {
+  /** 宿主注入的编程生命周期回调，动态读取以支持延迟注册。 */
+  get vibeCodingCallbacks(): {
+    onStart?: () => void
+    onComplete?: (turn: any) => void
+  } | undefined {
+    return (window as any).__vibeCodingCallbacks__
+  }
+
+  /** 宿主当前语言，动态读取以支持语言切换。 */
+  get langType(): string | undefined {
+    return window.__lang_type__
+  }
+
+  /** 
+   * 当前工程共享的 Agent 标识，与组件 ID 分离。 
+   * 非多实力版可以把agentId设置为comid，兼容处理
+   */
+  agentId = 'mybricks-project-agent'
+
+  /** 宿主可能延迟注入发送能力，调用时读取最新接口。 */
+  get canSendToAgent(): boolean {
+    return typeof (window as any)._sandbox_?.helpers?.sendToAgent === 'function'
+  }
+
+  /** 向当前工程的 Agent 发消息，透传宿主的返回值和异常。 */
+  readonly sendToAgent = (
+    params: Record<string, any>,
+    options?: Record<string, any>,
+  ): any => {
+    const helpers = (window as any)._sandbox_?.helpers
+    if (options === undefined) {
+      return helpers?.sendToAgent?.(this.agentId, params)
+    }
+    return helpers?.sendToAgent?.(this.agentId, params, options)
+  }
+
+  get canAppendToSender(): boolean {
+    return typeof (window as any)._sandbox_?.helpers?.appendToSender === 'function'
+  }
+
+  /** 向当前工程的 Agent 输入框追加内容，调用时读取最新宿主接口。 */
+  readonly appendToSender = (payload: object): any => {
+    const helpers = (window as any)._sandbox_?.helpers
+    return helpers?.appendToSender?.(this.agentId, payload)
+  }
+
+  get canGetAgentSandbox(): boolean {
+    return typeof (window as any)._sandbox_?.helpers?.getAgentSandbox === 'function'
+  }
+
+  /** 获取当前工程的 Agent sandbox，保留宿主返回值及异常。 */
+  readonly getAgentSandbox = (): any => {
+    const helpers = (window as any)._sandbox_?.helpers
+    return helpers?.getAgentSandbox?.(this.agentId)
+  }
+
   /** 仅 remote Agent 注入的实时文件系统能力。 */
   remoteFs?: {
       applyOperations: (operations: Array<

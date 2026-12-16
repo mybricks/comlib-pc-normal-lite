@@ -4,17 +4,7 @@ import context, { config } from './context';
 import { registerSandbox } from './sandbox';
 import { parseFrameSize } from '../utils/ai-code/render/mybricks/utils'
 import RuntimeIframe from '../platforms/local-iframe/runtime'
-// import generator from '@babel/generator'
-// import * as parser from '@babel/parser'
-// import traverse from '@babel/traverse'
-// import * as types from '@babel/types'
-
-// console.log('@babel', {
-//   generator,
-//   parser,
-//   traverse,
-//   types
-// });
+import globalContext from './global-context';
 
 const dataCompatible = (props) => {
   try {
@@ -299,6 +289,10 @@ export default (props: any) => {
   const [ready, setReady] = useState(false)
 
   useLayoutEffect(() => {
+    if (!(window as any).mybricks.Workbench) {
+      // 兼容非多实例版本，仍使用comId(组件ID)
+      globalContext.agentId = props.id
+    }
     const cancel = context.events.on("componentReady", (ready) => {
       setReady(ready)
     })

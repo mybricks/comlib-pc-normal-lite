@@ -1,3 +1,4 @@
+import globalContext from '../../../mix/global-context'
 import { randomUUID } from '../../../mix/utils/uuid'
 import { getElementCodeLocation } from '../../../helpers/dom'
 
@@ -36,7 +37,7 @@ export default function ({ id, focusArea }) {
     }
   }
 
-  window._sandbox_.helpers.sendToAgent(id, {
+  globalContext.sendToAgent({
     message: `[[chip:${chip.id}]]`,
     meta: {
       chips: [chip],

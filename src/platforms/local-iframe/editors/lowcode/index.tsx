@@ -109,7 +109,7 @@ function ReviewMetaBar({
 
 function ReviewPanel({ content }: { content: string | null }) {
   const handleReviewClick = () => {
-    ;(window as any)._sandbox_?.helpers?.sendToAgent?.(context.comId, {
+    ;globalContext.sendToAgent({
       message: '[$mbs-template:evaluate-impact]',
     })
   }

@@ -14,9 +14,9 @@ type UpdateFiles = (file: { path: string; content: string }, previousFile: { pat
 
 export async function commitTaskTransition(taskId: string, targetStatus: TaskStatus, updateFiles?: UpdateFiles): Promise<boolean> {
   const componentId = context.comId ?? context.component?.params?.id
-  const getSandbox = (window as any)._sandbox_?.helpers?.getAgentSandbox
-  if (!componentId || typeof getSandbox !== 'function') return false
-  const sandbox = await getSandbox(componentId)
+
+  if (!componentId || !globalContext.canGetAgentSandbox) return false
+  const sandbox = await globalContext.getAgentSandbox()
   const files = (context.component?.params?.data?.files) ?? []
   const configured = (window as any).__LINGCHUANG_CONFIG__?.configDirName
     ?? (window as any)._sandbox_?.config?.configDirName
@@ -53,10 +53,10 @@ export async function commitTaskTransition(taskId: string, targetStatus: TaskSta
 
 export function sendTaskMessage(message: string) {
   const componentId = context.comId ?? context.component?.params?.id
-  const sendToAgent = (window as any)._sandbox_?.helpers?.sendToAgent
 
-  if (typeof sendToAgent === 'function' && componentId) {
-    sendToAgent(componentId, { message })
+
+  if (globalContext.canSendToAgent && componentId) {
+    globalContext.sendToAgent({ message })
     return
   }
 
@@ -71,10 +71,9 @@ export function sendTaskMessage(message: string) {
 export function createMyBricksHost(updateFiles?: UpdateFiles): PanelHost {
   const append = (payload: object) => {
     const componentId = context.comId ?? context.component?.params?.id
-    const appendToSender = (window as any)._sandbox_?.helpers?.appendToSender
     ;(globalContext.plugins as any)?.showAIDialog?.()
-    if (typeof appendToSender !== 'function' || !componentId) return false
-    appendToSender(componentId, payload)
+    if (!globalContext.canAppendToSender || !componentId) return false
+    globalContext.appendToSender(payload)
     return true
   }
   const addChip = (type: string, label: string, data: object) => {

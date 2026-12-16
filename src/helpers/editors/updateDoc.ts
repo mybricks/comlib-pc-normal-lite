@@ -1,3 +1,4 @@
+import globalContext from '../../mix/global-context'
 import { randomUUID } from '../../mix/utils/uuid'
 import { agentTurnLifecycle } from '../../mix/sandbox/agent-turn-lifecycle'
 
@@ -30,7 +31,7 @@ export function updateDoc(
   const filePath = `${options.tempDirectory}/analyse-${randomUUID().slice(0, 5)}.md`
   const message = `[$mbs-template:analyze-selection] 分析下这个选择区域 [[chip:${chip.id}]]，整理出分析报告markdown 放到 ${filePath} 里。\n注意：这是一次性报告，不论之前是否存在，直接写入即可，写入后会展示在设计器窗口编辑区的右侧，之后会被自动清理。`
 
-  agentTurnLifecycle.register(params.id, async (turn) => {
+  agentTurnLifecycle.register(globalContext.agentId, async (turn) => {
     if (turn?.status !== 'success') return
 
     const report = await options.readReport(filePath)
@@ -52,7 +53,7 @@ export function updateDoc(
     await onComplete(doc)
   })
 
-  window._sandbox_.helpers.sendToAgent(params.id, {
+  globalContext.sendToAgent({
     message,
     meta: { chips: [chip] },
     aiRole: 'fast',

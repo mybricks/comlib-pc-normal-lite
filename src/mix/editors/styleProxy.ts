@@ -1636,11 +1636,10 @@ export function genStyleValue(props) {
       attachments: [],
     };
     const plugins = globalContext.plugins as any;
-    const appendToSender = (window as any)?._sandbox_?.helpers?.appendToSender;
     const componentId = context.component?.params?.id;
-    if (typeof appendToSender === 'function' && componentId) {
+    if (globalContext.canAppendToSender && componentId) {
       plugins?.showAIDialog?.();
-      appendToSender(componentId, requestPayload);
+      globalContext.appendToSender(requestPayload);
     } else {
       plugins?.showAIDialog?.();
       plugins?.aiService?.request(requestPayload);

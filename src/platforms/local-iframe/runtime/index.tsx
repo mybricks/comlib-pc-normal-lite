@@ -1,3 +1,4 @@
+import globalContext from '../../../mix/global-context'
 import { isCliLaunch } from '../context/launch-mode'
 import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react'
 import { localFileEvents, registerSandbox } from '../sandbox'
@@ -68,17 +69,17 @@ function ProjectRuntimeTerminal({ componentId }: { componentId?: string }) {
 	}, [])
 
 	const sendErrorToAgent = useCallback(() => {
-		const sendToAgent = (window as any)._sandbox_?.helpers?.sendToAgent
-		if (typeof sendToAgent !== 'function' || !componentId) return
+
+		if (!globalContext.canSendToAgent || !componentId) return
 		runtimeUrlReceivedRef.current = false
 		setAgentRequestState('processing')
 		// 与 @updateDoc 一致：不依赖 sendToAgent 的返回值，而是通过 sandbox 的
 		// beforeTurn/afterTurn hooks 等待这一次 Agent 请求完成。
-		agentTurnLifecycle.register(componentId, () => {
+		agentTurnLifecycle.register(globalContext.agentId, () => {
 			// Agent 结束不代表项目恢复；只有 Runtime 交付 ready URL 才算成功。
 			if (!runtimeUrlReceivedRef.current) setAgentRequestState('finished-without-url')
 		})
-		sendToAgent(componentId, { message: '项目启动失败了，请处理下。' })
+		globalContext.sendToAgent({ message: '项目启动失败了，请处理下。' })
 	}, [componentId])
 
 	return (

@@ -519,7 +519,7 @@ export function registerSandbox(comId: string) {
   }
 
   // 直接注册 AgentSandbox，避免通过 V1 getFiles() 全量加载文件内容。
-  const { history, isRemoteAgent } = connectToAI(comId, {
+  const { history, isRemoteAgent } = connectToAI(globalContext.agentId, {
     agentSandbox,
     understandAnyUI: createUnderstandAnyUI(comId, agentSandbox, refresh => localFileEvents.on('filesChanged', refresh)),
     tasksManager: createTasksManager(comId),
@@ -528,7 +528,6 @@ export function registerSandbox(comId: string) {
     hooks: {
       async beforeRequest({ extra }) {
         console.log(10, 'hooks:beforeRequest', { extra })
-        // (window as any).__vibeCodingCallbacks__?.onStart?.();
         
         loadingRef.current?.setExtra(extra);
         loadingRef.current?.setLock('lock');
@@ -573,7 +572,7 @@ export function registerSandbox(comId: string) {
         }
       },
       async beforeTurn(params) {
-        agentTurnLifecycle.onStart(comId)
+        agentTurnLifecycle.onStart(globalContext.agentId)
         myContext.vibe.isVibing = true
         console.log(11, 'hooks:beforeTurn', params)
         const focusArea = (window as any)?._ai_focus_params_?.focusArea;
@@ -614,7 +613,7 @@ export function registerSandbox(comId: string) {
             diff: gitDiff,
           })
         }
-        await agentTurnLifecycle.onComplete(comId, turn)
+        await agentTurnLifecycle.onComplete(globalContext.agentId, turn)
         myContext.vibe.isVibing = false
         // turnLogs.turnID = turn.id
         // turnLogs.setLog({

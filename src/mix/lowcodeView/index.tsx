@@ -1,3 +1,4 @@
+import globalContext from '../global-context'
 import React, { useState, useMemo, useCallback, useRef, useEffect } from "react";
 import Editor, { HandlerType, Monaco, StandaloneCodeEditor } from "@mybricks/coder/dist/umd";
 import type { LowcodeViewServices } from "./types";
@@ -740,10 +741,10 @@ export function LowcodeView(params: LowcodeViewProps) {
     };
   }, [contextMenu]);
 
-  const saveManualFiles = async (comId: string, files: Array<{ path: string; content: string }>) => {
-    const getSandbox = (window as any)._sandbox_?.helpers?.getAgentSandbox
-    if (typeof getSandbox !== 'function') throw new Error('Agent sandbox is unavailable')
-    const sandbox = await getSandbox(comId)
+  const saveManualFiles = async (files: Array<{ path: string; content: string }>) => {
+
+    if (!globalContext.canGetAgentSandbox) throw new Error('Agent sandbox is unavailable')
+    const sandbox = await globalContext.getAgentSandbox()
     await sandbox.files.writeFiles(files)
     services.saveVisualEditVersion(files.map((file) => file.path), 'manual')
   }
@@ -780,7 +781,7 @@ export function LowcodeView(params: LowcodeViewProps) {
       })
     });
 
-    const save = (next: typeof currentFiles) => saveManualFiles(comId, next.map((file) => ({
+    const save = (next: typeof currentFiles) => saveManualFiles(next.map((file) => ({
       path: file.fileName,
       content: file.content,
     })))
@@ -1146,9 +1147,7 @@ export function LowcodeView(params: LowcodeViewProps) {
         <div className={css['lowcode-view']} style={{ display: bottomTab === 'console' ? 'flex' : 'none' }}>
           <ConsoleLogPanel
             logs={consoleLogs}
-            sendToAgent={(params) => {
-              (window as any)._sandbox_?.helpers?.sendToAgent?.(componentId, params);
-            }}
+            sendToAgent={globalContext.sendToAgent}
           />
         </div>
       )}
@@ -1184,16 +1183,16 @@ export function LowcodeView(params: LowcodeViewProps) {
               return true;
             }}
             host={createMyBricksHost(async (file, previousFile) => {
-              const getSandbox = (window as any)._sandbox_?.helpers?.getAgentSandbox
-              if (!componentId || typeof getSandbox !== 'function') return
+
+              if (!componentId || !globalContext.canGetAgentSandbox) return
               let pending: Promise<void> | undefined
               undoRedoManager.execute({
                 execute() {
-                  pending = saveManualFiles(componentId, [file])
+                  pending = saveManualFiles([file])
                   void pending.catch((error) => console.error('[task-panel] file operation failed', error))
                 },
                 undo() {
-                  void saveManualFiles(componentId, [previousFile]).catch((error) => console.error('[task-panel] file operation failed', error))
+                  void saveManualFiles([previousFile]).catch((error) => console.error('[task-panel] file operation failed', error))
                 },
               });
               await pending

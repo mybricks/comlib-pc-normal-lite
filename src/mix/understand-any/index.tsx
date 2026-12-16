@@ -106,12 +106,12 @@ export function createUnderstandAnyUI(comId: string, sandbox: Files, subscribeFi
     const description = file?.content.replace(/^---\r?\n[\s\S]*?\r?\n---\s*/, '').replace(/```mermaid[^\n]*\n[\s\S]*?```/gi, '').trim()
     const send = ({ message, attachments, chips }: { message: string; attachments?: any; chips?: any[] }) => {
       if (!message.trim() || waiting || disabled) return
-      const sendToAgent = (window as any)._sandbox_?.helpers?.sendToAgent
-      if (!sendToAgent) { setError(copy.unavailable()); return }
+
+      if (!globalContext.canSendToAgent) { setError(copy.unavailable()); return }
       const understandChip = bindingTo ? createUnderstandChip(bindingTo, title, !file) : undefined
       const requestChips = [...(understandChip ? [understandChip] : []), ...(chips ?? [])]
       setError('')
-      sendToAgent(comId, { message: `[$mbs-template:understand-any] ${understandChip ? `[[chip:${understandChip.id}]] ` : ''}${message}`, attachments, aiRole: 'flash', meta: { understandAny: bindingTo ? { bindingTo } : {}, ...(requestChips.length ? { chips: requestChips } : {}) } })
+      globalContext.sendToAgent({ message: `[$mbs-template:understand-any] ${understandChip ? `[[chip:${understandChip.id}]] ` : ''}${message}`, attachments, aiRole: 'flash', meta: { understandAny: bindingTo ? { bindingTo } : {}, ...(requestChips.length ? { chips: requestChips } : {}) } })
       setWaiting(true)
     }
     if (!documentsReady) return <div className={css['bizai-root']} aria-busy="true" />

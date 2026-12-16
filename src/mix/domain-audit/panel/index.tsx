@@ -1,6 +1,6 @@
+import globalContext from '../../global-context'
 import React, { useCallback, useEffect, useMemo, useState } from 'react'
 import { parse } from 'yaml'
-import context from '../../context'
 import { getLazyCss } from '../../lowcodeView/utils/css'
 import * as lazyCss from './index.lazy.less'
 import { copy } from './index.i18n'
@@ -73,7 +73,7 @@ export default function DomainPanel({ content }: { content?: string }) {
     } catch (err) { setError(err instanceof Error ? err.message : copy.readFailed()); setState('error') }
   }, [content])
   useEffect(() => { void load() }, [load])
-  const generate = () => (window as any)._sandbox_?.helpers?.sendToAgent?.(context.comId, { message: copy.generatePrompt(), aiRole: 'fast' })
+  const generate = () => globalContext.sendToAgent({ message: copy.generatePrompt(), aiRole: 'fast' })
   const showPreview = () => {
     const sample: DomainDocument = { version: 1, overview: { title: copy.exampleSystem(), summary: copy.exampleDescription(), featuredNodes: ['domain:order', 'domain:payment'], featuredFlows: ['flow:create'] }, nodes: [
       { id: 'domain:order', type: 'domain', title: copy.exampleOrder(), summary: copy.exampleDescription() },
