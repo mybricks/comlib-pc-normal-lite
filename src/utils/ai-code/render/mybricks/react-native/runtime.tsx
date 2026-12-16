@@ -6,12 +6,12 @@ import React, {
   createContext,
   useLayoutEffect
 } from 'react'
-import context from '../../../../../mix/context'
 import type { CreateMyBricksProps } from '../type'
 import RuntimeContainer from '../components/runtimeContainer'
 import { DEFAULT_STYLE } from './constants'
 
 const runtime = (props: CreateMyBricksProps) => {
+  const { context } = props
   const debugTarget: any = props.env._debugTarget
 
   const PageContext = createContext({

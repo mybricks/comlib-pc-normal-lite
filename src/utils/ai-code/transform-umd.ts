@@ -17,7 +17,7 @@ import config from '../../mix/context/config'
 import { generate as generateCss, parse as parseCss, walk as walkCss } from 'css-tree'
 import { normalizeContainerCondition } from './css'
 
-export function transformTsx(code, ctx: import('../../mix/availableLibraries/types').ValidateContext): { transformCode: string, jsDocMap: any } {
+export function transformTsx(code, ctx: import('../../mix/availableLibraries/types').ValidateContext & { files: Array<{ fileName: string }> }): { transformCode: string, jsDocMap: any } {
   let transformCode
   const errors: Error[] = []
   const onError = (error: Error) => {
@@ -72,7 +72,7 @@ export function transformTsx(code, ctx: import('../../mix/availableLibraries/typ
         [collectJsDocPlugin, { result: jsDocMap, fileName }],
         loggerPlugin({ fileName }),
         zoneIndexPlugin({ fileName, reactNative }),
-        ...(frontendMode === 'gui_card' ? [skillBoundaryPlugin({ fileName, onError })] : [])
+        ...(frontendMode === 'gui_card' ? [skillBoundaryPlugin({ fileName, files: ctx.files, onError })] : [])
       ],
       retainLines: true,
     }

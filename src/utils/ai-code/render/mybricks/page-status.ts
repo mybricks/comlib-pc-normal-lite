@@ -1,12 +1,12 @@
-import mixContext from '../../../../mix/context'
+import type { RuntimeContext } from './type'
 import { getShadowRoot } from '../../../../helpers/designer'
 import commonLang from '../../../../helpers/i18n/common'
 import { parseCanvasInteractiveScripts, parseInteractiveScripts } from '../../interactiveScripts'
 import { resetWindowProxy } from '../useDependencies/windowProxyStore'
 
-let activeZoneStatusKey: string | undefined
+const activeZoneStatusKeys = new WeakMap<RuntimeContext, string>()
 
-export function notifyPageStatuses(pagePaths: string[]) {
+export function notifyPageStatuses(mixContext: RuntimeContext, pagePaths: string[]) {
   try {
     const shadowRoot = getShadowRoot()
     const scriptFile = mixContext.component!.params!.data.files.find(
@@ -37,9 +37,9 @@ export function notifyPageStatuses(pagePaths: string[]) {
             items: [
               {
                 title: commonLang.normal,
-                activated: activeZoneStatusKey === normalKey,
+                activated: activeZoneStatusKeys.get(mixContext) === normalKey,
                 switchTo: () => {
-                  activeZoneStatusKey = normalKey
+                  activeZoneStatusKeys.set(mixContext, normalKey)
                   resetWindowProxy()
                 }
               },
@@ -47,9 +47,9 @@ export function notifyPageStatuses(pagePaths: string[]) {
                 const scriptKey = JSON.stringify([...locationKey, 'script', scriptTitle, scriptIndex])
                 return {
                   title: scriptTitle,
-                  activated: activeZoneStatusKey === scriptKey,
+                  activated: activeZoneStatusKeys.get(mixContext) === scriptKey,
                   switchTo: () => {
-                    activeZoneStatusKey = scriptKey
+                    activeZoneStatusKeys.set(mixContext, scriptKey)
                     try {
                       // 每次执行前恢复原值，场景之间互斥。
                       resetWindowProxy()
@@ -71,7 +71,7 @@ export function notifyPageStatuses(pagePaths: string[]) {
 }
 
 /** 按当前渲染的画布标识匹配并通知展示场景，不依赖路由列表。 */
-export function notifyCanvasStatuses() {
+export function notifyCanvasStatuses(mixContext: RuntimeContext) {
   try {
     const shadowRoot = getShadowRoot()
     const scriptFile = mixContext.component!.params!.data.files.find(
@@ -104,9 +104,9 @@ export function notifyCanvasStatuses() {
             items: [
               {
                 title: commonLang.normal,
-                activated: activeZoneStatusKey === normalKey,
+                activated: activeZoneStatusKeys.get(mixContext) === normalKey,
                 switchTo: () => {
-                  activeZoneStatusKey = normalKey
+                  activeZoneStatusKeys.set(mixContext, normalKey)
                   resetWindowProxy()
                 }
               },
@@ -114,9 +114,9 @@ export function notifyCanvasStatuses() {
                 const scriptKey = JSON.stringify([...locationKey, 'script', scriptTitle, scriptIndex])
                 return {
                   title: scriptTitle,
-                  activated: activeZoneStatusKey === scriptKey,
+                  activated: activeZoneStatusKeys.get(mixContext) === scriptKey,
                   switchTo: () => {
-                    activeZoneStatusKey = scriptKey
+                    activeZoneStatusKeys.set(mixContext, scriptKey)
                     try {
                       // 每次执行前恢复原值，场景之间互斥。
                       resetWindowProxy()

@@ -321,7 +321,7 @@ class Context {
           try {
             // 先检查固定目录；目录不存在时完全跳过 YAML 文档查找。
             const hasGraphFiles = hasMybricksGraphDirectory(files, configDirName) && hasMybricksGraphFile(files, configDirName)
-            const { transformCode, jsDocMap } = transformTsx(content, { fileName });
+            const { transformCode, jsDocMap } = transformTsx(content, { fileName, files });
             const transformJsDoc = Object.fromEntries(jsDocMap)
             const graphEntry = hasGraphFiles
               ? findGraphForSourceFile(fileName, files, configDirName)
@@ -434,7 +434,7 @@ class Context {
         case 'js':
         case 'ts':
           try {
-            const { transformCode } = transformTsx(content, { fileName })
+            const { transformCode } = transformTsx(content, { fileName, files })
             updateFileContent({
               fileName,
               files,

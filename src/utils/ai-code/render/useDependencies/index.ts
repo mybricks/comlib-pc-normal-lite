@@ -1,3 +1,4 @@
+import type { RuntimeContext } from '../mybricks/type'
 import globalContext from '../../../../mix/global-context'
 import { useMemo } from 'react'
 import { createMyBricksTesting } from './mybricks-testing'
@@ -20,6 +21,7 @@ type Dependencies = Record<string, any>
 type DataSource = typeof EmptyDataSource
 
 interface Params {
+  context: RuntimeContext
   dependencies: Dependencies
   DataSource: DataSource
   id: string
@@ -36,7 +38,7 @@ const useDependencies = (params: Params) => {
   const reload = params.activeEnv + "_" + params.reload
 
   return useMemo(() => {
-    const { id, env, data, activeEnv, runtimeMode, logger } = params;
+    const { id, env, data, activeEnv, runtimeMode, logger, context } = params;
 
     setWindowProxyDesignMode(!env.runtime)
     const frontEndDataSouce = config.getFrontEndDataSouce()
@@ -75,7 +77,7 @@ const useDependencies = (params: Params) => {
     }
 
     const frontendMode = config.getFrontendMode()
-    const createMyBricksProps = { comId: id, runtimeMode, logger, env, data }
+    const createMyBricksProps = { comId: id, runtimeMode, logger, env, data, context }
     let mybricks: any = {}
 
     if (frontendMode === 'kds_web') {
@@ -149,7 +151,7 @@ const useDependencies = (params: Params) => {
       ['mybricks/testing']: MyBricksTesting
       [key: string]: any
     };
-  }, [reload]);
+  }, [reload, params.context]);
 }
 
 export { useDependencies }

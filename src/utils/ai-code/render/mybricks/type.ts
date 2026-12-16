@@ -1,4 +1,14 @@
+import type MixContext from '../../../../mix/context'
+
+/** 由宿主注入的组件实例能力；类型引用不会加载 context 单例。 */
+export type RuntimeContext = Pick<typeof MixContext, 'fileSystem' | 'resolveActiveTheme' | 'updateFile'> & {
+  component: (NonNullable<typeof MixContext.component> & {
+    actions: { notifyFilesInfo?: (info?: Record<string, any>) => void }
+  }) | null
+}
+
 export interface CreateMyBricksProps {
+  context: RuntimeContext
   /** 组件ID */
   comId: string
   /** 运行模式标识（对应外层 runtimeMode） */

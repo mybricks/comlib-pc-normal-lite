@@ -1,6 +1,5 @@
 import commonLang from '../../../../../helpers/i18n/common'
 import React, { useEffect, useLayoutEffect, useState } from 'react'
-import context from '../../../../../mix/context'
 import type { CreateMyBricksProps } from '../type'
 import { CanvasZone, ExtensionEditor, useCanvasContainer } from './shared'
 
@@ -10,6 +9,7 @@ const getCanvasPath = (params: { filename?: string, widgetName?: string, type: '
 }
 
 const design = (props: CreateMyBricksProps) => {
+  const { context } = props
 
   const Popup = ({ id, props, Component, params }) => {
     const { containerRef, container } = useCanvasContainer()

@@ -1,9 +1,9 @@
 import React, { createContext, useContext } from 'react'
 import type { CreateMyBricksProps } from '../type'
-import context from '../../../../../mix/context'
 import { CanvasZone, ExtensionEditor, useCanvasContainer } from './shared'
 
 const runtime = (props: CreateMyBricksProps) => {
+  const { context } = props
   const { env } = props
   const debugTarget: any = env._debugTarget
 

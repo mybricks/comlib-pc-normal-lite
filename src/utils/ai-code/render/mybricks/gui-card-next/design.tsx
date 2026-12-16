@@ -1,6 +1,5 @@
 import commonLang from '../../../../../helpers/i18n/common'
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import context from '../../../../../mix/context'
 import {
   IS_TOOL,
   IS_CARD_CONFIG,
@@ -14,6 +13,7 @@ import { randomUUID } from '../../../../../mix/utils/uuid'
 import type { CreateMyBricksProps } from '../type'
 
 const design = (props: CreateMyBricksProps) => {
+  const { context } = props
   const { data } = props
 
   const getShowTypeAndCardStyle = (filename: string) => {

@@ -1,5 +1,4 @@
 import React, { useEffect, useLayoutEffect, useRef, useState, createContext, useContext } from 'react'
-import context from '../../../../../mix/context'
 import { IS_TOOL, IS_CARD_CONFIG, MOBILE_CONTAINER_STYLE, PC_CONTAINER_STYLE } from './constants'
 import AIChatPanel from './ChatPanel'
 import RuntimeContainer from '../components/runtimeContainer'
@@ -8,6 +7,7 @@ import { randomUUID } from '../../../../../mix/utils/uuid'
 import type { CreateMyBricksProps } from '../type'
 
 const runtime = (props: CreateMyBricksProps) => {
+  const { context } = props
   const { data, env } = props
   const debugTarget: any = env._debugTarget
 

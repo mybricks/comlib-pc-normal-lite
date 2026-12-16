@@ -1,11 +1,11 @@
 import commonLang from '../../../../../helpers/i18n/common'
 import React, { createContext, useContext, useEffect, useLayoutEffect, useRef, useState } from 'react'
-import context from '../../../../../mix/context'
 import { PAGE_ENTRY_PATTERN, DEFAULT_STYLE } from './constants'
 import { randomUUID } from '../../../../../mix/utils/uuid'
 import type { CreateMyBricksProps } from '../type'
 
 const design = (props: CreateMyBricksProps) => {
+  const { context } = props
   // 弹窗注册表，存储通过 popupRef 包装的组件实例
   const popupsCollection: Array<{ id: string; Component: React.ComponentType<any>; props: any }> = []
   let forceUpdateApp: (() => void) | null = null

@@ -1,5 +1,3 @@
-import context from '../../../../../mix/context'
-
 /**
  * Babel 插件：Skill 封闭单元边界校验
  *
@@ -82,9 +80,13 @@ function findSkillRoot(fileName: string, files: Array<{ fileName: string }>): st
   return null
 }
 
-export default function skillBoundaryPlugin({ fileName, onError }: { fileName: string; onError?: (error: Error) => void }) {
+export default function skillBoundaryPlugin({ fileName, files, onError }: {
+  fileName: string;
+  files: Array<{ fileName: string }>;
+  onError?: (error: Error) => void;
+}) {
   return function (_babel: any) {
-    const skillRoot = findSkillRoot(fileName, context.component!.params.data.files)
+    const skillRoot = findSkillRoot(fileName, files)
     if (!skillRoot) {
       return {}
     }

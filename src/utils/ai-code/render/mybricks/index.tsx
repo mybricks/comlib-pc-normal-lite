@@ -1,3 +1,4 @@
+import type { CreateMyBricksProps, RuntimeContext } from './type'
 import commonLang from '../../../../helpers/i18n/common'
 import React, {
   createContext,
@@ -13,7 +14,7 @@ import React, {
 import { parseFrameSize } from "./utils";
 import css from './index.less';
 import { debugLogs } from '../../../../mix/context/debugLogs';
-import mixContext, { config } from '../../../../mix/context';
+import { config } from '../../../../mix/context';
 import { undoRedoManager } from '../../../../mix/editors/undoRedo';
 import { randomUUID } from '../../../../mix/utils/uuid';
 import {
@@ -27,7 +28,7 @@ import EnvConfigPanel from './env-config-panel';
 import { getCompiledCssContent } from '../../css';
 import { notifyPageStatuses, notifyCanvasStatuses } from './page-status'
 
-const useBreakpoints = (path) => {
+const useBreakpoints = (path, mixContext: RuntimeContext) => {
   const [breakpoint, setBreakpoint] = useState<any>(null)
 
   useLayoutEffect(() => {
@@ -107,13 +108,13 @@ const useBreakpoints = (path) => {
       prototype.events.off(path, fn)
       off()
     }
-  }, [path])
+  }, [path, mixContext])
 
   useEffect(() => {
     if (breakpoint) {
       mixContext.component?.actions.loaded?.()
     }
-  }, [breakpoint])
+  }, [breakpoint, mixContext])
 
   return breakpoint
 }
@@ -307,26 +308,6 @@ function unwrapIfCustomWrapper(el: React.ReactElement): React.ReactElement {
 
 // ─────────────────────────────────────────────────────────────────────────────
 
-interface CreateMyBricksProps {
-  /** 组件ID */
-  comId: string
-  /** 运行模式标识（对应外层 runtimeMode） */
-  runtimeMode?: string
-  /** 环境 */
-  env: {
-    runtime: boolean
-    _debugTarget?: {
-      pageIndex: string;
-      style: Record<string, any>
-    }
-  }
-  /** 日志 */
-  logger: any
-
-  /** 数据源 */
-  data: any;
-}
-
 const createMyBricks = (props: CreateMyBricksProps) => {
   const frontendMode = config.getFrontendMode()
 
@@ -335,7 +316,7 @@ const createMyBricks = (props: CreateMyBricksProps) => {
   // 配置的画布信息
   const { width: canvasWidth = 1440, height: canvasHeight = 900, update } = window._sandbox_.config.componentRuntime?.canvas || {}
   
-  const { comId, runtimeMode, env, data, logger } = props;
+  const { comId, runtimeMode, env, data, logger, context: mixContext } = props;
 
 if (frontendMode === 'prototype') {
     prototype.events.offAll()
@@ -759,7 +740,7 @@ if (frontendMode === 'prototype') {
       })
     }, [])
 
-    const breakpoint = useBreakpoints(path)
+    const breakpoint = useBreakpoints(path, mixContext)
 
     useLayoutEffect(() => {
       return () => {
@@ -1075,7 +1056,7 @@ if (frontendMode === 'prototype') {
           let unWatchYaml;
           if (['default', 'prototype'].includes(frontendMode)) {
             unWatchYaml = mixContext.fileSystem!.fileWatcher.watch('.agent/display-mock/interactive-scripts.yaml', () => {
-              notifyCanvasStatuses()
+              notifyCanvasStatuses(mixContext)
             })
           }
 
@@ -1090,9 +1071,9 @@ if (frontendMode === 'prototype') {
           let totalMountCount = (collectingRoutes.current.length || 1) + dialogRootsCount
           if (mountRef.current >= totalMountCount) {
             mixContext.component?.actions.loaded?.()
-            // notifyPageStatuses(collectingRoutes.current.length > 0 ? collectingRoutes.current : ['/'])
+            // notifyPageStatuses(mixContext, collectingRoutes.current.length > 0 ? collectingRoutes.current : ['/'])
             if (['default', 'prototype'].includes(frontendMode)) {
-              notifyCanvasStatuses()
+              notifyCanvasStatuses(mixContext)
             }
           }
         }, [])
@@ -1242,7 +1223,7 @@ if (frontendMode === 'prototype') {
       const theme = mixContext.resolveActiveTheme();
       const envCssVariables = useEnvCssVariables();
       const [popupStyle, setPopupStyle] = useState({})
-      const breakpoint = useBreakpoints(popupCanvasPath)
+      const breakpoint = useBreakpoints(popupCanvasPath, mixContext)
 
       if (isDesign()) {
         const containerRef = useRef<HTMLDivElement>(null);

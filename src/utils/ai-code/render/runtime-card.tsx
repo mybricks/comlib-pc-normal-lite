@@ -10,7 +10,7 @@ import dayjs from "dayjs";
 import {copyToClipboard} from './../index'
 
 import css from './runtime-card.less'
-import context, { config } from '../../../mix/context';
+import type { RuntimeContext } from './mybricks/type'
 import NextRuntime from './next-runtime'
 import { DataSource } from './mybricks/data-source'
 import { replaceToUnderline } from './mybricks/utils'
@@ -180,12 +180,18 @@ interface AIRuntimeProps {
   logger: any | ((id: string) => any);
 }
 
-export const genAIRuntime = ({title, orgName, examples, getDependencies, wrapper, logger}: AIRuntimeProps) =>
-  ({env, data, id}: any) => {
+export type RuntimeCardContext = RuntimeContext;
 
-    // useEffect(() => {
-    //   console.log(`[AI] 组件运行时初始化完成，组件 id: ${id}, env:`, env, ', data:', data)
-    // })
+interface RuntimeCardProps {
+  env: any;
+  data: any;
+  id: string;
+  context: RuntimeCardContext;
+  config: { getEntryFile: () => string };
+}
+
+export const genAIRuntime = ({title, orgName, examples, getDependencies, wrapper, logger}: AIRuntimeProps) =>
+  ({env, data, id, context, config}: RuntimeCardProps) => {
 
     const containerRef = useRef<HTMLDivElement>(null);
     const files = Array.isArray(data.files) ? data.files : [];
@@ -211,7 +217,7 @@ export const genAIRuntime = ({title, orgName, examples, getDependencies, wrapper
         // 没有文件不渲染
         context.component?.actions?.notifyFilesInfo?.()
       }
-    }, [id, runtimeFiles.length]);
+    }, [context, id, runtimeFiles.length]);
 
     useLayoutEffect(() => {
       const cancelListenVibing = globalContext.events.on('vibing', setVibing);
@@ -298,6 +304,7 @@ export const genAIRuntime = ({title, orgName, examples, getDependencies, wrapper
     }, [])
 
     const dependencies = useDependencies({
+      context,
       id,
       env,
       data,
@@ -460,9 +467,9 @@ export const genAIRuntime = ({title, orgName, examples, getDependencies, wrapper
 
     useEffect(() => {
       if (!runtimeFiles.length) {
-        context.component?.actions.loaded?.()
+        context.component?.actions?.loaded?.()
       }
-    }, [])
+    }, [context])
 
     return (
       <div ref={containerRef} className={css.container} style={{ display: 'contents' }}>
