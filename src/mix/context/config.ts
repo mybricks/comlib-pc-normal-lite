@@ -1,8 +1,8 @@
+import globalContext from '../global-context'
 import * as antd from "antd";
 import echartsForReact from '../../utils/echarts-for-react'
 import zhCN from 'antd/locale/zh_CN'
 import { isLoggerMethod } from '../../utils/ai-code/render/logger'
-import context from './index'
 import dayjs from "dayjs";
 
 export const DYNAMIC_MODULE = Symbol('DYNAMIC_MODULE')
@@ -29,8 +29,8 @@ function createRuntimeLogger() {
         return () => {};
       }
       return (...args: any[]) => {
-        if (context.comDebugStateMap.isDebugging) {
-          context.pushLog(prop, args);
+        if (globalContext.lowcodeViewState.isDebugging) {
+          globalContext.pushLog(prop, args);
         }
       };
     }

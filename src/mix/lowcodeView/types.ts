@@ -28,6 +28,14 @@ export interface VersionServices {
 }
 
 export type BottomTab = 'task' | 'source' | 'console' | 'version' | 'domain';
+export interface LowcodeViewState {
+  isDebugging: boolean;
+  bottomTab: BottomTab;
+  bottomTabBeforeDebug: BottomTab;
+  logs: LogMessage[];
+  logIdCounter: number;
+}
+
 export interface LowcodeViewServices extends VersionServices {
   subscribeReady?: Subscribe<void>;
   subscribeDebugState: Subscribe<void>;

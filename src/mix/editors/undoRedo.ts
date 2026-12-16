@@ -1,6 +1,5 @@
 import globalContext from '../global-context'
-import { getCurrentFileSnapshot } from './visualEditCommit'
-import type { VisualStyleOverlay } from './visualStyleOverlay'
+import type { VisualStyleOverlay } from './visualEditSession'
 
 let isVibing = false
 globalContext.events.on('vibing', (value) => {
@@ -42,6 +41,13 @@ export interface Command {
  * 1. 合并策略，目前样式编辑有防抖功能，用户修改后立即回滚可能看不到效果
  */
 class UndoRedoManager {
+  private getFileSnapshot: () => FileSnapshot[] = () => []
+
+  /** 宿主负责提供当前实例文件，撤销管理器不依赖组件 context。 */
+  setFileSnapshotProvider(provider: () => FileSnapshot[]) {
+    this.getFileSnapshot = provider
+  }
+
   /** 持久化操作使用的主栈。 */
   private mainUndoStack: Command[] = []
   private mainRedoStack: Command[] = []
@@ -94,7 +100,7 @@ class UndoRedoManager {
     const isNewBranch = !this.branchInitialFiles && !this.branchUndoStack.length && !this.branchRedoStack.length
     if (isNewBranch) {
       this.branchActive = true
-      this.branchInitialFiles = getCurrentFileSnapshot()
+      this.branchInitialFiles = this.getFileSnapshot()
     }
 
     try {

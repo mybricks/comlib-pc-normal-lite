@@ -701,7 +701,7 @@ export function registerSandbox(comId: string) {
         // target.summary = summary
 
         // // 通知 UI
-        // context.notifyVersionsChange(target);
+        // globalContext.notifyVersionsChange(target);
       },
     },
     chips: {

@@ -1,10 +1,11 @@
+import globalContext from '../../../../mix/global-context'
 import { useMemo } from 'react'
 import { createMyBricksTesting } from './mybricks-testing'
 import type { MyBricksTesting } from './mybricks-testing'
 import { createMyBricks } from '../mybricks'
 import createMyBricksForKdsWeb from '../mybricks/kds-web'
 import createMyBricksForGuiCardNext from '../mybricks/gui-card-next'
-import context, { config } from '../../../../mix/context'
+import { config } from '../../../../mix/context'
 import { DYNAMIC_MODULE } from '../../../../mix/context/config'
 import createMyBricksReactNative from '../mybricks/react-native'
 import { setWindowProxyDesignMode, useWindowProxy } from './windowProxyStore'
@@ -43,7 +44,7 @@ const useDependencies = (params: Params) => {
     
     class DataSourceWithProxy extends BaseDataSource {
       constructor(params) {
-        super({...params, pushLog: (method, data) => context.pushLog(method, data)});
+        super({...params, pushLog: (method, data) => globalContext.pushLog(method, data)});
         // 保持方法引用稳定，避免作为 React effect 依赖时反复触发。
         const methodCache = new Map<PropertyKey, { original: Function; wrapped: Function }>();
         return new Proxy(this, {

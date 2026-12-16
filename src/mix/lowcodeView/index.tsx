@@ -261,10 +261,12 @@ export function LowcodeView(params: LowcodeViewProps) {
     return indexFile ?? fileList[0] ?? null;
   }, []);
 
-  // 订阅当前组件的调试/日志状态变更，并初始化选中文件
+  // 面板调试/日志状态属于全局，订阅不依赖组件 ID。
+  useEffect(() => services.subscribeDebugState(forceUpdate), [services, forceUpdate]);
+
+  // 按当前组件初始化选中文件。
   useEffect(() => {
     if (!componentId) return;
-    const off = services.subscribeDebugState(forceUpdate);
     const fallback = findFallbackFile(files);
     if (fallback) {
       setSelectFile({
@@ -275,7 +277,6 @@ export function LowcodeView(params: LowcodeViewProps) {
     } else {
       setSelectFile(null);
     }
-    return () => off();
   }, [componentId, services]);
 
   // 用稳定的 key 字符串表示 files 快照，用于监听变化
@@ -332,14 +333,14 @@ export function LowcodeView(params: LowcodeViewProps) {
     });
   }, [filesKey]);
 
-  const debugState = componentId ? services.getDebugState() : null;
+  const debugState = services.getDebugState();
   const isDebugging = debugState?.isDebugging ?? false;
   const bottomTab = debugState?.bottomTab ?? 'version';
   const consoleLogs = debugState?.logs ?? [];
 
   const setBottomTab = useCallback((tab: 'task' | 'source' | 'console' | 'version' | 'domain') => {
-    if (componentId) services.setBottomTab(tab);
-  }, [componentId, services]);
+    services.setBottomTab(tab);
+  }, [services]);
 
   useEffect(() => {
     if (!domainPanel && bottomTab === 'domain') setBottomTab('version');

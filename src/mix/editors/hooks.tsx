@@ -54,16 +54,16 @@ import {
 
 // Keep application singleton integration at the host boundary.
 const lowcodeViewServices: LowcodeViewServices = {
-  subscribeReady: listener => context.events.on('lowcodeViewReady', () => listener()),
+  subscribeReady: listener => globalContext.events.on('lowcodeViewReady', () => listener()),
   subscribeVibing: listener => globalContext.events.on('vibing', listener),
-  subscribeDebugState: listener => context.comDebugStateEvents.on('change', () => listener(), false),
-  subscribeVersions: listener => context.versionStateEvents.on('change', listener, false),
-  getDebugState: () => context.comDebugStateMap,
+  subscribeDebugState: listener => globalContext.lowcodeViewStateEvents.on('change', () => listener(), false),
+  subscribeVersions: listener => globalContext.versionStateEvents.on('change', listener, false),
+  getDebugState: () => globalContext.lowcodeViewState,
   getHistory: () => globalContext.history,
   getVersion: () => globalContext.version,
-  setBottomTab: tab => context.setComBottomTab(tab),
+  setBottomTab: tab => globalContext.setBottomTab(tab),
   setTasksContent: content => context.setTasksContent(content),
-  clearLogs: () => context.clearComLogs(),
+  clearLogs: () => globalContext.clearLogs(),
   updateFile: update => context.updateFile(update),
   saveManualVersion: files => context.saveManualVersion(files),
   saveVisualEditVersion: (files, type) => context.saveVisualEditVersion(files, type),

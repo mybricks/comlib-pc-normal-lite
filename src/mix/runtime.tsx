@@ -1,3 +1,4 @@
+import globalContext from './global-context'
 import React, {useRef} from 'react'
 import * as antd from "antd";
 import {genAIRuntime} from './../utils/ai-code'
@@ -5,7 +6,7 @@ import echartsForReact from './../utils/echarts-for-react'
 import {StyleProvider} from '@ant-design/cssinjs'
 import {ConfigProvider} from "antd";
 import zhCN from 'antd/locale/zh_CN'
-import context, { config } from './context'
+import { config } from './context'
 import {
   isLoggerMethod,
   mergeLoggerBindings,
@@ -25,7 +26,7 @@ function createRuntimeLogger(mode: string, bindings: LoggerBindings = {}) {
 
       return (...args: any[]) => {
         if (mode === 'runtime' || mode.includes('_runtime_')) {
-          context.pushLog(prop, args, { bindings });
+          globalContext.pushLog(prop, args, { bindings });
         }
       };
     }

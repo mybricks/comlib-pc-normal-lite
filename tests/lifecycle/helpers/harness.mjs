@@ -43,7 +43,7 @@ export async function createLifecycle(t) {
   const override = (path, factory) => overrides.set(resolve(projectRoot, path), factory)
   override('src/mix/context/config.ts', () => ({ default: config, DYNAMIC_MODULE: Symbol.for('lifecycle.dynamic') }))
   override('src/mix/context/index.ts', () => ({ default: context, config }))
-  override('src/mix/editors/undoRedo.ts', () => ({ undoRedoManager: { hasBranchHistory: () => false } }))
+  override('src/mix/editors/undoRedo.ts', () => ({ undoRedoManager: { hasBranchHistory: () => false, setFileSnapshotProvider() {} } }))
   override('src/mix/eslint/monaco-language-service.ts', () => ({ getLowcodeViewStoreDatasource: () => [] }))
   override('src/mix/availableLibraries/index.ts', () => ({
     getEffectiveLibraries: () => [],
@@ -96,7 +96,7 @@ export async function createLifecycle(t) {
   // 不使用固定 sleep，不为尚未完成的任意业务请求伪造“稳定”信号。
   await act(async () => render())
   return {
-    api, data, context, project, errorsLogged, container, css: props.css,
+    api, data, context, globalContext: source('src/mix/global-context.ts').default, project, errorsLogged, container, css: props.css,
     text: () => container.textContent,
     status: () => project.exportDesignerToMessage(),
     async write(files) { await act(async () => api.writeFiles(Object.entries(files).map(([path, content]) => ({ path, content })))) },

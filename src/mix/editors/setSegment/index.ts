@@ -4,12 +4,8 @@ import runDelete from './delete'
 import context from '../../context'
 import globalContext from '../../global-context'
 import { undoRedoManager } from '../undoRedo'
-import {
-  createVisualEditMainCommand,
-  getCurrentFileSnapshot,
-  setPendingVisualAICommit,
-  getChangedFileNames
-} from '../visualEditCommit'
+import { visualEditSession } from '../visualEditSessionHost'
+import { getChangedFileNames } from '../visualEditSession'
 import insert from './insert'
 import duplicate from './duplicate'
 import wireframe from './wireframe.md'
@@ -53,7 +49,6 @@ export default function () {
          * desc: Array<{ index: number, oriDom: dom, content: string }>;
          * image: string; base 64
          */
-        const componentId = context.component!.params.id
 
 
         const { image, labelDesc } = update
@@ -111,13 +106,12 @@ export default function () {
       }
 
       if (message) {
-        const componentId = context.component!.params.id
 
         if (!globalContext.canSendToAgent) {
           undoRedoManager.completeBranch()
           return true
         }
-        const files = getChangedFileNames(beforeFiles, getCurrentFileSnapshot())
+        const files = getChangedFileNames(beforeFiles, visualEditSession.getCurrentFileSnapshot())
         await globalContext.syncManualFilesToRemoteFs(
           files,
           context.component?.params?.data?.files ?? [],
@@ -125,7 +119,7 @@ export default function () {
         )
 
         // afterTurn 会消费这份快照，并把整个可视化分支压入主栈。
-        setPendingVisualAICommit(componentId, beforeFiles, styleOverlays)
+        visualEditSession.setPendingVisualAICommit(globalContext.agentId, beforeFiles, styleOverlays)
         globalContext.sendToAgent({
           message,
           meta: {
@@ -140,7 +134,7 @@ export default function () {
         return true
       }
 
-      const command = createVisualEditMainCommand(beforeFiles, getCurrentFileSnapshot(), 'manual', '', styleOverlays)
+      const command = visualEditSession.createVisualEditMainCommand(beforeFiles, visualEditSession.getCurrentFileSnapshot(), 'manual', '', styleOverlays)
       if (command) {
         command.execute()
         undoRedoManager.record(command)

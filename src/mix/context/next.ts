@@ -1,3 +1,4 @@
+import { getFileSnapshot } from '../editors/visualEditSession'
 import type { UserTaskInfo } from '../tasks/types'
 export type { UserTaskInfo } from '../tasks/types'
 import { Events } from "../../utils/events";
@@ -18,7 +19,6 @@ import {
 } from "../../utils/ai-code/graph"
 import { parseRequirement } from "../../utils/ai-code/md";
 import { randomUUID } from '../utils/uuid'
-import { getTimestamp } from "../../utils/time"
 import config from './config'
 import { validateSkillMd } from "../../utils/ai-code/render/mybricks/gui-card-next/validate-skill-md"
 import { undoRedoManager } from '../editors/undoRedo'
@@ -59,25 +59,6 @@ const printMybricksGraphCompilation = (
     fileName: notifyFileName,
     value: notifyChangedValue,
   })
-}
-
-export interface LogMessage {
-  method: 'log' | 'info' | 'warn' | 'error';
-  data: any[];
-  timestamp: string;
-  id: string;
-  meta?: {
-    bindings?: Record<string, any>;
-  };
-  _?: any
-}
-
-export interface ComDebugState {
-  isDebugging: boolean;
-  bottomTab: 'task' | 'source' | 'console' | 'version' | 'domain';
-  bottomTabBeforeDebug: 'task' | 'source' | 'console' | 'version' | 'domain';
-  logs: LogMessage[];
-  logIdCounter: number;
 }
 
 type UserAction = {
@@ -140,14 +121,14 @@ class Context {
     }
   }
 
-  /** 全局事件 */
+  /** 组件就绪事件 */
   events = new Events<{
     'componentReady': boolean
-    'lowcodeViewReady': boolean
   }>();
 
   /** 设置组件 */
   setComponent({ params, actions }) {
+    undoRedoManager.setFileSnapshotProvider(() => getFileSnapshot(this.component?.params?.data?.files ?? []))
     /**
      * [TODO] 这里观察下是不是设置一次就行了？
      * 多次调用，且actions可能是空对象
@@ -163,7 +144,7 @@ class Context {
         }
         this.events.emit('componentReady', true)
         events.on('debugTarget', (debugTarget: any) => {
-          this.setComDebugging(!!debugTarget);
+          globalContext.setDebugging(!!debugTarget, commonLang['console.start.data']);
         }, false);
         events.on('fileChange', () => {
           events.emit('runtimeError', null);
@@ -689,7 +670,7 @@ class Context {
       ...record,
       summary
     }
-    this.notifyVersionsChange(versionRecord);
+    globalContext.notifyVersionsChange(versionRecord);
     return versionRecord
   }
 
@@ -706,97 +687,6 @@ class Context {
   setReviewContent(content: string | null): void {
     this.reviewContent = content
     this.reviewEvents.emit('change', content)
-  }
-
-  /**
-   * 版本管理
-   */
-  versionStateEvents: Events<{ 'change': VersionRecord }> = new Events();
-
-  /**
-   * 通知 UI 版本列表变更（统一入口，避免每处都写 emit）。
-   * sandbox 在 addVersion / rollback 等操作完成后调用此方法。
-   */
-  notifyVersionsChange(version: VersionRecord): void {
-    this.versionStateEvents.emit('change', version);
-  }
-  
-  /** 每次状态变更通知 LowcodeView 重新读取 */
-  comDebugStateEvents: Events<{ 'change': ComDebugState }> = new Events();
-
-  /** 每个组件的调试/日志状态，keyed by componentId */
-  comDebugStateMap: ComDebugState = {
-    isDebugging: false,
-    bottomTab: 'version',
-    bottomTabBeforeDebug: 'version',
-    logs: [],
-    logIdCounter: 0,
-  };
-
-  setComDebugging(isDebugging: boolean) {
-    const state = this.comDebugStateMap;
-    state.isDebugging = isDebugging;
-    if (isDebugging) {
-      // 启动调试：自动切到控制台
-      state.bottomTab = 'console';
-      state.logs = [{
-        id: 'start',
-        timestamp: getTimestamp(),
-        data: [commonLang['console.start.data']],
-        method: 'log',
-        _: {}
-      }];
-    } else {
-      // 取消调试：清空日志，恢复调试开始前的面板
-      state.logs = [];
-      state.logIdCounter = 0;
-      state.bottomTab = state.bottomTabBeforeDebug;
-    }
-    this.notifyComDebugState();
-  }
-
-  /** 清空日志 */
-  clearComLogs() {
-    const state = this.comDebugStateMap;
-    state.logs = [];
-    state.logIdCounter = 0;
-    this.notifyComDebugState();
-  }
-
-  /** 设置底部lowcodeview展示面板 */
-  setComBottomTab(tab: 'task' | 'source' | 'console' | 'version' | 'domain') {
-    const state = this.comDebugStateMap;
-    state.bottomTab = tab;
-    if (!(state.isDebugging && tab === 'console')) {
-      state.bottomTabBeforeDebug = tab;
-    }
-    this.notifyComDebugState();
-  }
-
-  /** 通知更新 */
-  private notifyComDebugState() {
-    this.comDebugStateEvents.emit('change', this.comDebugStateMap);
-  }
-
-
-  /** 日志事件 */
-  logEvents: Events<{
-    'log': LogMessage;
-  }> = new Events();
-
-  /** 推送logger打印的日志 */
-  pushLog(method: LogMessage['method'], data: any[], meta?: LogMessage['meta']) {
-    const state = this.comDebugStateMap;
-    const msg: LogMessage = {
-      method,
-      timestamp: getTimestamp(),
-      data,
-      id: String(++state.logIdCounter),
-      meta,
-    };
-    state.logs = [...state.logs, msg];
-    this.logEvents.emit('log', msg);
-    this.notifyComDebugState();
   }
 }
 

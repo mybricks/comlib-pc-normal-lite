@@ -23,7 +23,6 @@ test('undo and redo follow global vibing before component initialization', () =>
   try {
     const load = createSourceLoader(new Map([
       [source('src/mix/context/index.ts'), () => { throw new Error('component context must not load') }],
-      [source('src/mix/editors/visualEditCommit.ts'), () => ({ getCurrentFileSnapshot: () => [] })],
     ]))
     const { default: context } = load(source('src/mix/global-context.ts'))
     context.events.emit('vibing', true)

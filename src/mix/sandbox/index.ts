@@ -26,10 +26,7 @@ import { checkVisibility } from '../../utils/ai-code/render/mybricks/checkVisibi
 import { isRuntimeFile } from '../../utils/ai-code/runtime-files';
 import { undoRedoManager } from '../editors/undoRedo';
 import type { FileSnapshot } from '../editors/undoRedo';
-import {
-  createVisualEditMainCommand,
-  takePendingVisualAICommit,
-} from '../editors/visualEditCommit';
+import { visualEditSession } from '../editors/visualEditSessionHost';
 import { normalizeRestoreLess } from '../utils/transform/less';
 import commonLang from '../../helpers/i18n/common';
 import { agentTurnLifecycle } from './agent-turn-lifecycle';
@@ -743,7 +740,7 @@ async function persistAiVersionAfterTurn(
   turn?: { id?: string },
   options?: {
     visualBranchBeforeFiles?: FileSnapshot[]
-    visualStyleOverlays?: import('../editors/visualStyleOverlay').VisualStyleOverlay[]
+    visualStyleOverlays?: import('../editors/visualEditSession').VisualStyleOverlay[]
   },
 ): Promise<boolean> {
   const requestSnapshot = requestSourceSnapshotMap.get(data)
@@ -763,7 +760,7 @@ async function persistAiVersionAfterTurn(
 
   if (options?.visualBranchBeforeFiles) {
     const aiSourceChanged = hasSourceChanged(data.files ?? [], requestSnapshot)
-    const command = createVisualEditMainCommand(
+    const command = visualEditSession.createVisualEditMainCommand(
       options.visualBranchBeforeFiles,
       files,
       aiSourceChanged ? 'ai' : 'manual',
@@ -801,7 +798,7 @@ async function persistAiVersionAfterTurn(
   })
 
   TURNID_TO_RECORD[record.turnId] = record;
-  context.notifyVersionsChange(record);
+  globalContext.notifyVersionsChange(record);
 
   // ── undo/redo 支持 ────────────────────────────────────────────────────────
   // previousSnapshot: Map<fileName, encodedSource>（beforeTurn 快照，未解码）
@@ -1277,7 +1274,7 @@ async function registerSandboxInternal(comId: string): Promise<void> {
           persistTaskVersionIds(data, newTaskIds, latestVersionIdBeforeTurn);
         }
 
-        const visualAICommit = takePendingVisualAICommit(comId)
+        const visualAICommit = visualEditSession.takePendingVisualAICommit(globalContext.agentId)
         let sourceChanged = false
         if (history && !isRemoteAgent && data && typeof data === 'object') {
           sourceChanged = await persistAiVersionAfterTurn(comId, history, data, turn, {
@@ -1325,7 +1322,7 @@ async function registerSandboxInternal(comId: string): Promise<void> {
           if (typeof notifyExternalVersion === 'function') {
             notifyExternalVersion(record)
           } else {
-            context.notifyVersionsChange(record)
+            globalContext.notifyVersionsChange(record)
           }
           return
         }
@@ -1348,7 +1345,7 @@ async function registerSandboxInternal(comId: string): Promise<void> {
         target.summary = summary
 
         // 通知 UI
-        context.notifyVersionsChange(target);
+        globalContext.notifyVersionsChange(target);
       },
       async beforeToolCall({ tool }) {
         sandboxLogger.log(comId, 'hooks.beforeToolCall', ...arguments);
@@ -1420,7 +1417,7 @@ async function registerSandboxInternal(comId: string): Promise<void> {
     })
 
     // 4. 通知 UI
-    context.notifyVersionsChange(rollbackRecord);
+    globalContext.notifyVersionsChange(rollbackRecord);
   }
 
   const data = context.component?.params?.data;
@@ -1521,9 +1518,9 @@ async function registerSandboxInternal(comId: string): Promise<void> {
         record,
         ...prevList.filter((item) => item.id !== record.id),
       ]
-      context.notifyVersionsChange(record)
+      globalContext.notifyVersionsChange(record)
     }
   }
 
-  context.events.emit('lowcodeViewReady', true);
+  globalContext.events.emit('lowcodeViewReady', true);
 }

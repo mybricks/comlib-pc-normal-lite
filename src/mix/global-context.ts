@@ -1,4 +1,6 @@
 import { Events } from '../utils/events'
+import { getTimestamp } from '../utils/time'
+import type { BottomTab, LogMessage, LowcodeViewState, VersionRecord } from './lowcodeView/types'
 import type { Version } from './context/next'
 
 async function hashFileContent(content: string): Promise<string | undefined> {
@@ -14,6 +16,96 @@ async function hashFileContent(content: string): Promise<string | undefined> {
 
 /** 应用级共享状态与事件，不依赖组件实例缓存 context。 */
 class GlobalContext {
+  /**
+   * 版本管理
+   */
+  versionStateEvents: Events<{ 'change': VersionRecord }> = new Events();
+
+  /**
+   * 通知 UI 版本列表变更（统一入口，避免每处都写 emit）。
+   * sandbox 在 addVersion / rollback 等操作完成后调用此方法。
+   */
+  notifyVersionsChange(version: VersionRecord): void {
+    this.versionStateEvents.emit('change', version);
+  }
+
+  /** 每次状态变更通知 LowcodeView 重新读取 */
+  lowcodeViewStateEvents: Events<{ 'change': LowcodeViewState }> = new Events();
+
+  /** 全局唯一的 lowcodeView 面板状态。 */
+  lowcodeViewState: LowcodeViewState = {
+    isDebugging: false,
+    bottomTab: 'version',
+    bottomTabBeforeDebug: 'version',
+    logs: [],
+    logIdCounter: 0,
+  };
+
+  setDebugging(isDebugging: boolean, startMessage: string) {
+    const state = this.lowcodeViewState;
+    state.isDebugging = isDebugging;
+    if (isDebugging) {
+      // 启动调试：自动切到控制台
+      state.bottomTab = 'console';
+      state.logs = [{
+        id: 'start',
+        timestamp: getTimestamp(),
+        data: [startMessage],
+        method: 'log',
+        _: {}
+      }];
+    } else {
+      // 取消调试：清空日志，恢复调试开始前的面板
+      state.logs = [];
+      state.logIdCounter = 0;
+      state.bottomTab = state.bottomTabBeforeDebug;
+    }
+    this.notifyLowcodeViewState();
+  }
+
+  /** 清空日志 */
+  clearLogs() {
+    const state = this.lowcodeViewState;
+    state.logs = [];
+    state.logIdCounter = 0;
+    this.notifyLowcodeViewState();
+  }
+
+  /** 设置底部lowcodeview展示面板 */
+  setBottomTab(tab: BottomTab) {
+    const state = this.lowcodeViewState;
+    state.bottomTab = tab;
+    if (!(state.isDebugging && tab === 'console')) {
+      state.bottomTabBeforeDebug = tab;
+    }
+    this.notifyLowcodeViewState();
+  }
+
+  /** 通知更新 */
+  private notifyLowcodeViewState() {
+    this.lowcodeViewStateEvents.emit('change', this.lowcodeViewState);
+  }
+
+  /** 日志事件 */
+  logEvents: Events<{
+    'log': LogMessage;
+  }> = new Events();
+
+  /** 推送logger打印的日志 */
+  pushLog(method: LogMessage['method'], data: any[], meta?: LogMessage['meta']) {
+    const state = this.lowcodeViewState;
+    const msg: LogMessage = {
+      method,
+      timestamp: getTimestamp(),
+      data,
+      id: String(++state.logIdCounter),
+      meta,
+    };
+    state.logs = [...state.logs, msg];
+    this.logEvents.emit('log', msg);
+    this.notifyLowcodeViewState();
+  }
+
   /** 宿主注入的编程生命周期回调，动态读取以支持延迟注册。 */
   get vibeCodingCallbacks(): {
     onStart?: () => void
@@ -196,6 +288,7 @@ class GlobalContext {
   rollback?: (versionId: string) => Promise<void>
 
   readonly events = new Events<{
+    lowcodeViewReady: boolean
     vibing: boolean
   }>()
 }
