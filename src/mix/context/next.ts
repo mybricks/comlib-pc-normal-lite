@@ -1,4 +1,5 @@
 import { Events } from "../../utils/events";
+import globalContext from '../global-context';
 import { FileSystem } from "../../utils/ai-code/render/next-runtime/utils";
 import { transformTsx, transformLess } from "../../utils/ai-code/transform-umd";
 import { transformNewFormatForNotifyChanged } from "./notifyChanged"
@@ -34,17 +35,6 @@ const updateFileContent = ({ fileName, files, content }) => {
     // 新增
     files.push({ fileName: replaceFileName, ...content });
   }
-}
-
-async function hashFileContent(content: string): Promise<string | undefined> {
-  if (!globalThis.crypto?.subtle) return undefined
-  const digest = await globalThis.crypto.subtle.digest(
-    'SHA-256',
-    new TextEncoder().encode(content),
-  )
-  return Array.from(new Uint8Array(digest))
-    .map((byte) => byte.toString(16).padStart(2, '0'))
-    .join('')
 }
 
 function getRuntimeConfigDirName(): string | undefined {
@@ -240,11 +230,6 @@ class Context {
     } catch {}
   }
 
-  /** 
-   * @lowcode render 注册的插件信息，来自plugin-ai
-   */
-  plugins?: any
-
   /** 文件系统 */
   fileSystem?: FileSystem
 
@@ -271,23 +256,6 @@ class Context {
     return !noUpdateFileSystem || (isUndo && lastNoUpdateFileSystem === false)
   }
 
-  /** 临时的，目前只有themes需要用到 */
-  projectConfig: { themes?: any[]; } = {}
-
-  /** 第三方图标组件注册表：source → (iconName → Component) */
-  iconRegistry: Map<string, Map<string, any>> = new Map()
-
-  registerIcons(source: string, icons: Record<string, any>): void {
-    let pkg = this.iconRegistry.get(source)
-    if (!pkg) {
-      pkg = new Map()
-      this.iconRegistry.set(source, pkg)
-    }
-    for (const [name, comp] of Object.entries(icons)) {
-      if (comp != null) pkg.set(name, comp)
-    }
-  }
-
   /**
    * 解析组件实际应使用的主题。
    * 若组件未手动修改过主题（data._themesModified 为假），且项目配置了主题，则取项目主题第一个；
@@ -295,7 +263,7 @@ class Context {
    */
   resolveActiveTheme() {
     const data = this.component!.params.data
-    const projectThemes = this.projectConfig.themes;
+    const projectThemes = globalContext.projectConfig.themes;
     if (!data?._themesModified && projectThemes && projectThemes.length > 0) {
       return projectThemes[0];
     }
@@ -662,105 +630,14 @@ class Context {
     aiComParams?.notify?.edit();
   }
 
-  /** 版本记录API */
-  history: any
-
-  /** connectToAI 返回值 */
-  connectToAIRef: {
-    disabledHandler: {
-      isDisabled: () => boolean
-      message: (tip: string | {
-        type: "info" | "warn";
-        content: string;
-      }) => void
-    }
-  } = {
-    disabledHandler: {
-      isDisabled: () => false,
-      message: () => {}
-    }
-  }
-
-  /** 仅 remote Agent 注入的实时文件系统能力。 */
-  remoteFs?: {
-      applyOperations: (operations: Array<
-        | { type: 'write'; path: string; content: string; baseHash?: string | null }
-        | { type: 'delete'; path: string; baseHash?: string | null }
-      >) => Promise<{
-        conflicts: Array<{
-          path: string
-          current: { path: string; content: string } | null
-        }>
-      }>
-  }
-
-  /** 注册的回滚方法 */
-  rollback: any
-
-  /** 注册的版本 diff 方法 */
-  diff: any
-
-  /** 版本 */
-  version!: Version
-
   /** 手动编辑保存后，添加 manual 类型版本记录。 */
   async saveManualVersion(updateFiles: string[]): Promise<void> {
-    if (!await this.syncManualFilesToRemoteFs(updateFiles)) return
+    if (!await globalContext.syncManualFilesToRemoteFs(
+      updateFiles,
+      this.component?.params?.data?.files ?? [],
+      undoRedoManager.getBranchInitialFiles(),
+    )) return
     this.saveVisualEditVersion(updateFiles, 'manual')
-  }
-
-  /**
-   * 手动提交前同步本次变更到 remote FS，不创建版本。
-   * 有可视化分支时，用 cancel 会回到的 branchInitialFiles 做 baseHash；
-   * 没有分支快照则直写。冲突时静默放弃本次保存，不修改本地文件。
-   */
-  async syncManualFilesToRemoteFs(updateFiles: string[]): Promise<boolean> {
-    const remoteFs = this.remoteFs
-    const fileNames = [...new Set(updateFiles)]
-    if (!remoteFs || !fileNames.length) {
-      return true
-    }
-
-    const files = this.component?.params?.data?.files ?? []
-    const beforeFiles = undoRedoManager.getBranchInitialFiles()
-    const beforeMap = beforeFiles
-      ? new Map(beforeFiles.map((file) => [file.path, file.content]))
-      : null
-
-    const operations = await Promise.all(
-      fileNames.map(async (path) => {
-        const file = files.find((item: any) => item.fileName === path)
-        const baseHash = !beforeMap
-          ? undefined
-          : beforeMap.has(path)
-            ? await hashFileContent(beforeMap.get(path) ?? '')
-            : null
-
-        if (!file?.source) {
-          return {
-            type: 'delete' as const,
-            path,
-            ...(baseHash !== undefined ? { baseHash } : {}),
-          }
-        }
-
-        return {
-          type: 'write' as const,
-          path,
-          content: decodeURIComponent(file.source),
-          ...(baseHash !== undefined ? { baseHash } : {}),
-        }
-      }),
-    )
-
-    try {
-      const { conflicts } = await remoteFs.applyOperations(operations)
-      return conflicts.length === 0
-    } catch (error) {
-      // 不能因 remote FS 暂不可用阻断已有的手动版本保存流程。
-      console.warn('[remote-fs] failed to apply manual file operations', error)
-      return true
-    }
   }
 
   /** 可视化编辑提交后保存版本，可标记为手动或 AI 修改。 */
@@ -769,7 +646,7 @@ class Context {
     type: 'manual' | 'ai',
     turnId = '',
   ): VersionRecord | undefined {
-    const history = this.history
+    const history = globalContext.history
     if (!history) return;
 
     const data = this.component!.params?.data;
@@ -780,7 +657,7 @@ class Context {
         content: decodeURIComponent(f.source),
       }));
 
-    const version = this.version
+    const version = globalContext.version
     const total = version.total
     // 版本号 +1
     version.total = total + 1
@@ -922,8 +799,6 @@ class Context {
     this.logEvents.emit('log', msg);
     this.notifyComDebugState();
   }
-
-  chipPromiseIds = new Set<string>()
 }
 
 const nextContext = new Context()

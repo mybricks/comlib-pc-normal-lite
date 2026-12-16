@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import context from '../../../context';
+import globalContext from '../../../global-context';
 import {
   genIconReplacer,
   registerSvgAppliedCallback,
@@ -54,7 +54,7 @@ function IconEditorPanel({ editConfig, comId }: { editConfig: any; comId: string
   const syntheticParams = { focusArea: ele, id: comId };
 
   const IconComp: React.ComponentType<any> | undefined =
-    context?.iconRegistry?.get(libSource)?.get(iconName);
+    globalContext.iconRegistry.get(libSource)?.get(iconName);
 
   const svgEl = ele?.querySelector('svg') ?? ele;
   const color = getSvgComputedColor(svgEl);

@@ -1,3 +1,4 @@
+import globalContext from '../global-context';
 import context from '../context'
 import { findTaskDocumentFile } from './notify'
 import { applyTaskTransition } from './transition'
@@ -59,7 +60,7 @@ export function sendTaskMessage(message: string) {
     return
   }
 
-  const plugins = context.plugins as any
+  const plugins = globalContext.plugins as any
   plugins?.showAIDialog?.()
   plugins?.aiService?.request({
     message,
@@ -71,7 +72,7 @@ export function createMyBricksHost(updateFiles?: UpdateFiles): PanelHost {
   const append = (payload: object) => {
     const componentId = context.comId ?? context.component?.params?.id
     const appendToSender = (window as any)._sandbox_?.helpers?.appendToSender
-    ;(context.plugins as any)?.showAIDialog?.()
+    ;(globalContext.plugins as any)?.showAIDialog?.()
     if (typeof appendToSender !== 'function' || !componentId) return false
     appendToSender(componentId, payload)
     return true

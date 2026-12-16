@@ -44,10 +44,6 @@ export default function (props: Props, actions: Actions) {
   const focusAreaConfigs = {};
   const exportCodeConfig = buildExportCodeConfig(props);
   context.setComponent({ params: props, actions });
-  (window as any).__mybricksEslintVerify = () => eslintVerify(props.data.files);
-  if ((window as any)._getProjectConfig_) {
-    context.projectConfig = (window as any)._getProjectConfig_();
-  }
 
   const frontendMode = config.getFrontendMode()
 

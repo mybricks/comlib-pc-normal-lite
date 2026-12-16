@@ -59,15 +59,15 @@ const lowcodeViewServices: LowcodeViewServices = {
   subscribeDebugState: listener => context.comDebugStateEvents.on('change', () => listener(), false),
   subscribeVersions: listener => context.versionStateEvents.on('change', listener, false),
   getDebugState: () => context.comDebugStateMap,
-  getHistory: () => context.history,
-  getVersion: () => context.version,
+  getHistory: () => globalContext.history,
+  getVersion: () => globalContext.version,
   setBottomTab: tab => context.setComBottomTab(tab),
   setTasksContent: content => context.setTasksContent(content),
   clearLogs: () => context.clearComLogs(),
   updateFile: update => context.updateFile(update),
   saveManualVersion: files => context.saveManualVersion(files),
   saveVisualEditVersion: (files, type) => context.saveVisualEditVersion(files, type),
-  rollback: id => context.rollback?.(id),
+  rollback: id => globalContext.rollback?.(id),
   getWorkspace: () => config.getWorkSpace(),
 };
 
@@ -121,9 +121,7 @@ export function buildHooks(props: Props) {
 
     '@lowcode': {
       render(params: any, plugins: any) {
-        context.plugins = plugins;
-        const showAIDialog = plugins.showAIDialog;
-        (window as any)._showAIDialog_ = showAIDialog;
+        globalContext.plugins = plugins;
         return <LowcodeView {...params} services={lowcodeViewServices} />;
       },
       useCSS() {

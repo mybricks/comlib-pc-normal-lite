@@ -1,3 +1,4 @@
+import globalContext from '../../../../mix/global-context';
 import { isCliLaunch } from '../../context/launch-mode'
 import React, { useState, useEffect, useCallback, useRef, useMemo } from 'react'
 import { message } from 'antd'
@@ -358,10 +359,8 @@ function LowcodeViewShell() {
 
 export default {
   render(params: any, plugins: any) {
-    context.plugins = plugins;
+    globalContext.plugins = plugins;
     context.comId = params.id;
-    const showAIDialog = plugins.showAIDialog;
-    (window as any)._showAIDialog_ = showAIDialog;
     return <LowcodeViewShell />;
   },
   useCSS() {

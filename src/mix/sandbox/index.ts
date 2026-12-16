@@ -712,7 +712,6 @@ const CHIPS = [
       format: formatParsedElementChipMessage,
     },
     onRemove(params) {
-      context.chipPromiseIds.delete(params.id)
       context.component!.actions!.promiseCancel(params.id)
     }
   }
@@ -783,7 +782,7 @@ async function persistAiVersionAfterTurn(
     return true
   }
 
-  const version = context.version
+  const version = globalContext.version
   const total = version.total
   // 版本号 +1
   version.total = total + 1
@@ -1256,7 +1255,6 @@ async function registerSandboxInternal(comId: string): Promise<void> {
       },
       async afterTurn(turn: { id?: string }) {
         sandboxLogger.log(comId, 'hooks.afterTurn', ...arguments);
-        (window as any)._sendToAgent_source_ = null
 
         // AI 已结束，立即销毁 loading：
         // 1) 提前到所有 await 之前，避免版本持久化/任务刷新期间的文件写入触发 fileChange，
@@ -1277,11 +1275,6 @@ async function registerSandboxInternal(comId: string): Promise<void> {
           // 关联本轮开始前缓存的最新版本，供任务删除时回退。
           persistTaskVersionIds(data, newTaskIds, latestVersionIdBeforeTurn);
         }
-
-        Array.from(context.chipPromiseIds).forEach((id) => {
-          context.chipPromiseIds.delete(id)
-          context.component!.actions!.promiseCancel(id)
-        })
 
         const visualAICommit = takePendingVisualAICommit(comId)
         let sourceChanged = false
@@ -1322,7 +1315,7 @@ async function registerSandboxInternal(comId: string): Promise<void> {
           const record: VersionRecord = {
             id: versionId,
             turnId: turn?.id ?? '',
-            label: `V${context.version?.total ?? 0}`,
+            label: `V${globalContext.version?.total ?? 0}`,
             type: 'ai',
             createdAt: Date.now(),
             summary,
@@ -1385,7 +1378,7 @@ async function registerSandboxInternal(comId: string): Promise<void> {
   // remote Agent 的 workspace 快照已在上方完成回写，避免用旧 files 生成通知。
   context.notifyGraphDocuments();
 
-  // ── rollback 方法，挂到 context 供版本面板 UI 调用 ──────────────────────────
+  // ── rollback 方法，挂到 globalContext 供版本面板 UI 调用 ────────────────────
 
   async function rollbackToVersion(versionId: string): Promise<void> {
     if (!history) return;
@@ -1405,7 +1398,7 @@ async function registerSandboxInternal(comId: string): Promise<void> {
     applyFileDiff(comId, files, { updateSource: 'rollback' });
 
     // 3. 新增一条 rollback 类型版本记录
-    const version = context.version
+    const version = globalContext.version
     const total = version.total
     // 版本号 +1
     version.total = total + 1
@@ -1453,27 +1446,23 @@ async function registerSandboxInternal(comId: string): Promise<void> {
         createdAt: Date.now(),
       };
       await history.addVersion(record, files);
-      context.version = new Version(1)
+      globalContext.version = new Version(1)
     } else {
-      context.version = new Version(0)
+      globalContext.version = new Version(0)
     }
   } else {
     // 有版本，解析版本total
-    context.version = new Version(parseInt(list[0].label.slice(1)) + 1)
+    globalContext.version = new Version(parseInt(list[0].label.slice(1)) + 1)
   }
 
-  // (context as any).setRollback(comId, rollbackToVersion);
-  // (context as any).setHistory(comId, history);
-
-  context.rollback = rollbackToVersion
-  context.history = history;
-  context.connectToAIRef = connectToAIRef
-  context.remoteFs = isRemoteAgent ? remoteFs : undefined
-  context.diff = (...versionIds: string[]) => diffVersions(history, ...versionIds);
+  globalContext.rollback = rollbackToVersion
+  globalContext.history = history;
+  globalContext.connectToAIRef = connectToAIRef
+  globalContext.remoteFs = isRemoteAgent ? remoteFs : undefined
   refreshTaskNotification();
 
   // SPA 写文件 / 读 diff 走 _sandbox_.helpers（不改 plugin-ai；由组件库补挂能力）
-  // 注意：必须在 context.version 初始化之后再挂 updateFiles，避免还原与版本初始化竞态
+  // 注意：必须在 globalContext.version 初始化之后再挂 updateFiles，避免还原与版本初始化竞态
   const sandboxHelpers = (window as any)._sandbox_?.helpers;
   if (sandboxHelpers && typeof sandboxHelpers.updateFiles !== 'function') {
     sandboxHelpers.getDesigner = () => designer;
@@ -1481,7 +1470,7 @@ async function registerSandboxInternal(comId: string): Promise<void> {
     sandboxHelpers.getFiles = getFiles;
     sandboxHelpers.deleteFiles = agentSandbox.files.removeFiles;
   }
-  // 与 context.diff 同源，供页面工具栏等宿主侧调用
+  // 版本 diff 能力，供页面工具栏等宿主侧调用
   if (sandboxHelpers && history) {
     sandboxHelpers.diff = (...versionIds: string[]) =>
       diffVersions(history, ...versionIds);
@@ -1511,23 +1500,23 @@ async function registerSandboxInternal(comId: string): Promise<void> {
   }
   /**
    * SPA 侧（如 mhtml 还原）通过 ServerHistory 写入版本后调用：
-   * 1) 推进 context.version.total，避免后续手动/AI 保存仍从 V0 起号
+   * 1) 推进 globalContext.version.total，避免后续手动/AI 保存仍从 V0 起号
    * 2) 立刻 notifyVersionsChange，让版本面板不必等 list 轮询
    */
   if (sandboxHelpers) {
     sandboxHelpers.notifyExternalVersion = (record: VersionRecord) => {
-      if (!context.version) {
-        context.version = new Version(0)
+      if (!globalContext.version) {
+        globalContext.version = new Version(0)
       }
       const n = parseInt(String(record?.label ?? '').replace(/^V/i, ''), 10)
       if (!Number.isNaN(n)) {
-        context.version.total = Math.max(context.version.total, n + 1)
+        globalContext.version.total = Math.max(globalContext.version.total, n + 1)
       } else {
-        context.version.total = Math.max(context.version.total, 1)
+        globalContext.version.total = Math.max(globalContext.version.total, 1)
       }
       // 写入 list，供版本面板首次挂载 / listVersions 尚未返回时做乐观展示
-      const prevList = Array.isArray(context.version.list) ? context.version.list : []
-      context.version.list = [
+      const prevList = Array.isArray(globalContext.version.list) ? globalContext.version.list : []
+      globalContext.version.list = [
         record,
         ...prevList.filter((item) => item.id !== record.id),
       ]

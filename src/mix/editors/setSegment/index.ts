@@ -2,6 +2,7 @@ import changeOrder from './changeOrder'
 import updateText from './updateText'
 import runDelete from './delete'
 import context from '../../context'
+import globalContext from '../../global-context'
 import { undoRedoManager } from '../undoRedo'
 import {
   createVisualEditMainCommand,
@@ -37,10 +38,10 @@ export default function () {
     async '@commitUserActions'(_context, update) {
       // console.log('@commitUserActions:update', update, typeof update)
 
-      if (context.connectToAIRef.disabledHandler?.isDisabled()) {
+      if (globalContext.connectToAIRef.disabledHandler?.isDisabled()) {
         // 取消用户操作
         // undoRedoManager.cancelBranch()
-        context.connectToAIRef.disabledHandler.message('当前没有编辑权限，请在右上角上锁后编辑')
+        globalContext.connectToAIRef.disabledHandler.message('当前没有编辑权限，请在右上角上锁后编辑')
         // 不取消用户操作
         return false
       }
@@ -117,7 +118,11 @@ export default function () {
           return true
         }
         const files = getChangedFileNames(beforeFiles, getCurrentFileSnapshot())
-        await context.syncManualFilesToRemoteFs(files)
+        await globalContext.syncManualFilesToRemoteFs(
+          files,
+          context.component?.params?.data?.files ?? [],
+          beforeFiles,
+        )
 
         // afterTurn 会消费这份快照，并把整个可视化分支压入主栈。
         setPendingVisualAICommit(componentId, beforeFiles, styleOverlays)

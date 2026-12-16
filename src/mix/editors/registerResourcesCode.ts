@@ -1,4 +1,5 @@
 import context from '../context';
+import globalContext from '../global-context';
 import { generateCodeStructure } from '../../utils/code-export/structure-generator';
 
 export function registerResourcesCode(comId: string, comName: string) {
@@ -18,7 +19,7 @@ export function registerResourcesCode(comId: string, comName: string) {
       const aiComParams = context.component?.params
       const data = aiComParams?.data;
       if (!data) return data;
-      const projectThemes = context.projectConfig?.themes;
+      const projectThemes = globalContext.projectConfig?.themes;
       if (!data._themesModified && projectThemes?.length > 0) {
         return {
           ...data,

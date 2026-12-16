@@ -104,7 +104,7 @@ export function buildExportCodeConfig(props: Props) {
     //       if (params.data._themesModified) {
     //         return params.data.themes;
     //       }
-    //       const projectThemes = context.projectConfig.themes;
+    //       const projectThemes = globalContext.projectConfig.themes;
     //       return (projectThemes && projectThemes.length > 0) ? projectThemes : params.data.themes;
     //     },
     //     set(params: any, themes: any) {

@@ -616,17 +616,11 @@ export function registerSandbox(comId: string) {
         }
         await agentTurnLifecycle.onComplete(comId, turn)
         myContext.vibe.isVibing = false
-        // (window as any)._sendToAgent_source_ = null
         // turnLogs.turnID = turn.id
         // turnLogs.setLog({
         //   message: '[轮次/afterTurn] 本轮结束 — 开始执行轮后处理',
         // })
         // const data = context.component?.params?.data;
-
-        // Array.from(context.chipPromiseIds).forEach((id) => {
-        //   context.chipPromiseIds.delete(id)
-        //   context.component!.actions!.promiseCancel(id)
-        // })
 
         // const visualAICommit = takePendingVisualAICommit(comId)
         // let sourceChanged = false
@@ -734,7 +728,6 @@ export function registerSandbox(comId: string) {
           format: formatParsedElementChipMessage,
         },
         onRemove(params) {
-          context.chipPromiseIds.delete(params.id)
           context.component!.actions!.promiseCancel(params.id)
         }
       },
@@ -744,7 +737,6 @@ export function registerSandbox(comId: string) {
           format: formatParsedElementChipMessage,
         },
         onRemove(params) {
-          context.chipPromiseIds.delete(params.id)
           context.component!.actions!.promiseCancel(params.id)
         }
       },
@@ -754,7 +746,6 @@ export function registerSandbox(comId: string) {
           format: formatParsedElementChipMessage,
         },
         onRemove(params) {
-          context.chipPromiseIds.delete(params.id)
           context.component!.actions!.promiseCancel(params.id)
         }
       },
@@ -764,7 +755,6 @@ export function registerSandbox(comId: string) {
           format: formatParsedElementChipMessage,
         },
         onRemove(params) {
-          context.chipPromiseIds.delete(params.id)
           context.component!.actions!.promiseCancel(params.id)
         }
       },
@@ -774,7 +764,6 @@ export function registerSandbox(comId: string) {
           format: formatParsedElementChipMessage,
         },
         onRemove(params) {
-          context.chipPromiseIds.delete(params.id)
           context.component!.actions!.promiseCancel(params.id)
         }
       },
@@ -784,7 +773,6 @@ export function registerSandbox(comId: string) {
           format: formatParsedElementChipMessage,
         },
         onRemove(params) {
-          context.chipPromiseIds.delete(params.id)
           context.component!.actions!.promiseCancel(params.id)
         }
       },

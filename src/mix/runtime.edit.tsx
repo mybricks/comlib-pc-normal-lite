@@ -16,8 +16,6 @@ import RuntimeIframe from '../platforms/local-iframe/runtime'
 //   types
 // });
 
-(window as any)._hack_pluginai_ = ['12333', 'c3fcce707fb1e218feca2510cff9d2c5']
-
 const dataCompatible = (props) => {
   try {
     const { id, data } = props;
@@ -232,7 +230,6 @@ function Component(props) {
   const [sandboxError, setSandboxError] = useState<string | null>(null)
 
   useLayoutEffect(() => {
-    ;(window as any).__MB_REGISTER_ICONS__ = context.registerIcons.bind(context)
     const events = context.component!.events
     const cancelListenDebugTarget = events.on('debugTarget', setDebugTarget);
     // [TODO] 这类文件监听后续整理下
@@ -257,7 +254,6 @@ function Component(props) {
     return () => {
       cancelListenDebugTarget();
       cancelListenFileChange();
-      delete (window as any).__MB_REGISTER_ICONS__
     }
   }, [])
 

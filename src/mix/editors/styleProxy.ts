@@ -1,3 +1,4 @@
+import globalContext from '../global-context';
 import { generate as generateGlobalSelector } from 'css-tree';
 import context, { config } from '../context';
 import { parseLess, stringifyLess, tryParseLess } from '../utils/transform/less';
@@ -1399,7 +1400,7 @@ export function genStyleValue(props) {
       `请直接返回可执行的代码修改结果。`,
     ].filter(Boolean).join('\n');
 
-    const plugins = context.plugins as any;
+    const plugins = globalContext.plugins as any;
     plugins?.showAIDialog?.();
     plugins?.aiService?.request({
       message,
@@ -1634,7 +1635,7 @@ export function genStyleValue(props) {
       mentionFocus: true,
       attachments: [],
     };
-    const plugins = context.plugins as any;
+    const plugins = globalContext.plugins as any;
     const appendToSender = (window as any)?._sandbox_?.helpers?.appendToSender;
     const componentId = context.component?.params?.id;
     if (typeof appendToSender === 'function' && componentId) {
@@ -3921,7 +3922,7 @@ export function genElementReplacer() {
         const file = (e.target as HTMLInputElement).files?.[0];
         if (!file) return;
 
-        const plugins = context.plugins as any;
+        const plugins = globalContext.plugins as any;
         const isSvg =
           file.type === 'image/svg+xml' || file.name.toLowerCase().endsWith('.svg');
 

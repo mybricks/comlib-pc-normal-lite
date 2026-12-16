@@ -1,5 +1,5 @@
+import globalContext from '../../global-context';
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import context from '../../context';
 import * as styles from './AiEditPanel.lazy.less';
 import { getLazyCss } from '../../lowcodeView/utils/css';
 
@@ -93,7 +93,7 @@ export function AiEditPanel({ close, mode }: { close: () => void; mode: EditMode
   const handleSubmit = () => {
     const content = value.trim();
     if (!content) return;
-    const plugins = context.plugins as any;
+    const plugins = globalContext.plugins as any;
     const aiService = plugins?.aiService;
 
     let extras = '';
