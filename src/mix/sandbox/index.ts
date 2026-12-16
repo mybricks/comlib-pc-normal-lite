@@ -1,7 +1,7 @@
 import { editorTasksStore, createEditorTasksHost } from '../editors/tasks-host'
 import globalContext from '../global-context';
 import { domInfoI18n as domCopy } from "../../helpers/dom/dom-info.i18n";
-import { createUnderstandAnyUI } from '../understand-any';
+import { createUnderstandAnyUI } from './understand-any';
 import { understandChipDef } from '../understand-any/chip';
 /**
  * mix sandbox adapter

@@ -1,6 +1,6 @@
 import { editorTasksStore, createEditorTasksHost } from '../../../mix/editors/tasks-host'
 import globalContext from '../../../mix/global-context';
-import { createUnderstandAnyUI } from '../../../mix/understand-any';
+import { createUnderstandAnyUI } from '../../../mix/sandbox/understand-any';
 import { understandChipDef } from '../../../mix/understand-any/chip';
 import { i18n as taskPanelI18n } from '../../../components/task-panel/index.i18n'
 import context, { type UserTaskInfo } from '../../../mix/context'

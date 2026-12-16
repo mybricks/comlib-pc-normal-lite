@@ -16,7 +16,6 @@ import { aiImgIcon } from './icons/ai-img';
 import { AiEditPanel } from './components/AiEditPanel';
 import type { Props, Actions } from './types';
 import { registerResourcesCode } from './registerResourcesCode';
-import { getDataZoneTextEditable } from './getDataZoneTextEditable'
 import undoRedo from './undoRedo';
 import { verify as eslintVerify } from '../eslint';
 import setSegment from './setSegment';
@@ -224,7 +223,6 @@ export default function (props: Props, actions: Actions) {
     ...(frontendMode === 'react-native' ? {
       '[style]': {}
     } : {}),
-    // ...getDataZoneTextEditable(),
     ...undoRedo(),
     ...setStyle(),
     ...setSegment(),

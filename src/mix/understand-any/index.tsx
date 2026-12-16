@@ -1,6 +1,5 @@
 import globalContext from '../global-context'
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
-import context from '../context'
 import { getLazyCss } from '../lowcodeView/utils/css'
 import * as lazyCss from './index.lazy.less'
 import { attachShadowStyles } from './shadow-styles'
@@ -23,7 +22,7 @@ export function createUnderstandAnyUI(comId: string, sandbox: Files, subscribeFi
     return selectDocuments(await readDocuments(sandbox, dir), bindingTo)
   }
 
-  function UnderstandAny({ bindingTo, disabled, Sender, Modal, setTitle, hintAtZones }: { bindingTo?: string; disabled?: boolean; Sender?: React.ComponentType<{ placeholder: string; disabled?: boolean; variant?: 'inline' | 'bubble'; showAttachments?: boolean; onSend: (input: { message: string; attachments?: any; chips?: any[] }) => void }>; Modal?: React.ComponentType<{ open: boolean; onClose: () => void; title?: React.ReactNode; width?: string; children: React.ReactNode }>; setTitle?: (title: string) => void; hintAtZones?: (hint?: ZoneHint) => void }) {
+  function UnderstandAny({ bindingTo, disabled, Sender, Modal, setTitle, hintAtZones, subscribeFileChanges }: { subscribeFileChanges?: (refresh: () => void) => () => void; bindingTo?: string; disabled?: boolean; Sender?: React.ComponentType<{ placeholder: string; disabled?: boolean; variant?: 'inline' | 'bubble'; showAttachments?: boolean; onSend: (input: { message: string; attachments?: any; chips?: any[] }) => void }>; Modal?: React.ComponentType<{ open: boolean; onClose: () => void; title?: React.ReactNode; width?: string; children: React.ReactNode }>; setTitle?: (title: string) => void; hintAtZones?: (hint?: ZoneHint) => void }) {
     useLayoutEffect(() => attachShadowStyles(document), [])
     const [documents, setDocuments] = useState<{ bindingTo?: string; files: DiagramFile[] } | null>(null)
     const [selected, setSelected] = useState('')
@@ -87,13 +86,12 @@ export function createUnderstandAnyUI(comId: string, sandbox: Files, subscribeFi
           }
         } finally { loading = false; if (active && queued) { queued = false; void refresh() } }
       }
-      const events = context.component?.events
-      const offFile = events?.on('fileChange', refresh)
+      const offFile = subscribeFileChanges?.(refresh)
       const offLocalFile = subscribeFiles?.(refresh)
       const offTurn = globalContext.events.on('vibing', (value: boolean) => { if (!value) { setWaiting(false); void refresh() } })
       void refresh()
       return () => { active = false; offFile?.(); offLocalFile?.(); offTurn?.() }
-    }, [bindingTo])
+    }, [bindingTo, subscribeFileChanges])
     const documentsReady = documents !== null && documents.bindingTo === bindingTo
     const files = documentsReady ? documents.files : []
     const file = files.find(item => item.path === selected) ?? files[0]

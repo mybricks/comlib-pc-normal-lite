@@ -1,4 +1,3 @@
-import context from '../../context'
 import type { LibraryValidator, ValidateContext } from '../types';
 
 /**
