@@ -1,6 +1,7 @@
+import { useTasksContent } from './use-tasks-content'
 import React, { useCallback, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import context, { type UserTaskInfo } from '../context'
+import type { TasksStore, UserTaskInfo } from './types'
 import commonLang from '../../helpers/i18n/common'
 import { parseTasksForNotify, resolveTaskId } from './notify'
 import { getTaskDisplayTitle, TaskCardHeading } from './task-card'
@@ -23,9 +24,9 @@ const TASK_STATE_CLASS: Record<UserTaskInfo['state'], string> = {
   3: 'done',
 }
 
-function TaskReferCard({ task }: { task: UserTaskInfo }) {
+function TaskReferCard({ task, store }: { task: UserTaskInfo; store: TasksStore }) {
   const [hovered, setHovered] = useState(false)
-  const [tasksContent, setTasksContent] = useState(context.tasksContent)
+  const tasksContent = useTasksContent(store)
   const currentTask = parseTasksForNotify(tasksContent ?? '').find(item => item.id === task.id)
 
   const triggerRef = useRef<HTMLSpanElement>(null)
@@ -54,7 +55,7 @@ function TaskReferCard({ task }: { task: UserTaskInfo }) {
     <span
       ref={triggerRef}
       style={{ position: 'relative', display: 'inline-flex', maxWidth: '100%', minWidth: 0, verticalAlign: 'baseline' }}
-      onMouseEnter={() => { setTasksContent(context.tasksContent); setHovered(true) }}
+      onMouseEnter={() => setHovered(true)}
       onMouseLeave={() => setHovered(false)}
     >
       <span
@@ -98,17 +99,17 @@ function TaskReferCard({ task }: { task: UserTaskInfo }) {
 }
 
 /** 将 TASKS.md 的任务注册为 `task://<任务 ID>` 引用。 */
-export function registerTaskReferResolver(sandboxAPI: any): void {
+export function registerTaskReferResolver(sandboxAPI: any, store: TasksStore): void {
   if (typeof sandboxAPI?.registerRefer !== 'function') return
 
   sandboxAPI.registerRefer({
     scheme: 'task',
     resolve: async (id: string) => {
-      const content = context.tasksContent ?? ''
+      const content = store.getContent() ?? ''
       const resolvedId = resolveTaskId(content, id)
       const task = parseTasksForNotify(content).find((item) => item.id === resolvedId)
       return task ?? null
     },
-    renderCard: (data: UserTaskInfo) => <TaskReferCard task={data} />,
+    renderCard: (data: UserTaskInfo) => <TaskReferCard task={data} store={store} />,
   })
 }

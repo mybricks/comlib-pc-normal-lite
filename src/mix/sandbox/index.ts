@@ -1,3 +1,4 @@
+import { editorTasksStore, createEditorTasksHost } from '../editors/tasks-host'
 import globalContext from '../global-context';
 import { domInfoI18n as domCopy } from "../../helpers/dom/dom-info.i18n";
 import { createUnderstandAnyUI } from '../understand-any';
@@ -1069,7 +1070,7 @@ async function registerSandboxInternal(comId: string): Promise<void> {
     // console.warn('[mix/sandbox] window._sandbox_.connectToAI not found, skipping sandbox registration');
     return;
   }
-  registerTaskReferResolver(sandboxAPI);
+  registerTaskReferResolver(sandboxAPI, editorTasksStore);
 
   const loadingRef: { current: ReturnType<typeof createDesignerLoading> | null } = {
     current: null,
@@ -1205,7 +1206,7 @@ async function registerSandboxInternal(comId: string): Promise<void> {
     getFiles,
     { configDirName: (window as any)._sandbox_?.config?.configDirName },
   );
-  const tasksManager = createTasksManager(comId);
+  const tasksManager = createTasksManager(createEditorTasksHost());
   const agentSandbox = createDesignerSandbox(
     { getFiles, updateFiles, deleteFiles },
     sandboxAPI.helpers.createFileCommands,

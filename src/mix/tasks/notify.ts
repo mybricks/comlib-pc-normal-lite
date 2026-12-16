@@ -1,4 +1,4 @@
-import type { UserTaskInfo } from '../context'
+import type { UserTaskInfo } from './types'
 
 type TaskDocumentFile = {
   fileName?: string

@@ -1,5 +1,6 @@
+import { useTasksContent } from '../use-tasks-content'
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import context, { type UserTaskInfo } from '../../context'
+import type { TasksStore, TaskSandbox, TaskVerificationHost, UserTaskInfo } from '../types'
 import i18n from '../../../helpers/i18n'
 import { parseTasksForNotify, resolveTaskId } from '../notify'
 import { applyTaskTransition, type TaskStatus } from '../transition'
@@ -9,17 +10,10 @@ import { getLazyCss } from '../../lowcodeView/utils/css'
 
 const css = getLazyCss(lazyCss)
 
-interface TaskSandbox {
-  files: {
-    read: (path: string) => Promise<{ content: string } | null>
-    write: (file: { path: string; content: string }) => Promise<void>
-  }
-}
-
-export function createTasksManager(comId: string) {
+export function createTasksManager(host: TaskVerificationHost) {
   return {
     createVerification: ({ sandbox, taskPath }: { sandbox: TaskSandbox; taskPath: string }) =>
-      createTaskVerification({ comId, sandbox, taskPath }),
+      createTaskVerification({ host, sandbox, taskPath }),
   }
 }
 
@@ -69,17 +63,12 @@ const STATUS_CLASS: Record<TaskStatus, string> = {
   '已完成': 'done',
 }
 
-function useTasksContent(): string | null {
-  const [content, setContent] = useState(context.tasksContent)
-  useEffect(() => context.tasksEvents.on('change', setContent, true), [])
-  return content
-}
-
 /**
  * 读最新文档后一次性写回：每个任务都要求当前仍处于 from（默认「待验证」），
  * 避免用户的操作覆盖 AI 在此期间写入的新状态。返回真正落盘的任务 id。
  */
 async function commitTransitions(
+  store: TasksStore,
   sandbox: TaskSandbox,
   taskPath: string,
   transitions: Array<{ id: string; title: string; target: TaskStatus; from?: TaskStatus }>,
@@ -96,7 +85,7 @@ async function commitTransitions(
     content = file?.content ?? null
   } catch (error) {
     console.warn('[mybricks][task-verify] task document read failed, using current content', error)
-    content = context.tasksContent
+    content = store.getContent()
   } finally {
     if (timer !== undefined) clearTimeout(timer)
   }
@@ -164,8 +153,8 @@ interface TaskOutcome {
   submitted?: boolean
 }
 
-function TaskVerifyDeck({ sandbox, taskPath, taskIds, onEmpty, appendDraft, related = false }: { sandbox: TaskSandbox; taskPath: string; taskIds: string[]; onEmpty: (pendingIds?: string[]) => void; appendDraft?: (message: string, checkOnly?: boolean) => boolean; related?: boolean }) {
-  const content = useTasksContent()
+function TaskVerifyDeck({ store, sandbox, taskPath, taskIds, onEmpty, appendDraft, related = false }: { store: TasksStore; sandbox: TaskSandbox; taskPath: string; taskIds: string[]; onEmpty: (pendingIds?: string[]) => void; appendDraft?: (message: string, checkOnly?: boolean) => boolean; related?: boolean }) {
+  const content = useTasksContent(store)
   const tasks = useMemo(() => parseTasksForNotify(content ?? ''), [content])
   const relatedTasks = useMemo(() => {
     if (!related) return []
@@ -257,7 +246,7 @@ function TaskVerifyDeck({ sandbox, taskPath, taskIds, onEmpty, appendDraft, rela
     try {
       const passed = Object.values(next).filter((outcome) => !outcome.submitted && (outcome.status === '已完成' || outcome.status === '待交接'))
       if (passed.length) {
-        const applied = await commitTransitions(sandbox, taskPath, passed.map(({ task, status }) => ({ id: task.id, title: task.title, target: status })))
+        const applied = await commitTransitions(store, sandbox, taskPath, passed.map(({ task, status }) => ({ id: task.id, title: task.title, target: status })))
         setOutcomes((current) => Object.fromEntries(Object.entries(current).map(([id, outcome]) => [id, applied.includes(id) ? { ...outcome, submitted: true } : outcome])))
         if (applied.length !== passed.length) {
           setNotice(copy.outdated())
@@ -438,15 +427,16 @@ function snapshotTasks(content: string | undefined): Map<string, string> {
 }
 
 /** 创建任务验证能力，轮次关联和待办 UI 共享同一份状态。 */
-export async function createTaskVerification({ comId, sandbox, taskPath }: { comId: string; sandbox: TaskSandbox; taskPath: string }) {
+export async function createTaskVerification({ host, sandbox, taskPath }: { host: TaskVerificationHost; sandbox: TaskSandbox; taskPath: string }) {
+  const { store, storage } = host
   let before = new Map<string, string>()
   let log: TurnLogEntry[] = []
   const listeners = new Set<() => void>()
-  const storageKey = `mybricks-task-verify:${taskPath}`
+  const storageKey = `${host.storageKeyPrefix}:${taskPath}`
   const taskIds = () => [...new Set(log.slice().reverse().flatMap((entry) => entry.taskIds.slice().reverse()))]
 
   try {
-    const raw = localStorage.getItem(storageKey)
+    const raw = storage?.getItem(storageKey)
     const parsed = raw ? JSON.parse(raw) : []
     if (Array.isArray(parsed)) log = parsed.filter((entry) => entry && Array.isArray(entry.taskIds)).slice(-RECENT_TURNS)
   } catch (error) {
@@ -460,24 +450,24 @@ export async function createTaskVerification({ comId, sandbox, taskPath }: { com
         taskIds: entry.taskIds.map((id) => resolveTaskId(content, id) ?? id),
       }))
     }
-    context.setTasksContent(content)
-    context.notifyUserTaskInfo(content === null ? [] : parseTasksForNotify(content))
+    store.setContent(content)
+    store.notifyTasks(content === null ? [] : parseTasksForNotify(content))
   } catch (error) {
-    context.setTasksContent(null)
-    context.notifyUserTaskInfo([])
+    store.setContent(null)
+    store.notifyTasks([])
     console.warn('[mybricks][task-verify] restore pending area failed', error)
   }
 
   function TaskVerifyArea({ setActive, appendDraft }: { setActive: (active: boolean) => void; appendDraft?: (message: string, checkOnly?: boolean) => boolean }) {
-    const content = useTasksContent()
-    const [visible, setVisible] = useState(() => parseTasksForNotify(context.tasksContent ?? '').some((task) => task.state === 1))
+    const content = useTasksContent(store)
+    const [visible, setVisible] = useState(() => parseTasksForNotify(store.getContent() ?? '').some((task) => task.state === 1))
     const [ids, setIds] = useState(taskIds)
     const suppressedIds = useRef(new Set<string>())
     useEffect(() => {
       const update = () => {
         suppressedIds.current.clear()
         setIds(taskIds())
-        if (parseTasksForNotify(context.tasksContent ?? '').some((task) => task.state === 1)) setVisible(true)
+        if (parseTasksForNotify(store.getContent() ?? '').some((task) => task.state === 1)) setVisible(true)
       }
       listeners.add(update)
       update()
@@ -492,7 +482,7 @@ export async function createTaskVerification({ comId, sandbox, taskPath }: { com
       suppressedIds.current = new Set(pendingIds)
       setVisible(false)
     }, [])
-    return visible ? <TaskVerifyDeck sandbox={sandbox} taskPath={taskPath} taskIds={ids} onEmpty={close} appendDraft={appendDraft} /> : null
+    return visible ? <TaskVerifyDeck store={store} sandbox={sandbox} taskPath={taskPath} taskIds={ids} onEmpty={close} appendDraft={appendDraft} /> : null
   }
 
   return {
@@ -510,7 +500,7 @@ export async function createTaskVerification({ comId, sandbox, taskPath }: { com
         const after = snapshotTasks((await sandbox.files.read(taskPath))?.content)
         const ids = [...after].filter(([id, section]) => before.get(id) !== section).map(([id]) => id)
         log = [...log, { turnId: turn.id, taskIds: ids }].slice(-RECENT_TURNS)
-        try { localStorage.setItem(storageKey, JSON.stringify(log)) } catch {}
+        try { storage?.setItem(storageKey, JSON.stringify(log)) } catch {}
         listeners.forEach((listener) => listener())
       } catch (error) {
         console.warn('[mybricks][task-verify] build pending area failed', error)

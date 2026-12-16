@@ -9,7 +9,7 @@ import DomainPanel from '../domain-audit/panel';
 import { copy as domainCopy } from '../domain-audit/panel/index.i18n';
 import { getDomainPanel, subscribeDomainPanels } from '../domain-audit';
 import TaskPanel, { hasTasks } from "../../components/task-panel";
-import { createMyBricksHost } from "../tasks/panel-host";
+import { createMyBricksHost } from "../editors/tasks-host";
 import * as lazyCss from "./index.lazy.less";
 import { Events } from "../../utils";
 import { useDarkMode } from "../../utils/hooks";

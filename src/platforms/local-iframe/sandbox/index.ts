@@ -1,3 +1,4 @@
+import { editorTasksStore, createEditorTasksHost } from '../../../mix/editors/tasks-host'
 import globalContext from '../../../mix/global-context';
 import { createUnderstandAnyUI } from '../../../mix/understand-any';
 import { understandChipDef } from '../../../mix/understand-any/chip';
@@ -486,7 +487,7 @@ export function registerSandbox(comId: string) {
     // console.warn('[mix/sandbox] window._sandbox_.connectToAI not found, skipping sandbox registration');
     return;
   }
-  registerTaskReferResolver(sandboxAPI)
+  registerTaskReferResolver(sandboxAPI, editorTasksStore)
 
   const loadingRef: { current: ReturnType<typeof createDesignerLoading> | null } = {
     current: null,
@@ -522,7 +523,7 @@ export function registerSandbox(comId: string) {
   const { history, isRemoteAgent } = connectToAI(globalContext.agentId, {
     agentSandbox,
     understandAnyUI: createUnderstandAnyUI(comId, agentSandbox, refresh => localFileEvents.on('filesChanged', refresh)),
-    tasksManager: createTasksManager(comId),
+    tasksManager: createTasksManager(createEditorTasksHost()),
     pageAnalysis: createHttpPageAnalysis(),
     mentions: [buildTaskMentionProvider()],
     hooks: {

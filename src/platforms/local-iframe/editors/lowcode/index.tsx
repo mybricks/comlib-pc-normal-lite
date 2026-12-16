@@ -9,7 +9,7 @@ import myContext, { type VersionRecord } from '../../context'
 import VersionListView, { Popconfirm } from '../../../../components/version-list'
 import { i18n as lowcodeI18n } from './index.i18n'
 import TaskPanel, { hasTasks } from '../../../../components/task-panel'
-import { createMyBricksHost } from '../../../../mix/tasks/panel-host'
+import { createMyBricksHost } from '../../../../mix/editors/tasks-host'
 import taskPanelCss from '../../../../components/task-panel/index.lazy.less'
 import * as taskPanelCssNS from '../../../../components/task-panel/index.lazy.less'
 import versionListViewCss from '../../../../components/version-list/index.lazy.less'
@@ -360,7 +360,6 @@ function LowcodeViewShell() {
 export default {
   render(params: any, plugins: any) {
     globalContext.plugins = plugins;
-    context.comId = params.id;
     return <LowcodeViewShell />;
   },
   useCSS() {

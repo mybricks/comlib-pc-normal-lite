@@ -1,5 +1,5 @@
 import React from 'react'
-import type { UserTaskInfo } from '../context'
+import type { UserTaskInfo } from './types'
 import * as lazyCss from './verify-block/index.lazy.less'
 import { getLazyCss } from '../lowcodeView/utils/css'
 

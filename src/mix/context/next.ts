@@ -1,3 +1,5 @@
+import type { UserTaskInfo } from '../tasks/types'
+export type { UserTaskInfo } from '../tasks/types'
 import { Events } from "../../utils/events";
 import globalContext from '../global-context';
 import { FileSystem } from "../../utils/ai-code/render/next-runtime/utils";
@@ -696,9 +698,6 @@ class Context {
   tasksEvents: Events<{ 'change': string | null }> = new Events()
   reviewEvents: Events<{ 'change': string | null }> = new Events()
 
-  /** 组件 ID，用于向 AI agent 发送消息 */
-  comId?: string
-
   setTasksContent(content: string | null): void {
     this.tasksContent = content
     this.tasksEvents.emit('change', content)
@@ -814,18 +813,6 @@ export interface VersionRecord {
   summary?: string;
 }
 
-export interface UserTaskInfo {
-  id: string;
-  title: string;
-  desc: string;
-  /** TASKS.md 中的验证条件，用于任务引用 hover 卡片。 */
-  verification?: string;
-  /** TASKS.md 中的「交接给」；存在时验证通过后流转到待交接而非已完成。 */
-  handoverTo?: string;
-  state: 0 | 1 | 2 | 3;
-  stateTitle: string;
-  color: string;
-}
 export class Version {
   total: number
   promiseStack: Array<() => Promise<any>> = []
