@@ -1,24 +1,9 @@
-import context, { config, Version } from '../context';
-import { findTaskDocumentContent, parseTasksForNotify } from '../tasks/notify';
+import context from '../context';
+import { createTaskHelpers } from './task-helpers';
 
-/** 按运行时配置查找并解码任务文档，未配置目录时回退到 .agent。 */
-export function getTaskFileContent() {
-  const files = context.component?.params?.data?.files ?? [];
-  const configured = (window as any).__LINGCHUANG_CONFIG__?.configDirName
-    ?? (window as any)._sandbox_?.config?.configDirName;
-  const content = findTaskDocumentContent(files, {
-    configDirName: configured,
-    fallbackRoot: '.agent',
-  });
-  return content
-}
-
-/** 将同一份任务内容同步到面板和宿主通知；文档缺失时清空已有任务。 */
-export function refreshTaskNotification(): void {
-  const content = getTaskFileContent()
-  context.setTasksContent(content);
-  context.notifyUserTaskInfo(content ? parseTasksForNotify(content) : []);
-}
+const taskHelpers = createTaskHelpers(context);
+export const getTaskFileContent = taskHelpers.getTaskFileContent;
+export const refreshTaskNotification = taskHelpers.refreshTaskNotification;
 
 // 以下为尚未接入沙箱生命周期的任务检查辅助代码，当前不会阻止轮次结束。
 // Agent 类型暂以 any 占位，尚未引入实际类型定义。

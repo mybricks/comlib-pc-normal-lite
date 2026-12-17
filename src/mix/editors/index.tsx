@@ -17,30 +17,36 @@ import getLocalIframeEditors from '../../platforms/local-iframe/editors'
 import type { Props, Actions } from './types';
 import { registerResourcesCode } from './registerResourcesCode';
 import { createEditors } from './createEditors';
+import type { EditorsDependencies } from './createEditors';
 
 export { createEditors } from './createEditors';
 export type { EditorsDependencies } from './createEditors';
 
-const getEditors = createEditors({
-  context,
-  getFrontendMode: () => config.getFrontendMode(),
-  buildExportCodeConfig,
-  buildPagePanel,
-  buildGuiCardPromptItems,
-  buildHooks,
-  genStyleValue,
-  genSvgResizer,
-  buildImgEditorItems,
-  buildSvgEditorItems,
-  buildIconEditorItems,
-  undoRedo,
-  setSegment,
-  setStyle,
-  resizer,
-  getLocalIframeEditors,
-});
+/** 使用指定组件的 context 创建编辑器入口。 */
+export function createContextEditors(context: EditorsDependencies['context']) {
+  const getEditors = createEditors({
+    context,
+    getFrontendMode: () => config.getFrontendMode(),
+    buildExportCodeConfig,
+    buildPagePanel,
+    buildGuiCardPromptItems,
+    buildHooks,
+    genStyleValue,
+    genSvgResizer,
+    buildImgEditorItems,
+    buildSvgEditorItems,
+    buildIconEditorItems,
+    undoRedo,
+    setSegment,
+    setStyle,
+    resizer,
+    getLocalIframeEditors,
+  });
 
-export default function (props: Props, actions: Actions) {
-  registerResourcesCode(props.id, props.name);
-  return getEditors(props, actions);
+  return function (props: Props, actions: Actions) {
+    registerResourcesCode(props.id, props.name);
+    return getEditors(props, actions);
+  }
 }
+
+export default createContextEditors(context);

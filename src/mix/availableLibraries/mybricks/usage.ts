@@ -1,5 +1,5 @@
 import proxymock from './proxymock.md'
-import { config } from '../../context'
+import config from '../../context/config'
 
 export function getMybricksUsage() {
   const frontendMode = config.getFrontendMode()

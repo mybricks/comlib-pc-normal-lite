@@ -4,7 +4,7 @@ import echarts from './echarts-for-react'
 import dayjs from './dayjs'
 import mybricks from './mybricks'
 import createPublicValidator from './public/validator'
-import { config } from '../context'
+import config from '../context/config'
 
 export type { ValidationError, LibraryValidator, LibraryMeta, LibraryResource, CodeValidationResult, ValidateContext } from './types'
 export type EffectiveLibrary = { name: string; version: string; usage: string }
