@@ -25,6 +25,9 @@ import { validateSkillMd } from "../../utils/ai-code/render/mybricks/gui-card-ne
 import { undoRedoManager } from '../editors/undoRedo'
 import commonLang from '../../helpers/i18n/common'
 import Audit from './audit'
+import { updateComponentFiles } from '../agent/vibeCoding/tools/utils/files'
+import type { ComponentFileItem } from '../agent/vibeCoding/tools/utils/files'
+import { findTaskDocumentContent } from '../tasks/notify'
 
 const updateFileContent = ({ fileName, files, content }) => {
   const replaceFileName = fileName.replace(/^\//, '')
@@ -70,6 +73,42 @@ type UserAction = {
 }
 
 export class Context {
+  /** 当前 context 管理范围内的源码文件，source 保持 URI 编码格式。 */
+  getSourceFiles(): Array<{ fileName: string; source: string; [key: string]: any }> {
+    return this.component?.params?.data?.files ?? []
+  }
+
+  /** 独立的源码快照，包含空文件，不依赖 data 对象引用。 */
+  getSourceSnapshot(): Map<string, string> {
+    return new Map(this.getSourceFiles().map(file => [
+      typeof file.fileName === 'string' ? file.fileName : '',
+      typeof file.source === 'string' ? file.source : '',
+    ]))
+  }
+
+  /** 批量写入沿用原有事务校验、编译、文档失效和错误收集逻辑。 */
+  updateSourceFiles(files: ComponentFileItem[], options?: any) {
+    return updateComponentFiles(files, this.component?.params?.id ?? '', this, options)
+  }
+
+  /** 任务文档的选择与持久化归属由 context 决定。 */
+  getTaskFileContent(): string | null {
+    return findTaskDocumentContent(this.getSourceFiles(), {
+      configDirName: getRuntimeConfigDirName(),
+      fallbackRoot: '.agent',
+    })
+  }
+
+  setTaskVersionIds(taskIds: string[], versionId: string): void {
+    const data = this.component?.params?.data
+    if (!data || !taskIds.length) return
+    data.taskVersionIds = {
+      ...data.taskVersionIds,
+      ...Object.fromEntries(taskIds.map(id => [id, versionId])),
+    }
+    ;(window as any)._mybricksOnEdit_?.({ autoSave: true })
+  }
+
   audit = new Audit(this)
   readonly visualEditSession = createVisualEditSession({
     getFiles: () => this.component?.params?.data?.files ?? [],

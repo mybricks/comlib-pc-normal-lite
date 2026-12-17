@@ -18,7 +18,6 @@ import { Version } from '../context/next';
 import type { Context } from '../context/next';
 import { debugLogs } from '../context/debugLogs';
 import { createProject } from './codeBase';
-import { updateComponentFiles } from '../agent/vibeCoding/tools/utils/files';
 import { createBabelPageAnalysis } from '../agent/page-analysis';
 import { createDomainAuditImplementation } from '../domain-audit';
 import { uuid } from '../../utils';
@@ -46,16 +45,29 @@ export interface DesignerLoadingOptions {
 }
 
 
-/** 由宿主注入组件或聚合 context；实例应由宿主缓存并复用。 */
-export interface SandboxDependencies {
-  context: Pick<Context,
-    'component' | 'fileSystem' | 'getCanvasList' | 'updateFile' |
-    'visualEditSession' | 'saveManualVersion' | 'setTasksContent' |
-    'notifyUserTaskInfo' | 'notifyGraphDocuments'>;
-}
+type SandboxContext = Pick<Context,
+  'component' | 'fileSystem' | 'getCanvasList' | 'updateFile' |
+  'visualEditSession' | 'saveManualVersion' | 'notifyGraphDocuments' |
+  'getSourceFiles' | 'getSourceSnapshot' | 'updateSourceFiles'>;
 
-export function createContextSandbox({ context }: SandboxDependencies) {
-  const { getTaskFileContent, refreshTaskNotification } = createTaskHelpers(context);
+type SandboxTaskContext = Pick<Context,
+  'getTaskFileContent' | 'setTaskVersionIds' | 'setTasksContent' | 'notifyUserTaskInfo'>;
+
+/** 任务默认开启以兼容原版本；关闭时 context 无需实现任务接口。 */
+export type SandboxDependencies = {
+  context: SandboxContext & SandboxTaskContext;
+  tasksEnabled?: true;
+} | {
+  context: SandboxContext;
+  tasksEnabled: false;
+};
+
+/** 由宿主注入组件或聚合 context；实例应由宿主缓存并复用。 */
+export function createContextSandbox(dependencies: SandboxDependencies) {
+  const { context } = dependencies;
+  const taskContext = dependencies.tasksEnabled === false ? undefined : dependencies.context;
+  const taskHelpers = taskContext ? createTaskHelpers(taskContext) : undefined;
+  const refreshTaskNotification = () => taskHelpers?.refreshTaskNotification();
 
   const ASK_QUESTIONS_TOOL_NAME = 'ask_questions'
 
@@ -65,14 +77,7 @@ export function createContextSandbox({ context }: SandboxDependencies) {
    * 每个 comId 对应一个 projectRef，在 sandbox 注册时兜底初始化，并在 beforeTurn 时刷新。
    */
   const projectRefMap = new Map<string, { current: ReturnType<typeof createProject> | undefined }>();
-  const requestSourceSnapshotMap = new WeakMap<object, Map<string, string>>();
-
-  function persistTaskVersionIds(data: { taskVersionIds?: Record<string, string> }, taskIds: string[], versionId: string) {
-    if (!taskIds.length) return;
-    data.taskVersionIds = { ...data.taskVersionIds, ...Object.fromEntries(taskIds.map(id => [id, versionId])) };
-    (window as any)._mybricksOnEdit_?.({ autoSave: true });
-  }
-
+  const requestSourceSnapshotMap = new Map<string, Map<string, string>>();
 
   function getProjectRef(comId: string) {
     if (!projectRefMap.has(comId)) {
@@ -81,28 +86,12 @@ export function createContextSandbox({ context }: SandboxDependencies) {
     return projectRefMap.get(comId)!;
   }
 
-  function createSourceSnapshot(files: any[]): Map<string, string> {
-    const snapshot = new Map<string, string>();
-    for (const file of files ?? []) {
-      const fileName = typeof file?.fileName === 'string' ? file.fileName : '';
-      const source = typeof file?.source === 'string' ? file.source : '';
-      snapshot.set(fileName, source);
-    }
-    return snapshot;
-  }
-
-  function hasSourceChanged(files: any[], previousSnapshot?: Map<string, string>): boolean {
+  function hasSourceChanged(snapshot: Map<string, string>, previousSnapshot?: Map<string, string>): boolean {
     if (!previousSnapshot) return false;
-    if (previousSnapshot.size !== (files?.length ?? 0)) return true;
-
-    for (const file of files ?? []) {
-      const fileName = typeof file?.fileName === 'string' ? file.fileName : '';
-      const source = typeof file?.source === 'string' ? file.source : '';
-      if (!previousSnapshot.has(fileName) || previousSnapshot.get(fileName) !== source) {
-        return true;
-      }
+    if (previousSnapshot.size !== snapshot.size) return true;
+    for (const [fileName, source] of snapshot) {
+      if (!previousSnapshot.has(fileName) || previousSnapshot.get(fileName) !== source) return true;
     }
-
     return false;
   }
 
@@ -119,9 +108,8 @@ export function createContextSandbox({ context }: SandboxDependencies) {
     config?: { updateSource: string }
   ) {
     const updateFileNames: string[] = []
-    const currentData = context.component?.params?.data;
     const currentMap = new Map<string, string>(
-      (currentData?.files ?? []).map((f: any) => [
+      context.getSourceFiles().map((f: any) => [
         f.fileName,
         typeof f.source === 'string' ? decodeURIComponent(f.source) : '',
       ])
@@ -160,7 +148,7 @@ export function createContextSandbox({ context }: SandboxDependencies) {
     let fileSystem
 
     return createProject({
-      getFiles: () => aiComParams?.data?.files ?? [],
+      getFiles: () => context.getSourceFiles(),
       getDesignerState: () => {
         const canvasList = context.getCanvasList() as HTMLDivElement[]
         const pages: Array<{ name: string; visible: boolean }> = []
@@ -211,7 +199,7 @@ export function createContextSandbox({ context }: SandboxDependencies) {
       getRuntimeMode: () => context.component?.params?.data?.runtimeMode,
       getLintResults: async () => {
         const messages: any[] = [];
-        const files: any[] = aiComParams?.data?.files ?? [];
+        const files = context.getSourceFiles();
         const componentRuntime = window._sandbox_?.config?.componentRuntime
         const VERIFY_CONFIG = {
           rules: {
@@ -255,10 +243,7 @@ export function createContextSandbox({ context }: SandboxDependencies) {
     projectRef: { current: ReturnType<typeof createProject> | undefined }
   ) {
     projectRef.current = buildProject(comId);
-    const data = context.component?.params?.data;
-    if (data && typeof data === 'object') {
-      requestSourceSnapshotMap.set(data, createSourceSnapshot(data.files ?? []));
-    }
+    requestSourceSnapshotMap.set(comId, context.getSourceSnapshot());
   }
 
   // ─── 类型定义 ─────────────────────────────────────────────────────────────────
@@ -749,22 +734,22 @@ export function createContextSandbox({ context }: SandboxDependencies) {
   async function persistAiVersionAfterTurn(
     comId: string,
     history: SandboxHistory,
-    data: { files?: any[] },
     turn?: { id?: string },
     options?: {
       visualBranchBeforeFiles?: FileSnapshot[]
       visualStyleOverlays?: import('../editors/visualEditSession').VisualStyleOverlay[]
     },
   ): Promise<boolean> {
-    const requestSnapshot = requestSourceSnapshotMap.get(data)
+    const requestSnapshot = requestSourceSnapshotMap.get(comId)
     const previousSnapshot = options?.visualBranchBeforeFiles
       ? new Map(options.visualBranchBeforeFiles.map((file) => [file.path, encodeURIComponent(file.content)]))
       : requestSnapshot;
-    if (!hasSourceChanged(data.files ?? [], previousSnapshot)) {
+    const currentSnapshot = context.getSourceSnapshot();
+    if (!hasSourceChanged(currentSnapshot, previousSnapshot)) {
       return false
     };
 
-    const files: VersionFile[] = (data.files ?? [])
+    const files: VersionFile[] = context.getSourceFiles()
       .filter((f: any) => f.source)
       .map((f: any) => ({
         path: f.fileName,
@@ -772,7 +757,7 @@ export function createContextSandbox({ context }: SandboxDependencies) {
       }));
 
     if (options?.visualBranchBeforeFiles) {
-      const aiSourceChanged = hasSourceChanged(data.files ?? [], requestSnapshot)
+      const aiSourceChanged = hasSourceChanged(currentSnapshot, requestSnapshot)
       const command = context.visualEditSession.createVisualEditMainCommand(
         options.visualBranchBeforeFiles,
         files,
@@ -1076,7 +1061,9 @@ export function createContextSandbox({ context }: SandboxDependencies) {
       // console.warn('[mix/sandbox] window._sandbox_.connectToAI not found, skipping sandbox registration');
       return;
     }
-    registerTaskReferResolver(sandboxAPI, editorTasksStore);
+    if (taskContext) {
+      registerTaskReferResolver(sandboxAPI, editorTasksStore);
+    }
 
     const loadingRef: { current: ReturnType<typeof createDesignerLoading> | null } = {
       current: null,
@@ -1088,8 +1075,7 @@ export function createContextSandbox({ context }: SandboxDependencies) {
     refreshProjectBaseline(comId, projectRef);
 
     const getFiles = async () => {
-      const aiComParams = context.component?.params;
-      const files: any[] = aiComParams?.data?.files ?? [];
+      const files = context.getSourceFiles();
       return files
         .filter((file) => typeof file.source === 'string')
         .map((file) => ({
@@ -1098,27 +1084,23 @@ export function createContextSandbox({ context }: SandboxDependencies) {
         }));
     };
     const updateFiles = async (files: Array<{ path: string; content: string }>, options) => {
-      await updateComponentFiles(
+      await context.updateSourceFiles(
         files.map(({ path: fileName, content }) => ({
           fileName,
           content,
           language: 'write',
         })),
-        comId,
-        context,
         options
       );
       refreshTaskNotification();
     };
     const deleteFiles = async (paths: string[], options) => {
-      await updateComponentFiles(
+      await context.updateSourceFiles(
         paths.map((fileName) => ({
           fileName,
           content: '',
           language: 'delete',
         })),
-        comId,
-        context,
         options
       );
       refreshTaskNotification();
@@ -1126,9 +1108,8 @@ export function createContextSandbox({ context }: SandboxDependencies) {
     const designer = {
 
         async verify() {
-          const aiComParams = context.component?.params;
           const messages: any[] = [];
-          const files: any[] = aiComParams?.data?.files ?? [];
+          const files = context.getSourceFiles();
           const componentRuntime = window._sandbox_?.config?.componentRuntime
           const VERIFY_CONFIG = {
             rules: {
@@ -1212,7 +1193,7 @@ export function createContextSandbox({ context }: SandboxDependencies) {
       getFiles,
       { configDirName: (window as any)._sandbox_?.config?.configDirName },
     );
-    const tasksManager = createTasksManager(createEditorTasksHost());
+    const tasksManager = taskContext ? createTasksManager(createEditorTasksHost()) : undefined;
     const agentSandbox = createDesignerSandbox(
       { getFiles, updateFiles, deleteFiles },
       sandboxAPI.helpers.createFileCommands,
@@ -1220,7 +1201,8 @@ export function createContextSandbox({ context }: SandboxDependencies) {
     const connectToAIRef = connectToAI(globalContext.agentId, {
       understandAnyUI: createUnderstandAnyUI(comId, agentSandbox, refresh =>
         context.component?.events?.on('fileChange', refresh) ?? (() => {})),
-      agentSandbox, tasksManager, pageAnalysis, designer,
+      agentSandbox, pageAnalysis, designer,
+      ...(taskContext ? { tasksManager } : {}),
       domainAudit: createDomainAuditImplementation(comId, getFiles, () =>
         Array.from(context.getCanvasList()).map((element: Element) => ({
           file: element.getAttribute('data-zone-filename') || undefined,
@@ -1242,7 +1224,9 @@ export function createContextSandbox({ context }: SandboxDependencies) {
         },
         async beforeTurn() {
           sandboxLogger.log(comId, 'hooks.beforeTurn', ...arguments);
-          taskIdsBeforeTurn = new Set(parseTasksForNotify(getTaskFileContent() ?? '').map(task => task.id));
+          if (taskHelpers) {
+            taskIdsBeforeTurn = new Set(parseTasksForNotify(taskHelpers.getTaskFileContent() ?? '').map(task => task.id));
+          }
           agentTurnLifecycle.onStart(globalContext.agentId);
           const focusArea = (window as any)?._ai_focus_params_?.focusArea;
           // 先销毁上一实例，避免泄漏的 fileChange 监听在 turn 结束后继续响应并重新上锁（loading 卡住）
@@ -1250,13 +1234,13 @@ export function createContextSandbox({ context }: SandboxDependencies) {
           loadingRef.current = null;
           loadingRef.current = createDesignerLoading(comId, focusArea, {
             canLock: () => {
-              const files = context.component?.params?.data?.files;
+              const files = context.getSourceFiles();
               return Array.isArray(files) && files.some(isRuntimeFile);
             },
           });
           await refreshProjectBaseline(comId, projectRef);
           latestVersionIdBeforeTurn = undefined;
-          if (history) {
+          if (taskContext && history) {
             const { list } = await history.listVersions({ pageSize: 1, pageNum: 1 });
             latestVersionIdBeforeTurn = list[0]?.id;
           }
@@ -1276,18 +1260,19 @@ export function createContextSandbox({ context }: SandboxDependencies) {
             loadingRef.current = null;
           }
 
-          const data = context.component?.params?.data;
-          const newTaskIds = parseTasksForNotify(getTaskFileContent() ?? '')
-            .map(task => task.id).filter(id => !taskIdsBeforeTurn.has(id));
-          if (data && newTaskIds.length && latestVersionIdBeforeTurn) {
-            // 关联本轮开始前缓存的最新版本，供任务删除时回退。
-            persistTaskVersionIds(data, newTaskIds, latestVersionIdBeforeTurn);
+          if (taskContext && taskHelpers) {
+            const newTaskIds = parseTasksForNotify(taskHelpers.getTaskFileContent() ?? '')
+              .map(task => task.id).filter(id => !taskIdsBeforeTurn.has(id));
+            if (newTaskIds.length && latestVersionIdBeforeTurn) {
+              // 关联本轮开始前缓存的最新版本，供任务删除时回退。
+              taskContext.setTaskVersionIds(newTaskIds, latestVersionIdBeforeTurn);
+            }
           }
 
           const visualAICommit = context.visualEditSession.takePendingVisualAICommit(globalContext.agentId)
           let sourceChanged = false
-          if (history && !isRemoteAgent && data && typeof data === 'object') {
-            sourceChanged = await persistAiVersionAfterTurn(comId, history, data, turn, {
+          if (history && !isRemoteAgent) {
+            sourceChanged = await persistAiVersionAfterTurn(comId, history, turn, {
               visualBranchBeforeFiles: visualAICommit?.beforeFiles,
               visualStyleOverlays: visualAICommit?.styleOverlays,
             });
@@ -1430,8 +1415,7 @@ export function createContextSandbox({ context }: SandboxDependencies) {
       globalContext.notifyVersionsChange(rollbackRecord);
     }
 
-    const data = context.component?.params?.data;
-    const files = (data?.files ?? [])
+    const files = context.getSourceFiles()
       .filter((f: any) => f.source)
       .map((f: any) => ({
         path: f.fileName,

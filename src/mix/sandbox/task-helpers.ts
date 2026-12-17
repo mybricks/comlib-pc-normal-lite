@@ -1,18 +1,12 @@
 import type { Context } from '../context/next';
-import { findTaskDocumentContent, parseTasksForNotify } from '../tasks/notify';
+import { parseTasksForNotify } from '../tasks/notify';
 
-type TaskContext = Pick<Context, 'component' | 'setTasksContent' | 'notifyUserTaskInfo'>;
+type TaskContext = Pick<Context, 'getTaskFileContent' | 'setTasksContent' | 'notifyUserTaskInfo'>;
 
 /** 任务读取和通知始终使用宿主传入的 context。 */
 export function createTaskHelpers(context: TaskContext) {
   function getTaskFileContent() {
-    const files = context.component?.params?.data?.files ?? [];
-    const configured = (window as any).__LINGCHUANG_CONFIG__?.configDirName
-      ?? (window as any)._sandbox_?.config?.configDirName;
-    return findTaskDocumentContent(files, {
-      configDirName: configured,
-      fallbackRoot: '.agent',
-    });
+    return context.getTaskFileContent();
   }
 
   function refreshTaskNotification(): void {
