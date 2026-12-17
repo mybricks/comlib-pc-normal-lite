@@ -24,6 +24,10 @@ import commonLang from "../../helpers/i18n/common";
 import { findTaskDocumentContent, findTaskDocumentFile } from '../tasks/notify';
 
 const css = getLazyCss(lazyCss)
+console.log('lowcodeView:', {
+  css,
+  lazyCss
+})
 
 const isVsCode = isVSCodeEnv()
 
