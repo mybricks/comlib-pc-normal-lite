@@ -127,7 +127,7 @@ test('canvas 完整源码包含清单、恢复目录，并跟随组件数据和�
     sourceManifests: { 'home/canvas.yaml': { id: 'u_abc12', content: 'id: u_abc12' } },
   }
   registry.setComponentDataSource(data)
-  registry.setComponentContext('a', { getSourceFiles: () => registry.getComponentData('a').files })
+  assert.equal(registry.getComponentContext('a'), undefined)
   const names = () => registry.getSourceFiles().map(file => file.fileName)
   assert.deepEqual(names(), ['home/canvas.yaml', 'home/index.tsx'])
   assert.equal(first.fileName, 'index.tsx')
@@ -145,7 +145,13 @@ test('canvas 文件按清单 ID 分发，后续更新保留归属且读回带目
   const load = createSourceLoader(new Map())
   const registry = load(resolve(projectRoot, 'canvas/global/canvasContext/index.ts')).default
   const { CanvasSourceFiles } = load(resolve(projectRoot, 'canvas/global/sandbox/source-files.ts'))
-  registry.setComponentDataSource({ componentCanvasIds: { a: 'u_abc12', b: 'u_def34' }, componentDataSources: {} })
+  registry.setComponentDataSource({
+    componentCanvasIds: { a: 'u_abc12', b: 'u_def34' },
+    componentDataSources: {
+      a: { files: [{ fileName: 'index.tsx', source: 'a' }] },
+      b: { files: [{ fileName: 'index.tsx', source: 'b' }] },
+    },
+  })
   const writes = [], singles = []
   for (const id of ['a', 'b']) registry.setComponentContext(id, {
     updateSourceFiles(files, options) {

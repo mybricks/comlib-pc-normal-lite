@@ -26,8 +26,15 @@ export class CanvasContext {
     for (const [path, manifest] of Object.entries(this.getSourceManifests())) {
       files.push({ fileName: path, source: encodeURIComponent(manifest.content) });
       const prefix = path.slice(0, -'canvas.yaml'.length);
-      const context = this.getComponentContextByCanvasId(manifest.id);
-      files.push(...context.getSourceFiles().map(file => ({ ...file, fileName: prefix + file.fileName })));
+      // const context = this.getComponentContextByCanvasId(manifest.id);
+      // files.push(...context.getSourceFiles().map(file => ({ ...file, fileName: prefix + file.fileName })));
+      const ids = Object.keys(this.data.componentCanvasIds)
+        .filter(id => this.data.componentCanvasIds[id] === manifest.id);
+      if (ids.length !== 1) {
+        throw new Error(`画布 ${manifest.id} 对应 ${ids.length} 个组件，无法确定文件归属。`);
+      }
+      const componentFiles: ReturnType<Context['getSourceFiles']> = this.data.componentDataSources[ids[0]]?.files ?? [];
+      files.push(...componentFiles.map(file => ({ ...file, fileName: prefix + file.fileName })));
     }
     return files;
   }
