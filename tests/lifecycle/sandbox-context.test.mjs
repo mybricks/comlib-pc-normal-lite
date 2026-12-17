@@ -61,6 +61,8 @@ test('sandbox 注入：同 ID 注册隔离、文件动态读取、订阅和 chip
         calls, component: { params: { data: { files: [{ fileName: 'a.ts', source: encodeURIComponent(content) }] } },
           actions: { promiseCancel: id => calls.push(['cancel', id]) },
           events: { on: name => { calls.push(['subscribe', name]); return () => calls.push(['unsubscribe', name]) } } },
+        getDesigner() { return this.designer ??= {} },
+        refreshDesigner(id) { calls.push(['refreshDesigner', id]) },
         getCanvasList: () => [], notifyGraphDocuments() { calls.push(['graph']) },
         getSourceFiles() { return this.component.params.data.files },
         getSourceSnapshot() { return new Map(this.getSourceFiles().map(file => [file.fileName, file.source ?? ''])) },
@@ -73,8 +75,11 @@ test('sandbox 注入：同 ID 注册隔离、文件动态读取、订阅和 chip
     const a = makeContext('A'), b = makeContext('B')
     const first = createContextSandbox({ context: a }), second = createContextSandbox({ context: b })
     const pending = first.registerSandbox('same')
+    assert.equal(registrations.length, 1)
     await Promise.all([pending, first.registerSandbox('same'), second.registerSandbox('same')])
     assert.equal(registrations.length, 2)
+    assert.equal(registrations[0].designer, a.getDesigner())
+    assert.deepEqual(a.calls.filter(call => call[0] === 'refreshDesigner'), [['refreshDesigner', 'same']])
     assert.ok(registrations[0].tasksManager)
     assert.deepEqual(taskCalls, ['refer', 'host', 'manager', 'refer', 'host', 'manager'])
     assert.equal((await registrations[0].agentSandbox.files.read('a.ts')).content, 'A')

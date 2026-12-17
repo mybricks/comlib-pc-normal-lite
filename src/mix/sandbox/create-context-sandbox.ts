@@ -9,21 +9,17 @@ import { understandChipDef } from '../understand-any/chip';
  * 实现 plugin-ai 的 Designer + Hooks 接口，通过 window._sandbox_.connectToAI 注册。
  *
  * 核心设计：
- * - project 实例在 sandbox 注册时兜底创建，并在 hooks.beforeTurn 中刷新。
- * - Designer 方法通过 projectRef.current 访问当前 project 实例，运行模式和画布状态实时读取。
+ * - designer 由注入的 context 提供，注册及 hooks.beforeTurn 时刷新。
+ * - sandbox 仅保留轮次源码基线与 Agent 生命周期编排。
  */
 
 import config from '../context/config';
 import { Version } from '../context/next';
 import type { Context } from '../context/next';
-import { debugLogs } from '../context/debugLogs';
-import { createProject } from './codeBase';
 import { createBabelPageAnalysis } from '../agent/page-analysis';
 import { createDomainAuditImplementation } from '../domain-audit';
 import { uuid } from '../../utils';
-import { verify as eslintVerify, RULE_IDS } from '../eslint';
 import { randomUUID } from '../utils/uuid'
-import { checkVisibility } from '../../utils/ai-code/render/mybricks/checkVisibility-polyfill';
 import { isRuntimeFile } from '../../utils/ai-code/runtime-files';
 import { undoRedoManager } from '../editors/undoRedo';
 import type { FileSnapshot } from '../editors/undoRedo';
@@ -46,7 +42,7 @@ export interface DesignerLoadingOptions {
 
 
 type SandboxContext = Pick<Context,
-  'component' | 'fileSystem' | 'getCanvasList' | 'updateFile' |
+  'component' | 'getCanvasList' | 'updateFile' | 'getDesigner' | 'refreshDesigner' |
   'visualEditSession' | 'saveManualVersion' | 'notifyGraphDocuments' |
   'getSourceFiles' | 'getSourceSnapshot' | 'updateSourceFiles'>;
 
@@ -73,18 +69,7 @@ export function createContextSandbox(dependencies: SandboxDependencies) {
 
   // ─── 内部状态 ─────────────────────────────────────────────────────────────────
 
-  /**
-   * 每个 comId 对应一个 projectRef，在 sandbox 注册时兜底初始化，并在 beforeTurn 时刷新。
-   */
-  const projectRefMap = new Map<string, { current: ReturnType<typeof createProject> | undefined }>();
   const requestSourceSnapshotMap = new Map<string, Map<string, string>>();
-
-  function getProjectRef(comId: string) {
-    if (!projectRefMap.has(comId)) {
-      projectRefMap.set(comId, { current: undefined });
-    }
-    return projectRefMap.get(comId)!;
-  }
 
   function hasSourceChanged(snapshot: Map<string, string>, previousSnapshot?: Map<string, string>): boolean {
     if (!previousSnapshot) return false;
@@ -134,115 +119,8 @@ export function createContextSandbox(dependencies: SandboxDependencies) {
     return updateFileNames
   }
 
-  // ─── 构建 project 快照 ────────────────────────────────────────────────────────
-
-  function buildProject(comId: string) {
-    const aiComParams = context.component?.params;
-
-    let runtimeError: any = null
-    const events = context.component!.events
-    events.on('runtimeError', (error) => {
-      runtimeError = error
-    })
-
-    let fileSystem
-
-    return createProject({
-      getFiles: () => context.getSourceFiles(),
-      getDesignerState: () => {
-        const canvasList = context.getCanvasList() as HTMLDivElement[]
-        const pages: Array<{ name: string; visible: boolean }> = []
-        const popups: Array<{ name: string; visible: boolean }> = []
-        canvasList.forEach((div: HTMLDivElement) => {
-          const widgetName = div.getAttribute('data-widget-name')
-          const zoneKind = div.getAttribute('data-zone-kind')
-          if (zoneKind === 'page') {
-            pages.push({ name: widgetName || "页面", visible: true })
-          } else if (zoneKind === 'popup') {
-            // 检查弹窗的所有子元素是否可见：若全部不可见，则认为弹窗未展示
-            const children = Array.from(div.children) as Element[]
-            const visible = children.length > 0 && children.some((child) => {
-              return checkVisibility(child)
-            })
-            popups.push({ name: widgetName || '弹窗', visible })
-          }
-        })
-
-        return {
-          pages,
-          popups
-        }
-      },
-      getFileSystem: () => {
-        // 获取文件状态，vibing状态下，有部分文件可能还没编写完成
-        return context.fileSystem!
-      },
-      getErrors: () => {
-        if (!fileSystem) {
-          fileSystem = context.fileSystem
-        }
-
-        const errors: any[] = [];
-
-        if (fileSystem) {
-          errors.push(...fileSystem.getErrors())
-        }
-
-        if (runtimeError && !errors.find((error) => error === runtimeError)) {
-          // 有运行时错误，写入errors列表
-          errors.push(runtimeError)
-        }
-
-        return errors.concat(aiComParams?.data?._errors || [])
-      },
-      getLogs: () => debugLogs.get(comId),
-      getRuntimeMode: () => context.component?.params?.data?.runtimeMode,
-      getLintResults: async () => {
-        const messages: any[] = [];
-        const files = context.getSourceFiles();
-        const componentRuntime = window._sandbox_?.config?.componentRuntime
-        const VERIFY_CONFIG = {
-          rules: {
-            // [RULE_IDS.README_CHECK]: 'off' as const,
-            // [RULE_IDS.REQUIREMENT_CHECK]: 'error' as const,
-            'requirement-check': 'off',
-            'jsdoc-check': 'off',
-          },
-        };
-
-        if (componentRuntime) {
-          const { eslint, modules } = componentRuntime
-          // if (eslint) {
-          //   const { rules, verify } = eslint
-          //   if (rules) {
-          //     Object.assign(VERIFY_CONFIG.rules, eslint.rules)
-          //   }
-          //   if (verify) {
-          //     messages.push(...await verify(files))
-          //   }
-          // }
-          if (modules) {
-            await Promise.all(Object.entries(modules).map(async ([key, value]: any) => {
-              const eslintVerify = value.eslint.verify
-              if (eslintVerify) {
-                messages.push(...await eslintVerify(files))
-              }
-            }))
-          }
-        }
-
-        messages.push(...await eslintVerify(files, VERIFY_CONFIG))
-
-        return messages;
-      },
-    });
-  }
-
-  function refreshProjectBaseline(
-    comId: string,
-    projectRef: { current: ReturnType<typeof createProject> | undefined }
-  ) {
-    projectRef.current = buildProject(comId);
+  /** 只记录本轮源码基线；designer 的项目状态由 context 管理。 */
+  function captureSourceBaseline(comId: string) {
     requestSourceSnapshotMap.set(comId, context.getSourceSnapshot());
   }
 
@@ -1071,8 +949,8 @@ export function createContextSandbox(dependencies: SandboxDependencies) {
     let taskIdsBeforeTurn = new Set<string>();
     let latestVersionIdBeforeTurn: string | undefined;
 
-    const projectRef = getProjectRef(comId);
-    refreshProjectBaseline(comId, projectRef);
+    context.refreshDesigner(comId);
+    captureSourceBaseline(comId);
 
     const getFiles = async () => {
       const files = context.getSourceFiles();
@@ -1105,88 +983,7 @@ export function createContextSandbox(dependencies: SandboxDependencies) {
       );
       refreshTaskNotification();
     };
-    const designer = {
-
-        async verify() {
-          const messages: any[] = [];
-          const files = context.getSourceFiles();
-          const componentRuntime = window._sandbox_?.config?.componentRuntime
-          const VERIFY_CONFIG = {
-            rules: {
-              // [RULE_IDS.README_CHECK]: 'off' as const,
-              [RULE_IDS.REQUIREMENT_CHECK]: 'error' as const,
-            },
-          };
-
-          if (componentRuntime) {
-            const { eslint, modules } = componentRuntime
-            if (eslint) {
-              const { rules, verify } = eslint
-              if (rules) {
-                Object.assign(VERIFY_CONFIG.rules, eslint.rules)
-              }
-              if (verify) {
-                messages.push(...await verify(files))
-              }
-            }
-            if (modules) {
-              await Promise.all(Object.entries(modules).map(async ([key, value]: any) => {
-                const eslintVerify = value.eslint.verify
-                if (eslintVerify) {
-                  messages.push(...await eslintVerify(files))
-                }
-              }))
-            }
-          }
-
-          messages.push(...await eslintVerify(files, VERIFY_CONFIG))
-
-          return messages;
-        },
-
-        async exportResourceCode(): Promise<string> {
-          const project = projectRef.current;
-          if (!project) return '';
-          return project.exportResourceCode();
-        },
-
-        getEffectiveLibraries() {
-          const project = projectRef.current;
-          if (!project) return [];
-          return project.getEffectiveLibraries();
-        },
-
-        // ── 设计器状态 ────────────────────────────────────────────────────────
-
-        async exportDesignerToMessage(): Promise<string> {
-          const project = projectRef.current;
-          if (!project) return '';
-          return project.exportDesignerToMessage();
-        },
-
-        getLogList(query?: { page?: number; pageSize?: number; like?: Record<string, string> }) {
-          const project = projectRef.current;
-          if (!project) return { total: 0, page: query?.page ?? 1, pageSize: query?.pageSize ?? 20, items: [] };
-          return project.getLogList(query);
-        },
-
-        getLogDetail(id: string) {
-          const project = projectRef.current;
-          if (!project) return undefined;
-          return project.getLogDetail(id);
-        },
-
-        getRuntimeMode(): string | undefined {
-          return context.component?.params?.data?.runtimeMode;
-        },
-
-        // /**
-        //  * 与 vibeCoding 请求相同的 loading控制器；focusArea 无选区时调用 actions.lock(lockId)。
-        //  */
-        // loading(focusArea: any, opts?: DesignerLoadingOptions) {
-        //   return createDesignerLoading(comId, focusArea, opts);
-        // },
-    };
+    const designer = context.getDesigner();
 
     // connectToAI 注册 Designer；同时把写文件能力挂到 _sandbox_.helpers 供 SPA 调用
     const pageAnalysis = createBabelPageAnalysis(
@@ -1238,7 +1035,8 @@ export function createContextSandbox(dependencies: SandboxDependencies) {
               return Array.isArray(files) && files.some(isRuntimeFile);
             },
           });
-          await refreshProjectBaseline(comId, projectRef);
+          context.refreshDesigner(comId);
+          await captureSourceBaseline(comId);
           latestVersionIdBeforeTurn = undefined;
           if (taskContext && history) {
             const { list } = await history.listVersions({ pageSize: 1, pageNum: 1 });

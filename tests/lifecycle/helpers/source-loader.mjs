@@ -44,22 +44,3 @@ export function createSourceLoader(overrides) {
   }
   return load
 }
-
-// sandbox/index.ts 同时依赖宿主 Agent SDK 和 UI。按 AST 提取完整 buildProject
-// 函数，执行真实错误聚合实现；函数不存在或改名时直接失败，不复制生产逻辑。
-export function loadProjectBuilder(bindings) {
-  const filename = resolve(projectRoot, 'src/mix/sandbox/create-context-sandbox.ts')
-  const source = readFileSync(filename, 'utf8')
-  const ast = ts.createSourceFile(filename, source, ts.ScriptTarget.Latest, true)
-  let node
-  const visit = n => {
-    if (ts.isFunctionDeclaration(n) && n.name?.text === 'buildProject') node = n
-    ts.forEachChild(n, visit)
-  }
-  visit(ast)
-  if (!node) throw new Error('找不到生产 buildProject 函数，请更新生命周期测试入口')
-  const code = ts.transpileModule(node.getText(ast), {
-    compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS },
-  }).outputText
-  return new Function(...Object.keys(bindings), `${code}; return buildProject`)(...Object.values(bindings))
-}

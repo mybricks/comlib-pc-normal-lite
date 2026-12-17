@@ -1,20 +1,21 @@
 import type { Context } from '../../../src/mix/context/next';
+import type { CanvasData } from '../../load';
 
 /** 画布共享上下文，管理各组件的 context。 */
 export class CanvasContext {
   private readonly componentContexts = new Map<string, Context>();
-  private componentData: Record<string, any> = {};
+  private data: CanvasData = { componentCanvasIds: {}, componentDataSources: {} };
 
-  setComponentDataSource(data: Record<string, any>): void {
-    this.componentData = data;
+  setComponentDataSource(data: CanvasData): void {
+    this.data = data;
   }
 
   getComponentData(componentId: string): any {
-    return this.componentData[componentId];
+    return this.data.componentDataSources[componentId];
   }
 
   setComponentData(componentId: string, data: any): void {
-    this.componentData[componentId] = data;
+    this.data.componentDataSources[componentId] = data;
   }
 
   getComponentContext(componentId: string): Context | undefined {

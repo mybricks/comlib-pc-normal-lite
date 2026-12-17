@@ -28,6 +28,7 @@ import Audit from './audit'
 import { updateComponentFiles } from '../agent/vibeCoding/tools/utils/files'
 import type { ComponentFileItem } from '../agent/vibeCoding/tools/utils/files'
 import { findTaskDocumentContent } from '../tasks/notify'
+import { createContextDesigner } from './designer'
 
 const updateFileContent = ({ fileName, files, content }) => {
   const replaceFileName = fileName.replace(/^\//, '')
@@ -73,6 +74,21 @@ type UserAction = {
 }
 
 export class Context {
+  private designerService?: ReturnType<typeof createContextDesigner>
+
+  private getDesignerService() {
+    if (!this.designerService) this.designerService = createContextDesigner(this)
+    return this.designerService
+  }
+
+  getDesigner() {
+    return this.getDesignerService().designer
+  }
+
+  refreshDesigner(comId: string): void {
+    this.getDesignerService().refresh(comId)
+  }
+
   /** 当前 context 管理范围内的源码文件，source 保持 URI 编码格式。 */
   getSourceFiles(): Array<{ fileName: string; source: string; [key: string]: any }> {
     return this.component?.params?.data?.files ?? []

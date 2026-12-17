@@ -4,6 +4,7 @@ import { createContextEditors } from '../../../src/mix/editors';
 import type { Props, Actions } from '../../../src/mix/editors/types';
 
 export default function (props: Props, actions: Actions) {
+  console.log("editor")
   let context = canvasContext.getComponentContext(props.id);
   if (!context) {
     if (!canvasContext.getComponentData(props.id)) {

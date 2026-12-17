@@ -4,7 +4,7 @@ import { extractMissingFiles } from "../../../utils/ai-code/render/next-runtime/
 import type { LintMessage } from '../../eslint';
 import type { LogEntry } from '../../context/debugLogs';
 import { formatRuntimeModeLabel, parseRuntimeMode } from '../../../utils/ai-code/runtimeMode';
-import { config } from '../../context'
+import config from '../../context/config'
 
 type LogListQuery = {
   page?: number;

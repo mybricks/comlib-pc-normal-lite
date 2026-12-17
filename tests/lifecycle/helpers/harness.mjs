@@ -4,7 +4,7 @@ import React, { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import Babel from '@babel/standalone'
 import less from 'less'
-import { createSourceLoader, loadProjectBuilder, projectRoot } from './source-loader.mjs'
+import { createSourceLoader, projectRoot } from './source-loader.mjs'
 
 export async function createLifecycle(t) {
   const dom = new JSDOM('<!doctype html><div id="root"></div>', { url: 'http://localhost/' })
@@ -57,16 +57,15 @@ export async function createLifecycle(t) {
   context = source('src/mix/context/next.ts').default
   const { updateComponentFiles } = source('src/mix/agent/vibeCoding/tools/utils/files.ts')
   const { createDesignerSandbox } = source('src/mix/sandbox/create-designer-sandbox.ts')
-  const { Project } = source('src/mix/sandbox/codeBase/index.ts')
-  const eslint = source('src/mix/eslint/index.ts')
   const data = { files: [], _errors: [] }
   context.setComponent({ params: { data, notify: { edit() {} } }, actions: {
     notifyChanged() {}, addUserAction() {}, removeUserAction() {},
   } })
   context.getCanvasList = () => [...document.querySelectorAll('[data-widget-name]')]
-  const buildProject = loadProjectBuilder({ context, createProject: options => new Project(options),
-    checkVisibility: () => true, debugLogs: { get: () => [] }, eslintVerify: eslint.verify })
-  const project = buildProject('生命周期项目')
+  const designerService = source('src/mix/context/designer.ts').createContextDesigner(context)
+  designerService.refresh('生命周期项目')
+  t.after(() => designerService.dispose())
+  const project = designerService.getProject()
   const operations = files => updateComponentFiles(files, '生命周期项目', context)
   const api = createDesignerSandbox({
     getFiles: async () => data.files.map(f => ({ path: f.fileName, content: decodeURIComponent(f.source) })),

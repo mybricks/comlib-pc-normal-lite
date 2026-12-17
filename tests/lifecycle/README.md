@@ -41,9 +41,9 @@ LESS 场景检查真实编译产物、运行时 CSS Map 和 DOM 类名；不以 
 4. `transformTsx`、Babel Standalone、生产 Babel 插件及公共依赖校验器。
 5. `transformLess`、真实 LESS 编译器和 CSS 组合逻辑。
 6. Runtime FileSystem、HotComponent、ErrorBoundary、Render 以及真实 React DOM。
-7. sandbox 的 `buildProject` 错误汇总函数与 Project 状态文本输出。
+7. context 的 designer 服务、project 错误汇总与状态文本输出。
 
-`source-loader.mjs` 用 TypeScript 转译完整生产模块，不改写模块内部逻辑、JSX 或 hooks。sandbox 主模块绑定宿主 Agent SDK 和大量 UI，因此通过 TypeScript AST 提取完整 `buildProject` 函数，并显式注入依赖；不复制错误聚合代码。函数被删除或改名时测试会直接失败。
+`source-loader.mjs` 用 TypeScript 转译完整生产模块，不改写模块内部逻辑、JSX 或 hooks。测试直接加载 `context/designer.ts`，执行真实 project 构建和错误汇总逻辑。
 
 宿主替身包括：固定的默认前端配置、只含 React 和基础 mybricks 的依赖环境、最小 `comRef`/`DataSource`、设计器通知、撤销管理、Monaco 数据源和日志来源。组件库注册表使用真实公共白名单校验器，不加载 antd 等业务库；因此未验证这些业务库的专属校验器。未提供浏览器注入的 `window.eslint.Linter`，不覆盖 `no-undef` 校验；Project 的项目级规则扫描仍使用生产实现。
 
