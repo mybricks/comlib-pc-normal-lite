@@ -1,10 +1,10 @@
 {
-  "title": "PC-AI",
+  "title": "原型页面",
   "namespace": "mybricks.basic-comlib.ai-mix",
   "author": "MyBricks Team",
   "author_name": "MyBricks Team",
   "version": "1.0.23",
-  "description": "AI组件",
+  "description": "原型页面",
   "icon": "./icon.svg",
   "runtime": "./runtime/index.tsx",
   "editors": "./editors/index.ts",

@@ -3,10 +3,46 @@ import assert from 'node:assert/strict'
 import { resolve } from 'node:path'
 import { createSourceLoader, projectRoot } from './helpers/source-loader.mjs'
 
+const { Events } = createSourceLoader(new Map())(resolve(projectRoot, 'src/utils/events.ts'))
+
+test('canvas designer 聚合组件状态，保持顺序并动态读取 designer', async () => {
+  const source = name => resolve(projectRoot, name)
+  const load = createSourceLoader(new Map([
+    [source('src/mix/context/next.ts'), () => ({ Context: class {} })],
+    [source('src/mix/global-context.ts'), () => ({ default: {} })],
+    [source('src/mix/availableLibraries/index.ts'), () => ({ getEffectiveLibraries: () => [] })],
+    [source('src/mix/sandbox/create-context-sandbox.ts'), () => ({ createContextSandbox() {} })],
+  ]))
+  const registry = load(source('canvas/global/canvasContext/index.ts')).default
+  const designer = load(source('canvas/global/sandbox/index.ts')).getCanvasSandboxContext().getDesigner()
+  assert.equal(await designer.exportDesignerToMessage(), '')
+  let finishFirst
+  registry.setComponentContext('a', {
+    getDesigner: () => ({ exportDesignerToMessage: () => new Promise(resolve => { finishFirst = resolve }) }),
+  })
+  registry.setComponentContext('b', {
+    getDesigner: () => ({ exportDesignerToMessage: async () => 'B 状态' }),
+  })
+  registry.setComponentContext('empty', {
+    getDesigner: () => ({ exportDesignerToMessage: async () => '  \n' }),
+  })
+  const pending = designer.exportDesignerToMessage()
+  finishFirst('A 状态')
+  assert.equal(await pending, '# 节点 a\n\nA 状态\n\n# 节点 b\n\nB 状态')
+  registry.setComponentContext('a', {
+    getDesigner: () => ({ exportDesignerToMessage: async () => '最新状态' }),
+  })
+  assert.match(await designer.exportDesignerToMessage(), /最新状态/)
+  registry.setComponentContext('failed', {
+    getDesigner: () => ({ exportDesignerToMessage: async () => { throw new Error('导出失败') } }),
+  })
+  await assert.rejects(designer.exportDesignerToMessage(), /导出失败/)
+})
+
 test('canvas context 动态读取 load 数据源，并按组件复用实例', () => {
   const overrides = new Map()
   overrides.set(resolve(projectRoot, 'canvas/global/sandbox/index.ts'), () => ({ registerSandbox() {} }))
-  class Context {}
+  class Context { events = new Events() }
   overrides.set(resolve(projectRoot, 'src/mix/context/next.ts'), () => ({ Context }))
   overrides.set(resolve(projectRoot, 'src/mix/editors/index.tsx'), () => ({
     createContextEditors: context => (props, actions) => {
@@ -87,6 +123,7 @@ test('canvas load 只接收 data：模块内部注入占位 context，关闭任�
   const ready = Promise.resolve()
   overrides.set(source('src/mix/context/next.ts'), () => ({ Context: class {} }))
   overrides.set(source('src/mix/global-context.ts'), () => ({ default: agent }))
+  overrides.set(source('src/mix/availableLibraries/index.ts'), () => ({ getEffectiveLibraries: () => [] }))
   overrides.set(source('src/mix/sandbox/create-context-sandbox.ts'), () => ({
     createContextSandbox(dependencies) {
       creations.push(dependencies)
@@ -114,32 +151,60 @@ test('canvas load 只接收 data：模块内部注入占位 context，关闭任�
   assert.equal(creations.length, 1)
   assert.deepEqual(registrations.map(call => call.id), ['canvas-agent', 'canvas-agent'])
   assert.equal(registrations[1].data, replacement)
-  assert.deepEqual(creations[0].context.getSourceFiles(), [])
+  assert.deepEqual(creations[0].context.getSourceFiles(), replacement.files)
 })
 
 test('canvas 完整源码包含清单、恢复目录，并跟随组件数据和持久化数据替换', () => {
   const load = createSourceLoader(new Map())
   const registry = load(resolve(projectRoot, 'canvas/global/canvasContext/index.ts')).default
-  const first = { fileName: 'index.tsx', source: 'home' }
+  const first = { fileName: 'home/index.tsx', source: 'home' }
+  const manifest = { fileName: 'home/canvas.yaml', source: encodeURIComponent('id: u_abc12') }
   const data = {
     componentCanvasIds: { a: 'u_abc12' },
-    componentDataSources: { a: { files: [first] } },
-    sourceManifests: { 'home/canvas.yaml': { id: 'u_abc12', content: 'id: u_abc12' } },
+    componentDataSources: { a: { files: [manifest, first] } },
   }
   registry.setComponentDataSource(data)
   assert.equal(registry.getComponentContext('a'), undefined)
   const names = () => registry.getSourceFiles().map(file => file.fileName)
   assert.deepEqual(names(), ['home/canvas.yaml', 'home/index.tsx'])
-  assert.equal(first.fileName, 'index.tsx')
-  data.componentDataSources.a.files = [{ fileName: 'pages/About.tsx', source: 'about' }]
+  assert.equal(first.fileName, 'home/index.tsx')
+  data.componentDataSources.a.files = [manifest, { fileName: 'home/pages/About.tsx', source: 'about' }]
   assert.deepEqual(names(), ['home/canvas.yaml', 'home/pages/About.tsx'])
   const restored = JSON.parse(JSON.stringify(data))
-  restored.sourceManifests['home/canvas.yaml'].content += '\ntitle: 首页'
+  restored.componentDataSources.a.files[0].source = encodeURIComponent('id: u_abc12\ntitle: 首页')
   registry.setComponentDataSource(restored)
   assert.deepEqual(names(), ['home/canvas.yaml', 'home/pages/About.tsx'])
   assert.equal(decodeURIComponent(registry.getSourceFiles()[0].source), 'id: u_abc12\ntitle: 首页')
 })
 
+
+test('deleteSlot 按组件 ID 删除文件、映射和 context，重复删除不影响其他组件', () => {
+  const load = createSourceLoader(new Map())
+  const registry = load(resolve(projectRoot, 'canvas/global/canvasContext/index.ts')).default
+  const deleteSlot = load(resolve(projectRoot, 'canvas/extensions/deleteSlot/index.ts')).default
+  const kept = { files: [{ fileName: 'kept/index.md', source: 'kept' }] }
+  const data = {
+    componentCanvasIds: { removed: 'u_abc12', kept: 'u_abc12', unloaded: 'u_def34' },
+    componentDataSources: {
+      removed: { files: [{ fileName: 'removed/index.tsx', source: 'removed' }] },
+      kept,
+      unloaded: { files: [{ fileName: 'unloaded/index.md', source: 'unloaded' }] },
+    },
+  }
+  registry.setComponentDataSource(data)
+  const context = {}
+  registry.setComponentContext('removed', {})
+  registry.setComponentContext('kept', context)
+  deleteSlot({ comId: 'removed' })
+  deleteSlot({ comId: 'removed' })
+  deleteSlot({ comId: 'unloaded' })
+  assert.deepEqual(data.componentCanvasIds, { kept: 'u_abc12' })
+  assert.deepEqual(data.componentDataSources, { kept })
+  assert.deepEqual(registry.getSourceFiles(), kept.files)
+  assert.equal(registry.getComponentContext('removed'), undefined)
+  assert.deepEqual(registry.getComponentContexts(), [['kept', context]])
+  assert.equal(registry.getComponentContextByCanvasId('u_abc12'), context)
+})
 
 test('canvas 文件按清单 ID 分发，后续更新保留归属且读回带目录', () => {
   const load = createSourceLoader(new Map())
@@ -148,14 +213,20 @@ test('canvas 文件按清单 ID 分发，后续更新保留归属且读回带目
   registry.setComponentDataSource({
     componentCanvasIds: { a: 'u_abc12', b: 'u_def34' },
     componentDataSources: {
-      a: { files: [{ fileName: 'index.tsx', source: 'a' }] },
-      b: { files: [{ fileName: 'index.tsx', source: 'b' }] },
+      a: { files: [] },
+      b: { files: [] },
     },
   })
   const writes = [], singles = []
   for (const id of ['a', 'b']) registry.setComponentContext(id, {
     updateSourceFiles(files, options) {
       writes.push({ id, files, options })
+      const stored = registry.getComponentData(id).files
+      for (const file of files) {
+        const index = stored.findIndex(item => item.fileName === file.fileName)
+        if (index >= 0) stored.splice(index, 1)
+        if (file.language !== 'delete') stored.push({ fileName: file.fileName, source: encodeURIComponent(file.content) })
+      }
       return { fileResults: [], compileErrors: [], success: true, mergeSuccess: true, compileSuccess: true }
     },
     updateFile(file, options) { singles.push({ id, file, options }) },
@@ -169,25 +240,26 @@ test('canvas 文件按清单 ID 分发，后续更新保留归属且读回带目
     { fileName: 'hello/canvas.yaml', content: 'id: u_def34\ntitle: 产品应用\ntype: app', language: 'write' },
     { fileName: 'test/canvas.yaml', content: 'id: u_abc12 # 注释', language: 'write' },
   ], options)
-  assert.deepEqual(writes.map(x => [x.id, x.files[0].fileName]), [['a', 'pages/Home/index.tsx'], ['b', 'index.tsx']])
+  assert.deepEqual(writes.map(x => [x.id, x.files[0].fileName]), [['a', 'test/pages/Home/index.tsx'], ['b', 'hello/index.tsx']])
   assert.equal(writes[0].options, options)
   router.updateFile({ fileName: 'test/pages/Home/index.tsx', content: 'next', updateSource: 'rollback' }, options)
   router.updateSourceFiles([{ fileName: 'hello/index.tsx', content: '', language: 'delete' }])
   assert.equal(singles[0].id, 'a')
-  assert.equal(singles[0].file.fileName, 'pages/Home/index.tsx')
+  assert.equal(singles[0].file.fileName, 'test/pages/Home/index.tsx')
   assert.equal(singles[0].file.updateSource, 'rollback')
   assert.equal(writes[2].id, 'b')
   assert.equal(writes[2].files[0].language, 'delete')
-  assert.deepEqual(router.getSourceFiles().map(f => f.fileName).sort(), ['hello/canvas.yaml', 'hello/index.tsx', 'test/canvas.yaml', 'test/index.tsx'])
+  assert.deepEqual(router.getSourceFiles().map(f => f.fileName).sort(), ['hello/canvas.yaml', 'test/canvas.yaml', 'test/pages/Home/index.tsx'])
   assert.throws(() => router.updateFile({ fileName: 'unknown/index.tsx' }), /canvas.yaml/)
   assert.throws(() => router.updateFile({ fileName: 'test/../hello/index.tsx' }), /无效/)
-  registry.setComponentDataSource({ componentCanvasIds: { a: 'u_abc12', b: 'u_abc12' }, componentDataSources: {}, sourceManifests: registry.getSourceManifests() })
+  registry.setComponentDataSource({ componentCanvasIds: { a: 'u_abc12', b: 'u_abc12' }, componentDataSources: { a: { files: router.getSourceFiles() } } })
   assert.throws(() => router.updateFile({ fileName: 'test/index.tsx' }), /2 个组件/)
 })
 
 test('markdown 编辑器注册共享 context，sandbox 按画布分发 Markdown 文件', () => {
   const source = name => resolve(projectRoot, name)
   class Context {
+    events = new Events()
     setComponent(component) { this.component = component }
     getSourceFiles() { return this.component.params.data.files }
     updateSourceFiles(files) {
@@ -217,14 +289,52 @@ test('markdown 编辑器注册共享 context，sandbox 按画布分发 Markdown 
     { fileName: 'docs/canvas.yaml', content: 'id: u_md123', language: 'write' },
     { fileName: 'docs/index.md', content: '# 文档', language: 'write' },
   ]).success, true)
-  assert.equal(decodeURIComponent(context.getSourceFiles()[0].source), '# 文档')
+  assert.equal(decodeURIComponent(context.getSourceFiles()[1].source), '# 文档')
   assert.equal(router.getSourceFiles()[1].fileName, 'docs/index.md')
   assert.deepEqual(registry.getSourceFiles().map(file => file.fileName), ['docs/canvas.yaml', 'docs/index.md'])
-  assert.equal(context.getSourceFiles()[0].fileName, 'index.md')
+  assert.equal(context.getSourceFiles()[1].fileName, 'docs/index.md')
   const restoredRouter = new CanvasSourceFiles()
   assert.deepEqual(restoredRouter.getSourceFiles(), router.getSourceFiles())
   restoredRouter.updateFile({ fileName: 'docs/canvas.yaml', type: 'update', content: 'id: u_md123\ntitle: 新标题' })
   assert.equal(decodeURIComponent(registry.getSourceFiles()[0].source), 'id: u_md123\ntitle: 新标题')
   registry.setComponentData('markdown', { files: [], _errors: [] })
   assert.deepEqual(context.getSourceFiles(), [])
+})
+
+
+test('canvas 子组件就绪后初始化 designer，聚合刷新覆盖已有和晚创建组件', () => {
+  const source = name => resolve(projectRoot, name)
+  const refreshes = []
+  class Context {
+    events = new Events()
+    refreshDesigner(id) { refreshes.push(id) }
+  }
+  const load = createSourceLoader(new Map([
+    [source('src/mix/context/next.ts'), () => ({ Context })],
+    [source('src/mix/global-context.ts'), () => ({ default: {} })],
+    [source('src/mix/availableLibraries/index.ts'), () => ({ getEffectiveLibraries: () => [] })],
+    [source('src/mix/sandbox/create-context-sandbox.ts'), () => ({ createContextSandbox() {} })],
+  ]))
+  const sandbox = load(source('canvas/global/sandbox/index.ts')).getCanvasSandboxContext()
+  sandbox.refreshDesigner('canvas-agent')
+  const { getMixContext } = load(source('canvas/mix/context.ts'))
+  const { getMarkdownContext } = load(source('canvas/markdown/context.ts'))
+  const mix = getMixContext({ id: 'app' })
+  const markdown = getMarkdownContext({ id: 'docs' })
+  sandbox.refreshDesigner('canvas-agent')
+  assert.deepEqual(refreshes, [])
+  mix.events.emit('componentReady', false)
+  assert.deepEqual(refreshes, [])
+  mix.component = {}
+  mix.events.emit('componentReady', true)
+  assert.deepEqual(refreshes, ['app'])
+  sandbox.refreshDesigner('canvas-agent')
+  assert.deepEqual(refreshes, ['app', 'app'])
+  markdown.component = {}
+  markdown.events.emit('componentReady', true)
+  assert.deepEqual(refreshes, ['app', 'app', 'docs'])
+  assert.equal(getMixContext({ id: 'app' }), mix)
+  assert.equal(getMarkdownContext({ id: 'docs' }), markdown)
+  sandbox.refreshDesigner('canvas-agent')
+  assert.deepEqual(refreshes, ['app', 'app', 'docs', 'app', 'docs'])
 })

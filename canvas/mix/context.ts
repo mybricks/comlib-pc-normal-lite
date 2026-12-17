@@ -6,6 +6,10 @@ export function getMixContext(props: any): Context {
   let context = canvasContext.getComponentContext(props.id)
   if (!context) {
     context = new Context()
+    const componentContext = context
+    context.events.on('componentReady', ready => {
+      if (ready) componentContext.refreshDesigner(props.id)
+    }, false)
     canvasContext.setComponentContext(props.id, context)
   }
   if (!canvasContext.getComponentData(props.id)) {

@@ -5,6 +5,7 @@ import { Context } from '../../../src/mix/context/next';
 import { Events } from '../../../src/utils/events';
 import { createContextSandbox } from '../../../src/mix/sandbox/create-context-sandbox';
 import type { SandboxDependencies } from '../../../src/mix/sandbox/create-context-sandbox';
+import { getEffectiveLibraries } from '../../../src/mix/availableLibraries';
 
 type CanvasSandboxContext = Extract<SandboxDependencies, { tasksEnabled: false }>['context'];
 
@@ -34,14 +35,19 @@ class SandboxContext extends Context implements CanvasSandboxContext {
       console.log('designer.exportResourceCode')
       return '';
      },
-    getEffectiveLibraries() { 
-      console.log('designer.getEffectiveLibraries')
-      return [];
-     },
-    async exportDesignerToMessage() { 
-      console.log('designer.exportDesignerToMessage')
-      return '';
-     },
+    getEffectiveLibraries() {
+      return getEffectiveLibraries();
+    },
+    async exportDesignerToMessage() {
+      const messages = await Promise.all(
+        canvasContext.getComponentContexts().map(async ([componentId, context]) => {
+          const message = await context.getDesigner().exportDesignerToMessage();
+          return message.trim() ? `# Canvas ${componentId}\n\n${message}` : '';
+        }),
+      );
+      console.log('exportDesignerToMessage', messages.filter(Boolean).join('\n\n'))
+      return messages.filter(Boolean).join('\n\n');
+    },
     getLogList(query) {
       console.log('designer.getLogList')
       return { total: 0, page: query?.page ?? 1, pageSize: query?.pageSize ?? 20, items: [] };
@@ -54,6 +60,22 @@ class SandboxContext extends Context implements CanvasSandboxContext {
       console.log('designer.getRuntimeMode')
       return undefined;
      },
+     getMultiCanvasesList() {
+      return [
+        {
+          type: 'app.react',
+          name: 'app.react',
+          whenToUse: '做原型，做页面，做应用',
+          content: ''
+        },
+        {
+          type: 'markdown.requirements',
+          name: 'markdown.requirements',
+          whenToUse: '需求分析',
+          content: '需求分析'
+        }
+      ]
+     }
   };
 
   getDesigner(): ReturnType<Context['getDesigner']> {
@@ -62,15 +84,15 @@ class SandboxContext extends Context implements CanvasSandboxContext {
   }
 
   refreshDesigner(_comId: string): void {
-    console.log('refreshDesigner')
-    // TODO：准备或刷新各组件 designer。
+    for (const [componentId, context] of canvasContext.getComponentContexts()) {
+      if (context.component) context.refreshDesigner(componentId);
+    }
   }
 
   private readonly sourceFiles = new CanvasSourceFiles();
 
   getSourceFiles(): ReturnType<Context['getSourceFiles']> {
     const files = canvasContext.getSourceFiles();
-    console.log('[canvas/sandbox] getSourceFiles', files);
     return files;
   }
 

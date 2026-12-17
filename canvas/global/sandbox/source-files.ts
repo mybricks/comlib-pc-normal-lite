@@ -4,10 +4,16 @@ import canvasContext from '../canvasContext';
 
 type File = Parameters<Context['updateSourceFiles']>[0][number];
 
-/** 保存 workspace 的画布清单；组件内的源码始终使用相对路径。 */
+/** 从组件完整路径文件构建临时清单索引，按画布分发文件。 */
 export class CanvasSourceFiles {
-  private get manifests(): Map<string, { id: string; content: string }> {
-    return new Map(Object.entries(canvasContext.getSourceManifests()));
+  private get manifests(): Map<string, { id: string }> {
+    const manifests = new Map<string, { id: string }>();
+    for (const file of canvasContext.getSourceFiles()) {
+      if (file.fileName.endsWith('/canvas.yaml')) {
+        manifests.set(file.fileName, YAML.parse(decodeURIComponent(file.source)));
+      }
+    }
+    return manifests;
   }
 
   private normalize(path: string): string {
@@ -25,7 +31,7 @@ export class CanvasSourceFiles {
       const manifest = manifests.get(`${directory}/canvas.yaml`);
       if (manifest) return {
         context: canvasContext.getComponentContextByCanvasId(manifest.id),
-        fileName: path.slice(directory.length + 1),
+        fileName: path,
       };
       const index = directory.lastIndexOf('/');
       directory = index < 0 ? '' : directory.slice(0, index);
@@ -50,23 +56,16 @@ export class CanvasSourceFiles {
         throw new Error(`文件 ${file.fileName} 缺少有效的画布 ID。`);
       }
       canvasContext.getComponentContextByCanvasId(manifest.id);
-      next.set(file.fileName, { id: manifest.id, content: file.content });
+      next.set(file.fileName, { id: manifest.id });
     }
     const groups = new Map<Context, File[]>();
     for (const file of normalized) {
-      if (file.fileName.endsWith('/canvas.yaml')) continue;
       const { context, fileName } = this.resolve(file.fileName, next);
       const group = groups.get(context) ?? [];
       group.push({ ...file, fileName });
       groups.set(context, group);
     }
     const results = [...groups].map(([context, group]) => context.updateSourceFiles(group, options));
-    if (results.every(result => result.mergeSuccess)) {
-      for (const file of normalized) {
-        if (file.fileName.endsWith('/canvas.yaml') && file.language === 'delete') next.delete(file.fileName);
-      }
-      canvasContext.setSourceManifests(Object.fromEntries(next));
-    }
     return {
       comId: '',
       fileResults: results.flatMap(result => result.fileResults),

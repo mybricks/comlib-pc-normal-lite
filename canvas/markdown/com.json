@@ -1,10 +1,10 @@
 {
-  "title": "Markdown",
+  "title": "现状分析",
   "namespace": "mybricks.basic-comlib.ai-markdown",
   "author": "MyBricks Team",
   "author_name": "MyBricks Team",
   "version": "1.0.0",
-  "description": "Markdown",
+  "description": "现状分析",
   "icon": "./icon.svg",
   "runtime": "./runtime/index.tsx",
   "editors": "./editors/index.ts",

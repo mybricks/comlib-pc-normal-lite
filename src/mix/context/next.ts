@@ -29,6 +29,7 @@ import { updateComponentFiles } from '../agent/vibeCoding/tools/utils/files'
 import type { ComponentFileItem } from '../agent/vibeCoding/tools/utils/files'
 import { findTaskDocumentContent } from '../tasks/notify'
 import { createContextDesigner } from './designer'
+import type { ContextDesigner } from './designer'
 
 const updateFileContent = ({ fileName, files, content }) => {
   const replaceFileName = fileName.replace(/^\//, '')
@@ -81,7 +82,7 @@ export class Context {
     return this.designerService
   }
 
-  getDesigner() {
+  getDesigner(): ContextDesigner {
     return this.getDesignerService().designer
   }
 

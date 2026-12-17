@@ -3,8 +3,11 @@
     "./canvas/mix/com.json",
     "./canvas/markdown/com.json"
   ],
-  "@load": "./canvas/load.ts",
-  "@codeview": "./canvas/codeview",
+  "extensions": {
+    "@load": "./canvas/load.ts",
+    "@codeview": "./canvas/codeview",
+    "@deleteSlot": "./canvas/extensions/deleteSlot"
+  },
   "domain": "",
   "sceneType": "PC",
   "title": "normal-pc-lite-comlib",

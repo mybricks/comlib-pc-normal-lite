@@ -8,35 +8,12 @@ export class CanvasContext {
 
   setComponentDataSource(data: CanvasData): void {
     if (typeof window !== 'undefined') (window as any)._data = data
-    data.sourceManifests ??= {};
     this.data = data;
   }
 
-  getSourceManifests(): NonNullable<CanvasData['sourceManifests']> {
-    return this.data.sourceManifests ?? {};
-  }
-
-  setSourceManifests(manifests: NonNullable<CanvasData['sourceManifests']>): void {
-    this.data.sourceManifests = manifests;
-  }
-
-  /** 源码面板和 sandbox 使用完整路径；组件内部仍使用相对路径。 */
+  /** 直接聚合组件持久化的完整路径文件，不依赖组件 context 初始化。 */
   getSourceFiles(): ReturnType<Context['getSourceFiles']> {
-    const files: ReturnType<Context['getSourceFiles']> = [];
-    for (const [path, manifest] of Object.entries(this.getSourceManifests())) {
-      files.push({ fileName: path, source: encodeURIComponent(manifest.content) });
-      const prefix = path.slice(0, -'canvas.yaml'.length);
-      // const context = this.getComponentContextByCanvasId(manifest.id);
-      // files.push(...context.getSourceFiles().map(file => ({ ...file, fileName: prefix + file.fileName })));
-      const ids = Object.keys(this.data.componentCanvasIds)
-        .filter(id => this.data.componentCanvasIds[id] === manifest.id);
-      if (ids.length !== 1) {
-        throw new Error(`画布 ${manifest.id} 对应 ${ids.length} 个组件，无法确定文件归属。`);
-      }
-      const componentFiles: ReturnType<Context['getSourceFiles']> = this.data.componentDataSources[ids[0]]?.files ?? [];
-      files.push(...componentFiles.map(file => ({ ...file, fileName: prefix + file.fileName })));
-    }
-    return files;
+    return Object.values(this.data.componentDataSources).flatMap(data => data?.files ?? []);
   }
 
   getComponentData(componentId: string): any {
@@ -45,6 +22,13 @@ export class CanvasContext {
 
   setComponentData(componentId: string, data: any): void {
     this.data.componentDataSources[componentId] = data;
+  }
+
+  /** 删除组件的持久化文件、画布映射和共享 context。 */
+  deleteComponent(componentId: string): void {
+    delete this.data.componentDataSources[componentId];
+    delete this.data.componentCanvasIds[componentId];
+    this.componentContexts.delete(componentId);
   }
 
   getComponentContextByCanvasId(canvasId: string): Context {
@@ -60,6 +44,10 @@ export class CanvasContext {
 
   getComponentContext(componentId: string): Context | undefined {
     return this.componentContexts.get(componentId);
+  }
+
+  getComponentContexts(): [string, Context][] {
+    return Array.from(this.componentContexts.entries());
   }
 
   setComponentContext(componentId: string, context: Context): void {
