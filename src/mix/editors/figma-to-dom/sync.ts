@@ -1,4 +1,4 @@
-import context from '../../context';
+import type { Context } from '../../context/next';
 import { parseLess, stringifyLess } from '../../utils/transform/less';
 import { convertHyphenToCamel } from '../../../utils/string';
 import type { FigmaImportItem, FigmaComponentPatch } from '../types';
@@ -268,16 +268,6 @@ function expandNonFlexUpgradeItems(
   }
 
   return [...items, ...additionalItems];
-}
-
-/** Context 上未必挂载 addVersion（版本能力由 sandbox 注入时才有） */
-function safeAddEditorVersion(comId: string): void {
-  const fn = (context as { addVersion?: (id: string, ...args: unknown[]) => void }).addVersion;
-  if (typeof fn === 'function') {
-    try {
-      fn.call(context, comId, 'editor');
-    } catch (e) {}
-  }
 }
 
 function pickPrimaryLessFile(
@@ -1007,6 +997,13 @@ function pickBestCandidate(
   return null;
 }
 
+export type FigmaSyncContext = Pick<Context, 'component' | 'updateFile' | 'saveManualVersion'>;
+
+type SyncData = {
+  files?: Array<{ fileName: string; source?: string }>;
+  styleSource?: string;
+};
+
 type SyncFiles = Array<{ fileName: string; source: string }>;
 type StyleChangesResult = {
   current: SyncFiles;
@@ -1019,16 +1016,16 @@ type StyleChangesResult = {
 function collectStyleChanges(
   comId: string,
   figmaItems: FigmaImportItem[],
-  options?: { rootEl?: Element | null }
+  data: SyncData | undefined,
+  rootEl?: Element | null
 ): StyleChangesResult {
-  const aiComParams = context.component?.params;
-  if (!aiComParams?.data) {
+  if (!data) {
     return { current: [], previous: [], updateFiles: new Set(), actualChangedCount: 0 };
   }
-  const files: Array<{ fileName: string; source: string }> = aiComParams.data.files || [];
+  const files = data.files || [];
 
   // 同步时实时采样当前 less + DOM computed 作为参考快照，不再使用持久化快照
-  const liveBaseline = buildLiveBaseline(files, options?.rootEl ?? null);
+  const liveBaseline = buildLiveBaseline(files, rootEl ?? null);
 
   if (isFigmaSyncAntDebugEnabled()) {
     const antIncoming = figmaItems.filter((it) => {
@@ -1038,7 +1035,7 @@ function collectStyleChanges(
     debugFigmaSyncAnt({
       action: 'sync-start',
       comId,
-      hasRootEl: Boolean(options?.rootEl),
+      hasRootEl: Boolean(rootEl),
       figmaItemCount: figmaItems.length,
       antRelatedIncomingCount: antIncoming.length,
       antIncomingSample: antIncoming.slice(0, 15).map((it) => ({
@@ -1124,8 +1121,8 @@ function collectStyleChanges(
     let targetFileName: string;
 
     if (groupFileName === null) {
-      if (aiComParams.data.styleSource) {
-        sourceContent = decodeURIComponent(aiComParams.data.styleSource);
+      if (data.styleSource) {
+        sourceContent = decodeURIComponent(data.styleSource);
         targetFileName = 'style.less';
       } else {
         const picked = pickPrimaryLessFile(files);
@@ -1785,18 +1782,13 @@ type PropsChangesResult = {
 
 /** 收集 JSX props 变更，不直接写入历史 */
 function collectPropsChanges(
-  comId: string,
-  patches: FigmaComponentPatch[]
+  patches: FigmaComponentPatch[],
+  files: SyncData['files']
 ): PropsChangesResult {
-  if (!Array.isArray(patches) || patches.length === 0) {
+  if (!Array.isArray(patches) || patches.length === 0 || !files) {
     return { current: [], previous: [], updatedFiles: new Set(), changedCount: 0 };
   }
 
-  const aiComParams = context.component?.params;
-  if (!aiComParams?.data?.files) {
-    return { current: [], previous: [], updatedFiles: new Set(), changedCount: 0 };
-  }
-  const files: Array<{ fileName: string; source?: string }> = aiComParams.data.files;
   const jsxFiles = files.filter((f) => /\.(jsx|tsx)$/i.test(f.fileName) && !!f.source);
 
   if (!jsxFiles.length) {
@@ -1856,10 +1848,11 @@ export function syncFromFigmaJson(
   comId: string,
   figmaItems: FigmaImportItem[],
   patches: FigmaComponentPatch[],
-  options?: { rootEl?: Element | null }
+  { context, rootEl }: { context: FigmaSyncContext; rootEl?: Element | null }
 ): number {
-  const styleResult = collectStyleChanges(comId, figmaItems, options);
-  const propsResult = collectPropsChanges(comId, patches);
+  const data: SyncData | undefined = context.component?.params?.data;
+  const styleResult = collectStyleChanges(comId, figmaItems, data, rootEl);
+  const propsResult = collectPropsChanges(patches, data?.files);
 
   const allCurrent = [...styleResult.current, ...propsResult.current];
   const allPrevious = [...styleResult.previous, ...propsResult.previous];

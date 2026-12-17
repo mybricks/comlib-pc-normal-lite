@@ -1,11 +1,13 @@
-import { config } from '../../context';
+import config from '../../context/config';
+import type { Context } from '../../context/next';
 import { syncFromFigmaJson } from '../figma-to-dom/sync';
+import type { FigmaSyncContext } from '../figma-to-dom/sync';
 import type { Props, FigmaComponentPatch, FigmaImportItem } from '../types';
 import { ensureGuiCard, getGuiCardField, setGuiCardField } from './guiCard';
 import lang from './i18n';
 
 export interface PagePanelProps extends Props {
-  context: Pick<typeof import('../../context').default, 'getCanvasList'>;
+  context: Pick<Context, 'getCanvasList'> & FigmaSyncContext;
 }
 
 export function buildPagePanel(props: PagePanelProps) {
@@ -142,7 +144,7 @@ export function buildPagePanel(props: PagePanelProps) {
                       componentPatches?: FigmaComponentPatch[],
                       rootEl?: Element | null
                     ) => {
-                      return syncFromFigmaJson(comId, items, componentPatches || [], { rootEl: rootEl ?? null });
+                      return syncFromFigmaJson(comId, items, componentPatches || [], { context, rootEl });
                     },
                   };
                 },

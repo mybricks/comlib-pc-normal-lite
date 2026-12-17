@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import ts from 'typescript'
+import lessCompiler from 'less'
 import { createSourceLoader, projectRoot } from './helpers/source-loader.mjs'
 
 function setup() {
@@ -221,4 +222,59 @@ test('现有任务适配入口继续导出同一 store 和 host 工厂', () => {
   assert.equal(legacy.createEditorTasksHost, adapter.createEditorTasksHost)
   assert.equal(legacy.createMyBricksHost, adapter.createMyBricksHost)
   assert.deepEqual(calls, [{ context }])
+})
+
+test('页面面板的 Figma 同步及撤销重做使用发起同步的 context', t => {
+  const oldWindow = globalThis.window
+  globalThis.window = { less: lessCompiler }
+  t.after(() => { if (oldWindow === undefined) delete globalThis.window; else globalThis.window = oldWindow })
+  const overrides = new Map([
+    [resolve(projectRoot, 'src/mix/context/config.ts'), () => ({ default: { getFrontendMode: () => 'default' } })],
+    [resolve(projectRoot, 'src/mix/global-context.ts'), () => ({ default: { events: { on() {} } } })],
+  ])
+  for (const name of ['index.ts', 'next.ts']) {
+    overrides.set(resolve(projectRoot, 'src/mix/context', name), () => assert.fail(`Unexpected context singleton: ${name}`))
+  }
+  const load = createSourceLoader(overrides)
+  const { buildPagePanel } = load(resolve(projectRoot, 'src/mix/editors/configs/pagePanel.tsx'))
+  const { undoRedoManager } = load(resolve(projectRoot, 'src/mix/editors/undoRedo.ts'))
+  const a = instance('a'), b = instance('b')
+  const less = '.button { color: red; }'
+  const jsx = '<Button type="primary" />'
+  function figmaFor(inst) {
+    inst.context.getCanvasList = () => [inst.props.id]
+    inst.data.files = [
+      { fileName: 'index.less', source: encodeURIComponent(less) },
+      { fileName: 'index.tsx', source: encodeURIComponent(jsx) },
+    ]
+    const category = {}
+    buildPagePanel(inst.props).items({ focusArea: { dataset: {} } }, category)
+    return category.items[0].items[0].value.get()
+  }
+  const fa = figmaFor(a), fb = figmaFor(b)
+  const item = color => ({ selectors: ['.button'], value: { color } })
+  const patch = { component: 'Button', props: { type: 'dashed' }, meta: { fileJsx: 'index.tsx', jsxStart: 0 } }
+  assert.deepEqual(fa.getCanvasList(), ['a'])
+  assert.deepEqual(fb.getCanvasList(), ['b'])
+  assert.equal(fb.onSync([]), 0)
+  assert.deepEqual(b.calls, [])
+  assert.equal(fa.onSync([item('blue')], [patch]), 2)
+  assert.equal(fb.onSync([item('green')]), 1)
+  const initialA = a.calls.slice()
+  assert.match(initialA[0][1].content, /color:\s*blue/)
+  assert.match(initialA[1][1].content, /type="dashed"/)
+  assert.deepEqual(initialA[2], ['manual', ['index.less', 'index.tsx']])
+  undoRedoManager.undo()
+  assert.deepEqual(a.calls, initialA)
+  assert.deepEqual(b.calls[2], ['file', { fileName: 'index.less', content: less, type: undefined, updateSource: 'undo' }])
+  undoRedoManager.undo()
+  assert.deepEqual(a.calls.slice(3), [
+    ['file', { fileName: 'index.less', content: less, type: undefined, updateSource: 'undo' }],
+    ['file', { fileName: 'index.tsx', content: jsx, type: undefined, updateSource: 'undo' }],
+    ['manual', ['index.less', 'index.tsx']],
+  ])
+  undoRedoManager.redo()
+  assert.deepEqual(a.calls.slice(6), initialA)
+  undoRedoManager.redo()
+  assert.deepEqual(b.calls.slice(4), b.calls.slice(0, 2))
 })

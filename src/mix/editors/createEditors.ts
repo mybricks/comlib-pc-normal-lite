@@ -1,7 +1,7 @@
 import type { Props, Actions } from './types';
 import type { StyleContextProps } from './style/context';
 import type { buildExportCodeConfig, ExportCodeProps } from './configs/exportCode';
-import type { buildPagePanel } from './configs/pagePanel';
+import type { buildPagePanel, PagePanelProps } from './configs/pagePanel';
 import type { buildGuiCardPromptItems } from './configs/guiCard';
 import type { buildHooks, HooksProps } from './hooks';
 import type { genStyleValue, genSvgResizer } from './styleProxy';
@@ -17,7 +17,7 @@ import type getLocalIframeEditors from '../../platforms/local-iframe/editors'
 import { getClosestDomLoc, escapeCssAttributeValue } from '../../helpers/dom';
 
 export interface EditorsDependencies {
-  context: ExportCodeProps['context'] & HooksProps['context'] & StyleContextProps['context'] & SetSegmentProps['context'] & {
+  context: ExportCodeProps['context'] & HooksProps['context'] & StyleContextProps['context'] & SetSegmentProps['context'] & PagePanelProps['context'] & {
     setComponent: (component: { params: Props; actions: Actions }) => void;
   };
   getFrontendMode: () => string;
