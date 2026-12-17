@@ -683,7 +683,7 @@ export class Context {
   async saveManualVersion(updateFiles: string[]): Promise<void> {
     if (!await globalContext.syncManualFilesToRemoteFs(
       updateFiles,
-      this.component?.params?.data?.files ?? [],
+      this.getSourceFiles(),
       undoRedoManager.getBranchInitialFiles(),
     )) return
     this.saveVisualEditVersion(updateFiles, 'manual')
@@ -698,8 +698,7 @@ export class Context {
     const history = globalContext.history
     if (!history) return;
 
-    const data = this.component!.params?.data;
-    const files = (data?.files ?? [])
+    const files = this.getSourceFiles()
       .filter((f: any) => f.source)
       .map((f: any) => ({
         path: f.fileName,

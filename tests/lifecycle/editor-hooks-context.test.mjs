@@ -75,7 +75,7 @@ function instance(id) {
   return { context, props, data, calls, listeners }
 }
 
-const servicesFor = hooks => hooks['@lowcode'].render({}, {}).props.services
+const servicesFor = hooks => hooks['@lowcode'].render({ model: { runtime: { id: 'test-view' } }, data: { files: [] } }, {}).props.services
 
 test('hooks 使用各自 context 分发事件、调试环境、页面修改和文档审计', async () => {
   const env = setup()

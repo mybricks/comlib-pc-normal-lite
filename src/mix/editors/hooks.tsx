@@ -57,6 +57,9 @@ import {
 function createLowcodeViewServices(context: HooksProps['context']): LowcodeViewServices {
   const { createMyBricksHost } = createEditorTasksAdapter({ context });
   return {
+    canGetAgentSandbox: () => globalContext.canGetAgentSandbox,
+    getAgentSandbox: () => globalContext.getAgentSandbox(),
+    sendToAgent: (params, options) => globalContext.sendToAgent(params, options),
     subscribeReady: listener => globalContext.events.on('lowcodeViewReady', () => listener()),
     subscribeVibing: listener => globalContext.events.on('vibing', listener),
     subscribeDebugState: listener => globalContext.lowcodeViewStateEvents.on('change', () => listener(), false),
@@ -136,7 +139,12 @@ export function buildHooks(props: HooksProps) {
     '@lowcode': {
       render(params: any, plugins: any) {
         globalContext.plugins = plugins;
-        return <LowcodeView {...params} services={lowcodeViewServices} />;
+        return <LowcodeView
+          id={params.model.runtime.id}
+          getFiles={() => params.data.files ?? []}
+          getTaskVersionIds={() => params.data.taskVersionIds}
+          services={lowcodeViewServices}
+        />;
       },
       useCSS() {
         function transform(ns) {

@@ -38,8 +38,17 @@ export interface LowcodeViewState {
   logIdCounter: number;
 }
 
+export interface LowcodeViewSandbox {
+  files: {
+    writeFiles: (files: Array<{ path: string; content: string }>) => Promise<unknown>;
+  };
+}
+
 export interface LowcodeViewServices extends VersionServices {
-  createTaskPanelHost: ReturnType<typeof createEditorTasksAdapter>['createMyBricksHost'];
+  canGetAgentSandbox: () => boolean;
+  getAgentSandbox: () => LowcodeViewSandbox | Promise<LowcodeViewSandbox>;
+  sendToAgent: (params: Record<string, any>, options?: Record<string, any>) => any;
+  createTaskPanelHost?: ReturnType<typeof createEditorTasksAdapter>['createMyBricksHost'];
   subscribeReady?: Subscribe<void>;
   subscribeDebugState: Subscribe<void>;
   getDebugState: () => { isDebugging: boolean; bottomTab: BottomTab; logs: LogMessage[] };

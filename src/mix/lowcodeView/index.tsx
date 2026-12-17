@@ -1,4 +1,3 @@
-import globalContext from '../global-context'
 import React, { useState, useMemo, useCallback, useRef, useEffect } from "react";
 import Editor, { HandlerType, Monaco, StandaloneCodeEditor } from "@mybricks/coder/dist/umd";
 import type { LowcodeViewServices } from "./types";
@@ -33,15 +32,19 @@ const CODEEDITOR_LOADER_CONFIG = isVsCode ? VSCODE_CODEEDITOR_LOADER_CONFIG : un
 
 export interface LowcodeViewProps {
   services: LowcodeViewServices;
-  data: any;
-  model: any;
+  /** 挂载期间保持不变的实例标识。 */
+  id: string;
+  /** 在渲染期间读取宿主响应式数据，也可组合多个实例的文件。 */
+  getFiles: () => LowcodeFile[];
+  tasksEnabled?: boolean;
+  getTaskVersionIds?: () => Record<string, string> | undefined;
 }
 
 export const lowcodeViewEvents = new Events<{
   'viewCode': {fileName: string, codeLine?: [number, number]};
 }>();
 
-type LowcodeFile = { fileName: string; source: string; compiled?: string };
+export type LowcodeFile = { fileName: string; source: string; compiled?: string };
 type SelectFile = { path: string, source: string, fileName: string };
 type ContextMenuState = {
   x: number;
@@ -231,14 +234,13 @@ export function LowcodeView(params: LowcodeViewProps) {
   const [modifiedContent, setModifiedContent] = useState<Record<string, string>>({});
   const [hasBranchHistory, setHasBranchHistory] = useState(() => undoRedoManager.hasBranchHistory());
   const [isVibing, setIsVibing] = useState(false);
-  const componentId = params.model?.runtime?.id;
+  const componentId = params.id;
   const [, updateDomainPanel] = useState(0);
   useEffect(() => subscribeDomainPanels(() => updateDomainPanel(value => value + 1)), []);
   const domainPanel = componentId ? getDomainPanel(componentId) : undefined;
 
-  // 兼容老版本数据：data.files 不存在时，从旧字段迁移
-  const data = params.data;
-  const files: LowcodeFile[] = data.files ?? [];
+  const files = params.getFiles();
+  const taskVersionIds = params.getTaskVersionIds?.();
 
   const [selectFile, setSelectFile] = useState<SelectFile | null>(null);
   const [treeExpandIds, setTreeExpandIds] = useState<string[]>([]);
@@ -290,9 +292,11 @@ export function LowcodeView(params: LowcodeViewProps) {
     return overview ? safeDecodeSource(overview.source) : null;
   }, [filesKey]);
   const pluginNames: string[] = (window as any)._sandbox_?.config?.pluginNames ?? [];
-  const hasTaskPanel = (pluginNames.includes('task-first') || pluginNames.includes('task-overview'))
+  const hasTaskPanel = params.tasksEnabled !== false && !!services.createTaskPanelHost && (pluginNames.includes('task-first') || pluginNames.includes('task-overview'))
     && (overviewContent !== null || hasTasks(taskContent));
-  useEffect(() => services.setTasksContent(taskContent), [taskContent, services]);
+  useEffect(() => {
+    if (params.tasksEnabled !== false) services.setTasksContent(taskContent);
+  }, [taskContent, services, params.tasksEnabled]);
   const hasAutoSelectedTaskRef = useRef(false);
   useEffect(() => {
     hasAutoSelectedTaskRef.current = false;
@@ -428,7 +432,7 @@ export function LowcodeView(params: LowcodeViewProps) {
       // 切到runtime代码
       // setSelectedFileName("runtime.jsx");
       setBottomTab('source');
-      const file = files.find(f => f.fileName === fileName)
+      const file = filesRef.current.find(f => f.fileName === fileName)
 
       if (!file) {
         return
@@ -743,8 +747,8 @@ export function LowcodeView(params: LowcodeViewProps) {
 
   const saveManualFiles = async (files: Array<{ path: string; content: string }>) => {
 
-    if (!globalContext.canGetAgentSandbox) throw new Error('Agent sandbox is unavailable')
-    const sandbox = await globalContext.getAgentSandbox()
+    if (!services.canGetAgentSandbox()) throw new Error('Agent sandbox is unavailable')
+    const sandbox = await services.getAgentSandbox()
     await sandbox.files.writeFiles(files)
     services.saveVisualEditVersion(files.map((file) => file.path), 'manual')
   }
@@ -756,7 +760,6 @@ export function LowcodeView(params: LowcodeViewProps) {
     const dirtyFileNames = Object.keys(modifiedContent);
     if (dirtyFileNames.length === 0) return;
 
-    const comId = params.model.runtime.id;
     const filesMap = files.reduce((acc, f) => { acc[f.fileName] = f; return acc; }, {} as Record<string, typeof files[0]>);
 
     // 快照当前所有未保存内容，避免异步过程中被覆盖
@@ -808,7 +811,7 @@ export function LowcodeView(params: LowcodeViewProps) {
     } catch (error) {
       onError(error)
     }
-  }, [modifiedContent, params.model, files]);
+  }, [modifiedContent, services, files]);
 
   // 当存在任意未保存文件时，保存按钮可用
   const hasUnsavedChanges = Object.keys(modifiedContent).length > 0;
@@ -1147,7 +1150,7 @@ export function LowcodeView(params: LowcodeViewProps) {
         <div className={css['lowcode-view']} style={{ display: bottomTab === 'console' ? 'flex' : 'none' }}>
           <ConsoleLogPanel
             logs={consoleLogs}
-            sendToAgent={globalContext.sendToAgent}
+            sendToAgent={services.sendToAgent}
           />
         </div>
       )}
@@ -1160,13 +1163,13 @@ export function LowcodeView(params: LowcodeViewProps) {
             isVibing={hasBranchHistory || isVibing}
             allowDelete
             canRevert={(task) => Boolean(
-              task.id && data.taskVersionIds?.[task.id]
+              task.id && taskVersionIds?.[task.id]
             )}
             onRevert={(task) => {
               const latestVersion = services.getVersion()?.list[0];
               if (undoRedoManager.hasBranchHistory() || isVibing || !latestVersion) return true;
 
-              const versionId = task.id ? data.taskVersionIds?.[task.id] : undefined;
+              const versionId = task.id ? taskVersionIds?.[task.id] : undefined;
               if (!versionId) return false;
 
               const rollback = services.rollback;
@@ -1182,9 +1185,9 @@ export function LowcodeView(params: LowcodeViewProps) {
               });
               return true;
             }}
-            host={services.createTaskPanelHost(async (file, previousFile) => {
+            host={services.createTaskPanelHost!(async (file, previousFile) => {
 
-              if (!componentId || !globalContext.canGetAgentSandbox) return
+              if (!componentId || !services.canGetAgentSandbox()) return
               let pending: Promise<void> | undefined
               undoRedoManager.execute({
                 execute() {

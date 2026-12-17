@@ -9,6 +9,8 @@ export interface CanvasData {
   componentCanvasIds: Record<string, string>;
   /** key：组件 ID；value：组件 data 数据源。 */
   componentDataSources: Record<string, any>;
+  /** 完整清单路径及原始内容，持久化目录与画布的对应关系。 */
+  sourceManifests?: Record<string, { id: string; content: string }>;
   /** 响应式对象允许按需扩展其他字段。 */
   [key: string]: any;
 }

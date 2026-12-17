@@ -1,4 +1,8 @@
-import React, { useEffect } from 'react'
+import React, { useEffect, useMemo } from 'react'
+import LowcodeView from '../../src/mix/lowcodeView'
+import canvasContext from '../global/canvasContext'
+import globalContext from '../../src/mix/global-context'
+import { createCanvasLowcodeViewServices } from './services'
 
 import lowcodeViewCss from '../../src/mix/lowcodeView/index.lazy.less'
 import consoleViewCss from '../../src/mix/lowcodeView/console/index.lazy.less'
@@ -109,15 +113,36 @@ function useCSS() {
   ]
 }
 
-export default function CodeView(params) {
+interface CodeViewParams {
+  id?: string
+  aiService: {
+    focus: (params: any) => any
+    renderMessageBox: (params: any) => any
+    request: (params: any) => any
+  }
+  showAIDialog: (params: any) => any
+  useCSS: (params: any) => any
+}
+
+export default function CodeView(params: CodeViewParams) {
   return <CodeViewPanel {...params} />
 }
 
-function CodeViewPanel(params) {
+function CodeViewPanel(params: CodeViewParams) {
+
+  const services = useMemo(() => createCanvasLowcodeViewServices(), [])
+
+  // codeview 的宿主将原 plugins 参数平铺传入。
+  globalContext.plugins = params
 
   useEffect(() => {
     params.useCSS(useCSS())
   }, [params.useCSS])
 
-  return <div>lowcodeview</div>
+  return <LowcodeView
+    id={params.id ?? 'canvas-codeview'}
+    getFiles={() => canvasContext.getSourceFiles()}
+    services={services}
+    tasksEnabled={false}
+  />
 }

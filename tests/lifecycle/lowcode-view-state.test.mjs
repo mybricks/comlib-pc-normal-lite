@@ -106,3 +106,29 @@ test('组件调试事件和手动版本保存桥接到同一全局面板', async
   assert.equal(records[0].id, record.id)
   assert.equal(pending.length, 1)
 })
+
+test('聚合 context 保存手动版本时使用全部源码，不读取占位 component data', async t => {
+  const h = await createLifecycle(t)
+  const files = [
+    { fileName: 'home/index.tsx', source: encodeURIComponent('首页') },
+    { fileName: 'about/index.tsx', source: encodeURIComponent('关于') },
+  ]
+  h.context.getSourceFiles = () => files
+  const pending = [], snapshots = [], syncs = []
+  h.globalContext.history = {
+    async addVersion(record, snapshot) { snapshots.push(snapshot) },
+    async updateVersion() {},
+  }
+  h.globalContext.version = { total: 0, addPromiseTask: task => pending.push(task) }
+  h.globalContext.syncManualFilesToRemoteFs = async (names, snapshot) => {
+    syncs.push(snapshot)
+    return true
+  }
+  await h.context.saveManualVersion(['home/index.tsx'])
+  assert.equal(syncs[0], files)
+  await pending[0]()
+  assert.deepEqual(snapshots[0], [
+    { path: 'home/index.tsx', content: '首页' },
+    { path: 'about/index.tsx', content: '关于' },
+  ])
+})

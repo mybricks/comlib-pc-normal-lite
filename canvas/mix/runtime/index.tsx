@@ -1,19 +1,11 @@
 import React, { useLayoutEffect, useState } from 'react'
 import Runtime from '../../../src/mix/runtime'
 import RuntimeEditView from '../../../src/mix/runtime.edit.view'
-import { Context, config } from '../../../src/mix/context'
-import canvasContext from '../../global/canvasContext'
+import config from '../../../src/mix/context/config'
+import { getMixContext, getMixProps } from '../context'
 
 export default function CanvasRuntime(props: any) {
-  console.log("runtime")
-  let context = canvasContext.getComponentContext(props.id)
-  if (!context) {
-    context = new Context()
-    canvasContext.setComponentContext(props.id, context)
-  }
-  if (!canvasContext.getComponentData(props.id)) {
-    canvasContext.setComponentData(props.id, props.data)
-  }
+  const context = getMixContext(props)
 
   const [ready, setReady] = useState(!!context.component)
 
@@ -23,12 +15,10 @@ export default function CanvasRuntime(props: any) {
     return cancel
   }, [context])
 
-  console.log('入参', { ...props, data: canvasContext.getComponentData(props.id) })
-
   return ready ? (
     <RuntimeEditView
       runtimeComponent={Runtime}
-      runtimeProps={{ ...props, data: canvasContext.getComponentData(props.id) }}
+      runtimeProps={getMixProps(props)}
       context={context}
       config={config}
     />

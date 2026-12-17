@@ -1,3 +1,5 @@
+import { CanvasSourceFiles } from './source-files';
+import canvasContext from '../canvasContext';
 import globalContext from '../../../src/mix/global-context';
 import { Context } from '../../../src/mix/context/next';
 import { Events } from '../../../src/utils/events';
@@ -64,34 +66,26 @@ class SandboxContext extends Context implements CanvasSandboxContext {
     // TODO：准备或刷新各组件 designer。
   }
 
+  private readonly sourceFiles = new CanvasSourceFiles();
+
   getSourceFiles(): ReturnType<Context['getSourceFiles']> {
-    console.log('getSourceFiles')
-    // TODO：聚合各组件源码。
-    return [];
+    const files = canvasContext.getSourceFiles();
+    console.log('[canvas/sandbox] getSourceFiles', files);
+    return files;
   }
 
   getSourceSnapshot(): ReturnType<Context['getSourceSnapshot']> {
-    console.log('getSourceSnapshot')
-    // TODO：获取画布范围的源码快照。
-    return new Map();
+    return new Map(this.getSourceFiles().map(file => [file.fileName, file.source]));
   }
 
-  updateSourceFiles(files: Parameters<Context['updateSourceFiles']>): ReturnType<Context['updateSourceFiles']> {
-    console.log('updateSourceFiles', files)
-    // TODO：按文件归属分发批量写入。
-    throw new Error('画布 context 的批量文件写入尚未实现。');
+  updateSourceFiles(...args: Parameters<Context['updateSourceFiles']>): ReturnType<Context['updateSourceFiles']> {
+    console.log('[canvas/sandbox] updateSourceFiles', ...args);
+    return this.sourceFiles.updateSourceFiles(...args);
   }
 
-  updateFile(file: Parameters<Context['updateFile']>): void {
-    console.log('updateFile', file)
-    // TODO：将更新分发给对应组件。
-    throw new Error('画布 context 的文件更新尚未实现。');
-  }
-
-  async saveManualVersion(..._args: Parameters<Context['saveManualVersion']>): Promise<void> {
-    console.log('saveManualVersion', _args)
-    // TODO：保存画布范围的手动版本。
-    throw new Error('画布 context 的手动版本保存尚未实现。');
+  updateFile(...args: Parameters<Context['updateFile']>): void {
+    console.log('[canvas/sandbox] updateFile', ...args);
+    this.sourceFiles.updateFile(...args);
   }
 
   getCanvasList(): ReturnType<Context['getCanvasList']> {
@@ -106,6 +100,12 @@ class SandboxContext extends Context implements CanvasSandboxContext {
   }
 }
 
+let context: SandboxContext | undefined;
+
+export function getCanvasSandboxContext(): SandboxContext {
+  return context ??= new SandboxContext();
+}
+
 let sandbox: ReturnType<typeof createContextSandbox> | undefined;
 let registrationId: string | undefined;
 
@@ -113,7 +113,7 @@ let registrationId: string | undefined;
 export function registerSandbox(): Promise<void> {
   if (!sandbox) {
     registrationId = globalContext.agentId;
-    sandbox = createContextSandbox({ context: new SandboxContext(), tasksEnabled: false });
+    sandbox = createContextSandbox({ context: getCanvasSandboxContext(), tasksEnabled: false });
   }
   return sandbox.registerSandbox(registrationId!);
 }

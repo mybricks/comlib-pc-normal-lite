@@ -43,7 +43,7 @@ export async function createLifecycle(t) {
   const override = (path, factory) => overrides.set(resolve(projectRoot, path), factory)
   override('src/mix/context/config.ts', () => ({ default: config, DYNAMIC_MODULE: Symbol.for('lifecycle.dynamic') }))
   override('src/mix/context/index.ts', () => ({ default: context, config }))
-  override('src/mix/editors/undoRedo.ts', () => ({ undoRedoManager: { hasBranchHistory: () => false, setFileSnapshotProvider() {} } }))
+  override('src/mix/editors/undoRedo.ts', () => ({ undoRedoManager: { hasBranchHistory: () => false, getBranchInitialFiles: () => undefined, setFileSnapshotProvider() {} } }))
   override('src/mix/eslint/monaco-language-service.ts', () => ({ getLowcodeViewStoreDatasource: () => [] }))
   override('src/mix/availableLibraries/index.ts', () => ({
     getEffectiveLibraries: () => [],
