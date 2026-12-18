@@ -148,10 +148,26 @@ interface LoadCssParams {
   css: Css
   dependencies: Dependencies
 }
+// 根据组件实际读到的类名，判断 Less 更新后是否需要重新执行依赖它的 JS/JSX。
+//
+// 例：把 padding-left: var(--space) 改成 24px，会重新编译整份 Less 文件，重新生成类名对照表 classMap。
+// 重新生成的表可能少了 { 'ant-spin-container': 'ant-spin-container' } 这一项。
+// padding 和 ant-spin-container 没有直接的业务关联，只是在同一次整份文件编译中，样式值和对照表都变了。
+//
+// 但“表变了”不一定代表“组件用的类名变了”：下方代理按 classMap[key] || key 读取，找不到就用原名。
+// 有这一项：styles['ant-spin-container'] 查到 'ant-spin-container'。
+// 没有这一项：styles['ant-spin-container'] 找不到映射，仍返回原名 'ant-spin-container'。
+// 两次结果一样，无需因此重建界面。若仅因表的条目减少就重载 JSX，会重建 DOM，
+// 样式面板仍拿着被拆掉的旧节点，便会出现刚改成固定值又闪回变量的现象。
+//
+// 因此比较规则是：用与代理相同的规则查询前后两张表，只有查出的类名不同，才需要重载 JS/JSX；
+// 类名相同则继续更新 CSS，避免无意义的 DOM 重建。合并两张表的 key，保证新增和删除的项都会比较。
+// 范围：所有 Less 更新及其 Less 依赖传播，不限于 padding；只改变“表变了但查出的类名没变”的判断。
+// 例如 { workspace: 'page--workspace' } 变成 {}，styles.workspace 从 'page--workspace' 变成 'workspace'，
+// 实际类名确实改变，仍按原流程重载依赖它的 JS/JSX。
 const sameClassMap = (previous: Record<string, string> = {}, next: Record<string, string> = {}) => {
-  const keys = Object.keys(previous)
-  return keys.length === Object.keys(next).length && keys.every(key =>
-    Object.prototype.hasOwnProperty.call(next, key) && previous[key] === next[key])
+  const keys = new Set([...Object.keys(previous), ...Object.keys(next)])
+  return Array.from(keys).every(key => (previous[key] || key) === (next[key] || key))
 }
 
 const loadCssModule = (params: LoadCssParams) => {
