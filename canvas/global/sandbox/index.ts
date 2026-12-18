@@ -63,23 +63,22 @@ class SandboxContext extends Context implements CanvasSandboxContext {
      getMultiCanvasesList() {
       return [
         {
-          type: 'app.react',
-          name: 'app.react',
-          whenToUse: '做原型，做页面，做应用',
+          type: 'app.prototype',
+          name: 'app.prototype',
+          whenToUse: '做原型页面',
           content: ''
         },
         {
-          type: 'markdown.requirements',
-          name: 'markdown.requirements',
-          whenToUse: '需求分析',
-          content: '需求分析'
+          type: 'markdown.status-quo-analysis',
+          name: 'markdown.status-quo-analysis',
+          whenToUse: '现状分析',
+          content: '现状分析'
         }
       ]
      }
   };
 
   getDesigner(): ReturnType<Context['getDesigner']> {
-    console.log('getDesigner')
     return this.canvasDesigner;
   }
 
@@ -101,12 +100,12 @@ class SandboxContext extends Context implements CanvasSandboxContext {
   }
 
   updateSourceFiles(...args: Parameters<Context['updateSourceFiles']>): ReturnType<Context['updateSourceFiles']> {
-    console.log('[canvas/sandbox] updateSourceFiles', ...args);
+    console.log('[canvas/sandbox] updateSourceFiles', ...args[0]);
     return this.sourceFiles.updateSourceFiles(...args);
   }
 
   updateFile(...args: Parameters<Context['updateFile']>): void {
-    console.log('[canvas/sandbox] updateFile', ...args);
+    console.log('[canvas/sandbox] updateFile', args[0]);
     this.sourceFiles.updateFile(...args);
   }
 

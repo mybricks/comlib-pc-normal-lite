@@ -28,7 +28,7 @@ test('canvas designer 聚合组件状态，保持顺序并动态读取 designer'
   })
   const pending = designer.exportDesignerToMessage()
   finishFirst('A 状态')
-  assert.equal(await pending, '# 节点 a\n\nA 状态\n\n# 节点 b\n\nB 状态')
+  assert.equal(await pending, '# Canvas a\n\nA 状态\n\n# Canvas b\n\nB 状态')
   registry.setComponentContext('a', {
     getDesigner: () => ({ exportDesignerToMessage: async () => '最新状态' }),
   })
@@ -252,8 +252,35 @@ test('canvas 文件按清单 ID 分发，后续更新保留归属且读回带目
   assert.deepEqual(router.getSourceFiles().map(f => f.fileName).sort(), ['hello/canvas.yaml', 'test/canvas.yaml', 'test/pages/Home/index.tsx'])
   assert.throws(() => router.updateFile({ fileName: 'unknown/index.tsx' }), /canvas.yaml/)
   assert.throws(() => router.updateFile({ fileName: 'test/../hello/index.tsx' }), /无效/)
+  for (const fileName of ['/', './', '../', 'index.tsx', '/test/index.tsx', './test/index.tsx', '../test/index.tsx', 'test//index.tsx', 'test/./index.tsx', 'test/', 'test\\index.tsx', 'C:/test/index.tsx']) {
+    assert.throws(() => router.updateFile({ fileName }), /无效/)
+    assert.throws(() => router.updateSourceFiles([{ fileName, content: '', language: 'write' }]), /无效/)
+  }
+  // 子目录同名文件无需合法 YAML，也不参与文件归属。
+  router.updateSourceFiles([{ fileName: 'test/nested/canvas.yaml', content: '[invalid yaml', language: 'write' }])
+  router.updateFile({ fileName: 'test/nested/index.tsx', content: 'nested' })
+  assert.equal(singles.at(-1).id, 'a')
+  router.updateSourceFiles([
+    { fileName: 'test/nested/canvas.yaml', content: 'before', language: 'before' },
+    { fileName: 'test/nested/canvas.yaml', content: 'after', language: 'after' },
+  ])
+  router.updateFile({ fileName: 'test/nested/canvas.yaml', content: 'ordinary', type: 'update' })
+  assert.equal(singles.at(-1).file.content, 'ordinary')
+  router.updateFile({ fileName: 'test/nested/canvas.yaml', type: 'delete' })
+  assert.equal(singles.at(-1).file.type, 'delete')
+  assert.throws(() => router.updateSourceFiles([{ fileName: 'test/canvas.yaml', content: 'id: invalid', language: 'write' }]), /画布 ID/)
+  assert.throws(() => router.updateSourceFiles([{ fileName: 'test/canvas.yaml', content: '', language: 'before' }]), /完整写入/)
   registry.setComponentDataSource({ componentCanvasIds: { a: 'u_abc12', b: 'u_abc12' }, componentDataSources: { a: { files: router.getSourceFiles() } } })
   assert.throws(() => router.updateFile({ fileName: 'test/index.tsx' }), /2 个组件/)
+})
+
+test('canvas 清单识别仅匹配第一层目录，入口查找跳过嵌套同名文件', () => {
+  const { isCanvasManifest } = createSourceLoader(new Map())(resolve(projectRoot, 'canvas/global/source-path.ts'))
+  const files = ['home/nested/canvas.yaml', 'home/canvas.yaml']
+  assert.equal(files.find(isCanvasManifest), 'home/canvas.yaml')
+  for (const path of ['canvas.yaml', 'home/nested/canvas.yaml', '/home/canvas.yaml']) {
+    assert.equal(isCanvasManifest(path), false)
+  }
 })
 
 test('markdown 编辑器注册共享 context，sandbox 按画布分发 Markdown 文件', () => {

@@ -3,6 +3,7 @@ import Runtime from '../../../src/mix/runtime'
 import RuntimeEditView from '../../../src/mix/runtime.edit.view'
 import config from '../../../src/mix/context/config'
 import { getMixContext, getMixProps } from '../context'
+import { isCanvasManifest } from '../../global/source-path'
 
 export default function CanvasRuntime(props: any) {
   const context = getMixContext(props)
@@ -12,7 +13,7 @@ export default function CanvasRuntime(props: any) {
     const canvasConfig = Object.create(config)
     canvasConfig.getEntryFile = () => {
       const entryFile = config.getEntryFile()
-      const manifest = runtimeProps.data.files.find((file) => file.fileName.endsWith('/canvas.yaml'))
+      const manifest = runtimeProps.data.files.find((file) => isCanvasManifest(file.fileName))
       if (!manifest) return entryFile
 
       const directory = manifest.fileName.slice(0, -'canvas.yaml'.length)

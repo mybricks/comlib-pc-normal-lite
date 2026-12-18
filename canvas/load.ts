@@ -13,11 +13,25 @@ export interface CanvasData {
   [key: string]: any;
 }
 
-interface LoadParams {
+export interface LoadParams {
   data: Partial<CanvasData>;
   apiSet: {
-    createSlot: () => void
-    deleteSlot: () => void
+    /**
+     * app.prototype 对应 type: 'page', comNS: 'mybricks.basic-comlib.ai-mix',
+     * markdown.status-quo-analysis 对应 type: 'markdown', comNS: 'mybricks.basic-comlib.ai-markdown',
+     */
+    createSlot: (params: {
+      type: 'page' | 'markdown',
+      comNS: 'mybricks.basic-comlib.ai-mix' | 'mybricks.basic-comlib.ai-markdown',
+      /** 可以从 canvas.yaml 的 title 取 */
+      title: string
+    }) => { comId: string }
+    /**
+     * 删除组件
+     */
+    deleteSlot: (params: {
+      comId: string
+    }) => void
   }
 }
 
@@ -28,11 +42,13 @@ export default function(params: LoadParams) {
   data.componentDataSources ??= {};
   canvasContext.setComponentDataSource(data as CanvasData);
 
-  // params.apiSet.createSlot({
+  // const res = params.apiSet.createSlot({
   //   type: 'page',
   //   comNS: 'mybricks.basic-comlib.ai-mix',
   //   title: '未命名'
   // })
+
+  // console.log('res', res)
 
   return registerSandbox();
 }

@@ -1,6 +1,7 @@
 import YAML from 'yaml';
 import type { Context } from '../../../src/mix/context/next';
 import canvasContext from '../canvasContext';
+import { isCanvasManifest } from '../source-path';
 
 type File = Parameters<Context['updateSourceFiles']>[0][number];
 
@@ -9,7 +10,7 @@ export class CanvasSourceFiles {
   private get manifests(): Map<string, { id: string }> {
     const manifests = new Map<string, { id: string }>();
     for (const file of canvasContext.getSourceFiles()) {
-      if (file.fileName.endsWith('/canvas.yaml')) {
+      if (isCanvasManifest(file.fileName)) {
         manifests.set(file.fileName, YAML.parse(decodeURIComponent(file.source)));
       }
     }
@@ -18,24 +19,20 @@ export class CanvasSourceFiles {
 
   private normalize(path: string): string {
     if (typeof path !== 'string') throw new Error('文件路径不能为空。');
-    const parts = path.replace(/\\/g, '/').replace(/^\.\//, '').split('/');
-    if (parts.some(part => !part || part === '.' || part === '..')) {
+    const parts = path.split('/');
+    if (parts.length < 2 || /[\\\u0000:]/.test(path) || parts.some(part => !part || part === '.' || part === '..')) {
       throw new Error(`无效的画布文件路径：${path}`);
     }
     return parts.join('/');
   }
 
   private resolve(path: string, manifests = this.manifests) {
-    let directory = path.slice(0, path.lastIndexOf('/'));
-    while (directory) {
-      const manifest = manifests.get(`${directory}/canvas.yaml`);
-      if (manifest) return {
-        context: canvasContext.getComponentContextByCanvasId(manifest.id),
-        fileName: path,
-      };
-      const index = directory.lastIndexOf('/');
-      directory = index < 0 ? '' : directory.slice(0, index);
-    }
+    const directory = path.slice(0, path.indexOf('/'));
+    const manifest = manifests.get(`${directory}/canvas.yaml`);
+    if (manifest) return {
+      context: canvasContext.getComponentContextByCanvasId(manifest.id),
+      fileName: path,
+    };
     throw new Error(`文件 ${path} 找不到所属目录的 canvas.yaml。`);
   }
 
@@ -48,7 +45,7 @@ export class CanvasSourceFiles {
     const next = new Map(this.manifests);
     // 清单先于源码解析，允许 sandbox 以任意顺序提交同一批文件。
     for (const file of normalized) {
-      if (!file.fileName.endsWith('/canvas.yaml')) continue;
+      if (!isCanvasManifest(file.fileName)) continue;
       if (file.language === 'delete') continue;
       if (file.language !== 'write') throw new Error('canvas.yaml 仅支持完整写入。');
       const manifest = YAML.parse(file.content);
@@ -79,7 +76,7 @@ export class CanvasSourceFiles {
 
   updateFile(file: Parameters<Context['updateFile']>[0], options?: any): void {
     const path = this.normalize(file.fileName);
-    if (path.endsWith('/canvas.yaml')) {
+    if (isCanvasManifest(path)) {
       this.updateSourceFiles([{ fileName: path, content: file.content ?? '', language: file.type === 'delete' ? 'delete' : 'write' }], options);
       return;
     }
