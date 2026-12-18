@@ -4,6 +4,7 @@ import RuntimeEditView from '../../../src/mix/runtime.edit.view'
 import config from '../../../src/mix/context/config'
 import { getMixContext, getMixProps } from '../context'
 import { isCanvasManifest } from '../../global/source-path'
+import canvasContext from '../../global/canvasContext'
 
 export default function CanvasRuntime(props: any) {
   const context = getMixContext(props)
@@ -23,6 +24,11 @@ export default function CanvasRuntime(props: any) {
   }, [props.id])
 
   const [ready, setReady] = useState(!!context.component)
+  const [, setDirectoryRevision] = useState(0)
+
+  useLayoutEffect(() => canvasContext.onDirectoryChange(props.id, () => {
+    setDirectoryRevision(revision => revision + 1)
+  }), [props.id])
 
   useLayoutEffect(() => {
     const cancel = context.events.on('componentReady', setReady)
@@ -32,6 +38,7 @@ export default function CanvasRuntime(props: any) {
 
   return ready ? (
     <RuntimeEditView
+      key={runtimeConfig.getEntryFile()}
       runtimeComponent={Runtime}
       runtimeProps={runtimeProps}
       context={context}

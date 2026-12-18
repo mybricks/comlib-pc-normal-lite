@@ -46,7 +46,11 @@ class SandboxContext extends Context implements CanvasSandboxContext {
           return message.trim() ? `# Canvas ${componentId}\n\n${message}` : '';
         }),
       );
-      return messages.filter(Boolean).join('\n\n');
+      const warnings = canvasContext.getDuplicateManifestMessages();
+      if (warnings.length) messages.push(`# 画布文件提示\n\n${warnings.join('\n\n')}`);
+      const res = messages.filter(Boolean).join('\n\n');
+      console.log('exportDesignerToMessage:res', res)
+      return res
     },
     getLogList(query) {
       console.log('designer.getLogList')

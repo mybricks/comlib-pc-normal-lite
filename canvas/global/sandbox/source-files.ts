@@ -29,12 +29,19 @@ export class CanvasSourceFiles {
       updateFile: file => pending.push(file),
     }, options);
     if (!result.mergeSuccess) return result;
+    const before = canvasContext.snapshotManifests();
     for (const file of pending) this.persist(file);
+    const switched = canvasContext.selectManifests(pending.filter(file => file.type !== 'delete').map(file => file.fileName));
+    canvasContext.reconcileDeletedManifests(before);
     if (pending.length) canvasContext.createManifestComponents(pending.map(file => file.fileName));
     const dispatchErrors: typeof result.compileErrors = [];
     for (const file of pending) {
       try { this.dispatch(file, options); }
       catch (error) { dispatchErrors.push({ file: file.fileName, message: String(error), type: 'compile' }); }
+    }
+    for (const id of switched) {
+      try { this.refreshCanvas(id, options); }
+      catch (error) { dispatchErrors.push({ file: id, message: String(error), type: 'compile' }); }
     }
     if (pending.length) this.notifyEdited();
     const names = new Set(pending.map(file => file.fileName));
@@ -59,12 +66,47 @@ export class CanvasSourceFiles {
   }
 
   private dispatch(file: Parameters<Context['updateFile']>[0], options?: any): void {
+    if (!canvasContext.isActiveFile(file.fileName)) return;
     const canvasId = canvasContext.getCanvasId(file.fileName);
-    if (!canvasId || canvasContext.getFileDiagnostics().some(error => canvasContext.getCanvasId(error.file) === canvasId)) return;
+    if (!canvasId || canvasContext.getFileDiagnostics().some(error => canvasContext.isActiveFile(error.file)
+      && canvasContext.getCanvasId(error.file) === canvasId)) return;
     let context: Context;
     try { context = canvasContext.getComponentContextByCanvasId(canvasId); }
     catch { return; } // 文件保存不依赖宿主组件的初始化时序。
     if (context.component) context.updateFile(file, options);
+  }
+
+  /** 目录切换时重编译完整新目录，包含在清单之前写入的文件。 */
+  private refreshCanvas(canvasId: string, options?: any): void {
+    let context: Context;
+    try { context = canvasContext.getComponentContextByCanvasId(canvasId); }
+    catch { return; }
+    if (!context.component) return;
+    const files = [...context.getSourceFiles()];
+    const names = new Set(files.map(file => file.fileName));
+    if (context.fileSystem) {
+      const manifest = files.find(file => file.fileName.endsWith('/canvas.yaml')
+        && file.fileName.split('/').length === 2);
+      if (manifest) {
+        const directory = manifest.fileName.slice(0, -'canvas.yaml'.length);
+        const entry = context.fileSystem.params.entryFile;
+        // 当前文件系统在 React 重挂载前仍可能被状态检查读取。
+        context.fileSystem.params.entryFile = directory + entry.split('/').slice(1).join('/');
+        context.fileSystem.error = null;
+      }
+      for (const path of Object.keys(context.fileSystem.filesMap)) {
+        if (!names.has(path)) context.fileSystem.delete(path);
+      }
+    }
+    context.component.params.data._errors = [];
+    try {
+      for (const file of files) context.updateFile({
+        fileName: file.fileName, content: decodeURIComponent(file.source),
+      }, options);
+      context.refreshDesigner?.(context.component.params.id);
+    } finally {
+      canvasContext.notifyDirectoryChange(canvasId);
+    }
   }
 
   private notifyEdited(): void {
@@ -73,9 +115,15 @@ export class CanvasSourceFiles {
 
   updateFile(file: Parameters<Context['updateFile']>[0], options?: any): void {
     const normalized = { ...file, fileName: this.normalize(file.fileName) };
+    const before = canvasContext.snapshotManifests();
     this.persist(normalized);
+    const switched = canvasContext.selectManifests(normalized.type === 'delete' ? [] : [normalized.fileName]);
+    canvasContext.reconcileDeletedManifests(before);
     canvasContext.createManifestComponents([normalized.fileName]);
-    try { this.dispatch(normalized, options); }
+    try {
+      this.dispatch(normalized, options);
+      for (const id of switched) this.refreshCanvas(id, options);
+    }
     finally { this.notifyEdited(); }
   }
 }

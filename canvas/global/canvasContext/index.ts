@@ -16,12 +16,98 @@ export class CanvasContext {
   private apiSet?: LoadParams['apiSet'];
   private readonly creatingManifests = new Set<string>();
   private readonly creationErrors = new Map<string, { source: string; message: string }>();
+  private readonly removingComponents = new Set<string>();
+  // 仅在当前会话记录选择；加载时按文件顺序选择第一个目录。
+  private readonly activeManifests = new Map<string, string>();
+  private readonly directoryListeners = new Map<string, Set<() => void>>();
+
+  onDirectoryChange(componentId: string, listener: () => void): () => void {
+    const listeners = this.directoryListeners.get(componentId) ?? new Set();
+    listeners.add(listener);
+    this.directoryListeners.set(componentId, listeners);
+    return () => {
+      listeners.delete(listener);
+      if (!listeners.size) this.directoryListeners.delete(componentId);
+    };
+  }
+
+  notifyDirectoryChange(canvasId: string): void {
+    for (const [componentId, id] of Object.entries(this.data.componentCanvasIds)) {
+      if (id === canvasId) this.directoryListeners.get(componentId)?.forEach(listener => listener());
+    }
+  }
+
+  selectManifests(written: string[] = []): string[] {
+    const previous = new Map(this.activeManifests);
+    const manifests = this.snapshotManifests();
+    for (const [id, path] of this.activeManifests) {
+      if (manifests.get(path) !== id) this.activeManifests.delete(id);
+    }
+    for (const [path, id] of manifests) {
+      if (!this.activeManifests.has(id)) this.activeManifests.set(id, path);
+    }
+    for (const path of written) {
+      const id = manifests.get(path);
+      if (id) this.activeManifests.set(id, path);
+    }
+    return [...this.activeManifests].filter(([id, path]) => previous.has(id) && previous.get(id) !== path).map(([id]) => id);
+  }
+
+  isActiveFile(path: string): boolean {
+    const id = this.getCanvasId(path);
+    return !!id && this.activeManifests.get(id) === `${path.split('/')[0]}/canvas.yaml`;
+  }
+
+  getDuplicateManifestMessages(): string[] {
+    const groups = new Map<string, string[]>();
+    for (const [path, id] of this.snapshotManifests()) {
+      const paths = groups.get(id) ?? [];
+      paths.push(path);
+      groups.set(id, paths);
+    }
+    return [...groups].filter(([, paths]) => paths.length > 1).map(([id, paths]) =>
+      `画布 ${id} 存在重复清单：${paths.join('、')}。当前使用 ${this.activeManifests.get(id)}，其他目录不参与该组件渲染。若为目录迁移，请清理旧目录；若需独立画布，请使用不同 ID。`);
+  }
+
+  /** 保存前记录归属；删除后已无法从路径反查画布。 */
+  snapshotManifests(): Map<string, string> {
+    return new Map(this.data.files.filter(file => isCanvasManifest(file.fileName))
+      .flatMap(file => {
+        const id = this.getCanvasId(file.fileName);
+        return id ? [[file.fileName, id] as [string, string]] : [];
+      }));
+  }
+
+  reconcileDeletedManifests(before: Map<string, string>): void {
+    for (const [path, canvasId] of before) {
+      // 无效清单仍然存在时保留组件，允许后续修复。
+      if (this.data.files.some(file => file.fileName === path)) continue;
+      if (this.data.files.some(file => isCanvasManifest(file.fileName)
+        && this.getCanvasId(file.fileName) === canvasId)) continue;
+      for (const [comId, id] of Object.entries(this.data.componentCanvasIds)) {
+        if (id !== canvasId) continue;
+        if (!this.apiSet) continue;
+        // 宿主可能同步回调 deleteSlot，不能让它连带删除保留的源码。
+        this.removingComponents.add(comId);
+        try {
+          this.apiSet.deleteSlot({ comId });
+          delete this.data.componentCanvasIds[comId];
+          delete this.data.componentDataSources[comId];
+          this.componentContexts.delete(comId);
+        } finally {
+          this.removingComponents.delete(comId);
+        }
+      }
+    }
+  }
 
   setComponentDataSource(data: CanvasData, apiSet?: LoadParams['apiSet']): void {
     if (typeof window !== 'undefined') (window as any)._data = data
     this.data = data;
     this.apiSet = apiSet;
     this.creationErrors.clear();
+    this.activeManifests.clear();
+    this.selectManifests();
     for (const id of Object.keys(data.componentDataSources)) this.getComponentData(id);
   }
 
@@ -32,6 +118,7 @@ export class CanvasContext {
     const diagnostics = this.getManifestDiagnostics();
     for (const file of manifests) {
       if (fileNames && !fileNames.includes(file.fileName)) continue;
+      if (!this.isActiveFile(file.fileName)) continue;
       this.creationErrors.delete(file.fileName);
       if (diagnostics.some(error => error.file === file.fileName)
         || this.creatingManifests.has(file.fileName)) continue;
@@ -128,10 +215,8 @@ export class CanvasContext {
         if (typeof manifest?.id !== 'string' || !/^u_[a-zA-Z0-9]{5}$/.test(manifest.id)) {
           throw new Error('清单缺少有效的画布 ID。');
         }
-        const manifests = this.data.files.filter(item => isCanvasManifest(item.fileName)
-          && this.getCanvasId(item.fileName) === manifest.id);
         const components = Object.values(this.data.componentCanvasIds).filter(id => id === manifest.id);
-        if (manifests.length > 1 || components.length > 1) throw new Error('画布 ID 对应多个目录或组件，无法分发。');
+        if (components.length > 1) throw new Error('画布 ID 对应多个组件，无法分发。');
         return [];
       } catch (error) {
         return [{ file: file.fileName, message: String(error), type: 'validate' as const }];
@@ -142,7 +227,8 @@ export class CanvasContext {
   private ownsFile(componentId: string, path: string): boolean {
     const id = this.getCanvasId(path);
     return !!id && this.data.componentCanvasIds[componentId] === id
-      && !this.getFileDiagnostics().some(error => this.getCanvasId(error.file) === id);
+      && this.isActiveFile(path)
+      && !this.getFileDiagnostics().some(error => error.file === this.activeManifests.get(id));
   }
 
   private replaceComponentFiles(componentId: string, files: CanvasData['files']): void {
@@ -156,6 +242,7 @@ export class CanvasContext {
 
   /** 删除组件关联、状态及所属画布目录的文件。 */
   deleteComponent(componentId: string): void {
+    if (this.removingComponents.has(componentId)) return;
     const canvasId = this.data.componentCanvasIds[componentId];
     if (canvasId) {
       const remaining = this.data.files.filter(file => this.getCanvasId(file.fileName) !== canvasId);
@@ -200,6 +287,7 @@ export class CanvasContext {
       });
     }
     this.data.componentCanvasIds[componentId] = componentId;
+    this.selectManifests([fileName]);
   }
 
   setComponentContext(componentId: string, context: Context): void {

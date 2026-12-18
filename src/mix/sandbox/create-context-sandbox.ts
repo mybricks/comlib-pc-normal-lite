@@ -538,6 +538,9 @@ export function createContextSandbox(dependencies: SandboxDependencies) {
     let resolved = message;
     const nodeLabels = new Map<Element | Node | undefined, string>();
 
+    console.log('message', message)
+    console.log('chips', chips)
+
     for (const chip of chips) {
       const ele = chip.data?.ele;
       let label = nodeLabels.get(ele);
