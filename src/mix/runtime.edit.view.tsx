@@ -112,7 +112,8 @@ const dataCompatible = (props, context: typeof MixContext, config: RuntimeEditCo
       });
       data.files = Array.from(fileMap.values());
 
-      if (data.files.length && mode === 'prototype') {
+      if (data.files.length && mode === 'prototype' && false) {
+        // [NEXT TODO 上层下发，例如：canvas场景会多一层目录]
         if (!fileMap.has('app.config.ts')) {
           let maxWidth = 0
           data.files.forEach((file) => {

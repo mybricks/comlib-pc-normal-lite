@@ -1,39 +1,18 @@
-import YAML from 'yaml';
 import type { Context } from '../../../src/mix/context/next';
+import { updateComponentFiles } from '../../../src/mix/agent/vibeCoding/tools/utils/files';
 import canvasContext from '../canvasContext';
-import { isCanvasManifest } from '../source-path';
 
 type File = Parameters<Context['updateSourceFiles']>[0][number];
 
-/** 从组件完整路径文件构建临时清单索引，按画布分发文件。 */
+/** 项目文件先独立保存，再交给已就绪的组件编译和通知。 */
 export class CanvasSourceFiles {
-  private get manifests(): Map<string, { id: string }> {
-    const manifests = new Map<string, { id: string }>();
-    for (const file of canvasContext.getSourceFiles()) {
-      if (isCanvasManifest(file.fileName)) {
-        manifests.set(file.fileName, YAML.parse(decodeURIComponent(file.source)));
-      }
-    }
-    return manifests;
-  }
-
   private normalize(path: string): string {
     if (typeof path !== 'string') throw new Error('文件路径不能为空。');
-    const parts = path.split('/');
-    if (parts.length < 2 || /[\\\u0000:]/.test(path) || parts.some(part => !part || part === '.' || part === '..')) {
-      throw new Error(`无效的画布文件路径：${path}`);
+    if (!path || /^[a-zA-Z]:/.test(path) || /[\\\u0000]/.test(path)
+      || path.split('/').some(part => !part || part === '.' || part === '..')) {
+      throw new Error(`无效的项目文件路径：${path}`);
     }
-    return parts.join('/');
-  }
-
-  private resolve(path: string, manifests = this.manifests) {
-    const directory = path.slice(0, path.indexOf('/'));
-    const manifest = manifests.get(`${directory}/canvas.yaml`);
-    if (manifest) return {
-      context: canvasContext.getComponentContextByCanvasId(manifest.id),
-      fileName: path,
-    };
-    throw new Error(`文件 ${path} 找不到所属目录的 canvas.yaml。`);
+    return path;
   }
 
   getSourceFiles(): ReturnType<Context['getSourceFiles']> {
@@ -42,45 +21,61 @@ export class CanvasSourceFiles {
 
   updateSourceFiles(files: File[], options?: any): ReturnType<Context['updateSourceFiles']> {
     const normalized = files.map(file => ({ ...file, fileName: this.normalize(file.fileName) }));
-    const next = new Map(this.manifests);
-    // 清单先于源码解析，允许 sandbox 以任意顺序提交同一批文件。
-    for (const file of normalized) {
-      if (!isCanvasManifest(file.fileName)) continue;
-      if (file.language === 'delete') continue;
-      if (file.language !== 'write') throw new Error('canvas.yaml 仅支持完整写入。');
-      const manifest = YAML.parse(file.content);
-      if (typeof manifest?.id !== 'string' || !/^u_[a-zA-Z0-9]{5}$/.test(manifest.id)) {
-        throw new Error(`文件 ${file.fileName} 缺少有效的画布 ID。`);
-      }
-      canvasContext.getComponentContextByCanvasId(manifest.id);
-      next.set(file.fileName, { id: manifest.id });
+    const pending: Array<Parameters<Context['updateFile']>[0]> = [];
+    const data = { files: this.getSourceFiles(), _errors: [] };
+    // 复用合并事务，先完成全部 patch 校验，再写入统一文件源。
+    const result = updateComponentFiles(normalized, '', {
+      component: { params: { data } },
+      updateFile: file => pending.push(file),
+    }, options);
+    if (!result.mergeSuccess) return result;
+    for (const file of pending) this.persist(file);
+    if (pending.length) canvasContext.createManifestComponents(pending.map(file => file.fileName));
+    const dispatchErrors: typeof result.compileErrors = [];
+    for (const file of pending) {
+      try { this.dispatch(file, options); }
+      catch (error) { dispatchErrors.push({ file: file.fileName, message: String(error), type: 'compile' }); }
     }
-    const groups = new Map<Context, File[]>();
-    for (const file of normalized) {
-      const { context, fileName } = this.resolve(file.fileName, next);
-      const group = groups.get(context) ?? [];
-      group.push({ ...file, fileName });
-      groups.set(context, group);
+    if (pending.length) this.notifyEdited();
+    const names = new Set(pending.map(file => file.fileName));
+    result.compileErrors = canvasContext.getComponentContexts().flatMap(([, context]) =>
+      (context.component?.params?.data?._errors ?? []).filter(error => names.has(error.file)));
+    result.compileErrors.push(...dispatchErrors, ...canvasContext.getFileDiagnostics());
+    result.compileSuccess = result.compileErrors.length === 0;
+    result.success = result.mergeSuccess && result.compileSuccess;
+    return result;
+  }
+
+  private persist(file: Parameters<Context['updateFile']>[0]): void {
+    const files = this.getSourceFiles();
+    const index = files.findIndex(item => item.fileName === file.fileName);
+    if (file.type === 'delete') {
+      if (index !== -1) files.splice(index, 1);
+    } else if (index === -1) {
+      files.push({ fileName: file.fileName, source: encodeURIComponent(file.content ?? '') });
+    } else {
+      files[index].source = encodeURIComponent(file.content ?? '');
     }
-    const results = [...groups].map(([context, group]) => context.updateSourceFiles(group, options));
-    return {
-      comId: '',
-      fileResults: results.flatMap(result => result.fileResults),
-      mergeSuccess: results.every(result => result.mergeSuccess),
-      compileErrors: results.flatMap(result => result.compileErrors),
-      compileSuccess: results.every(result => result.compileSuccess),
-      success: results.every(result => result.success),
-      updateFile: normalized.length > 0,
-    };
+  }
+
+  private dispatch(file: Parameters<Context['updateFile']>[0], options?: any): void {
+    const canvasId = canvasContext.getCanvasId(file.fileName);
+    if (!canvasId || canvasContext.getFileDiagnostics().some(error => canvasContext.getCanvasId(error.file) === canvasId)) return;
+    let context: Context;
+    try { context = canvasContext.getComponentContextByCanvasId(canvasId); }
+    catch { return; } // 文件保存不依赖宿主组件的初始化时序。
+    if (context.component) context.updateFile(file, options);
+  }
+
+  private notifyEdited(): void {
+    if (typeof window !== 'undefined') (window as any)._mybricksOnEdit_?.();
   }
 
   updateFile(file: Parameters<Context['updateFile']>[0], options?: any): void {
-    const path = this.normalize(file.fileName);
-    if (isCanvasManifest(path)) {
-      this.updateSourceFiles([{ fileName: path, content: file.content ?? '', language: file.type === 'delete' ? 'delete' : 'write' }], options);
-      return;
-    }
-    const { context, fileName } = this.resolve(path);
-    context.updateFile({ ...file, fileName }, options);
+    const normalized = { ...file, fileName: this.normalize(file.fileName) };
+    this.persist(normalized);
+    canvasContext.createManifestComponents([normalized.fileName]);
+    try { this.dispatch(normalized, options); }
+    finally { this.notifyEdited(); }
   }
 }

@@ -16,7 +16,6 @@ export function getMarkdownContext(props: any): Context {
     canvasContext.setComponentData(props.id, props.data ?? {})
   }
   const data = canvasContext.getComponentData(props.id)
-  data.files ??= []
   data._errors ??= []
   return context
 }
