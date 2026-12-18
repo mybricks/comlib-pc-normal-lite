@@ -1,3 +1,4 @@
+import type { CanvasSlot } from './global/canvas-config';
 import canvasContext from './global/canvasContext';
 import { registerSandbox } from './global/sandbox';
 
@@ -18,16 +19,8 @@ export interface CanvasData {
 export interface LoadParams {
   data: Partial<CanvasData>;
   apiSet: {
-    /**
-     * app.prototype 对应 type: 'page', comNS: 'mybricks.basic-comlib.ai-mix',
-     * markdown.status-quo-analysis 对应 type: 'markdown', comNS: 'mybricks.basic-comlib.ai-markdown',
-     */
-    createSlot: (params: {
-      type: 'page' | 'markdown',
-      comNS: 'mybricks.basic-comlib.ai-mix' | 'mybricks.basic-comlib.ai-markdown',
-      /** 可以从 canvas.yaml 的 title 取 */
-      title: string
-    }) => { comId: string }
+    /** title 可以从 canvas.yaml 的 title 取。 */
+    createSlot: (params: CanvasSlot) => { comId: string }
     /**
      * 删除组件
      */

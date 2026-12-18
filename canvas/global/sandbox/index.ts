@@ -1,3 +1,4 @@
+import { canvasConfigs } from '../canvas-config';
 import { CanvasSourceFiles } from './source-files';
 import canvasContext from '../canvasContext';
 import globalContext from '../../../src/mix/global-context';
@@ -61,20 +62,12 @@ class SandboxContext extends Context implements CanvasSandboxContext {
       return undefined;
      },
      getMultiCanvasesList() {
-      return [
-        {
-          type: 'app.prototype',
-          name: 'app.prototype',
-          whenToUse: '做原型页面',
-          content: ''
-        },
-        {
-          type: 'markdown.status-quo-analysis',
-          name: 'markdown.status-quo-analysis',
-          whenToUse: '现状分析',
-          content: '现状分析'
-        }
-      ]
+      return Object.values(canvasConfigs).map(({ canvasType, whenToUse, content }) => ({
+        type: canvasType,
+        name: canvasType,
+        whenToUse,
+        content,
+      }));
      }
   };
 

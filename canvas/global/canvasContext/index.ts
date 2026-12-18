@@ -3,6 +3,11 @@ import { isCanvasManifest } from '../source-path';
 import type { Context } from '../../../src/mix/context/next';
 import type { CanvasData, LoadParams } from '../../load';
 
+import { canvasConfigs } from '../canvas-config';
+import type { CanvasType } from '../canvas-config';
+
+export type { CanvasType } from '../canvas-config';
+
 /** 画布共享上下文，管理各组件的 context。 */
 export class CanvasContext {
   private readonly componentContexts = new Map<string, Context>();
@@ -34,18 +39,10 @@ export class CanvasContext {
       if (Object.values(this.data.componentCanvasIds).includes(manifest.id)) continue;
       this.creatingManifests.add(file.fileName);
       try {
-        let slot: Parameters<LoadParams['apiSet']['createSlot']>[0];
         const title = typeof manifest.title === 'string' && manifest.title.trim() ? manifest.title : '未命名';
-        switch (manifest.type) {
-          case 'app.prototype':
-            slot = { type: 'page', comNS: 'mybricks.basic-comlib.ai-mix', title };
-            break;
-          case 'markdown.status-quo-analysis':
-            slot = { type: 'markdown', comNS: 'mybricks.basic-comlib.ai-markdown', title };
-            break;
-          default:
-            throw new Error(`不支持的画布类型：${String(manifest.type)}`);
-        }
+        const config = Object.values(canvasConfigs).find(item => item.canvasType === manifest.type);
+        if (!config) throw new Error(`不支持的画布类型：${String(manifest.type)}`);
+        const slot = { type: config.type, comNS: config.comNS, title };
         const { comId } = this.apiSet.createSlot(slot);
         if (typeof comId !== 'string' || !comId) throw new Error('createSlot 未返回有效的 comId。');
         this.data.componentCanvasIds[comId] = manifest.id;
@@ -188,10 +185,24 @@ export class CanvasContext {
     return Array.from(this.componentContexts.entries());
   }
 
-  setComponentContext(componentId: string, context: Context): void {
-    if (!this.data.componentCanvasIds[componentId]) {
-      this.data.componentCanvasIds[componentId] = componentId;
+  /** 宿主添加组件后，由 editors 补齐缺少的画布关联和清单。 */
+  ensureComponentCanvas(componentId: string, canvasType: CanvasType): void {
+    if (this.data.componentCanvasIds[componentId]) return;
+    const fileName = `untitled-${componentId}/canvas.yaml`;
+    if (!this.data.files.some(file => file.fileName === fileName)) {
+      this.data.files.push({
+        fileName,
+        source: encodeURIComponent(YAML.stringify({
+          id: componentId,
+          title: '未命名标题',
+          type: canvasType,
+        })),
+      });
     }
+    this.data.componentCanvasIds[componentId] = componentId;
+  }
+
+  setComponentContext(componentId: string, context: Context): void {
     this.componentContexts.set(componentId, context);
   }
 }

@@ -1,14 +1,5 @@
+import { canvasConfigs } from '../../global/canvas-config';
+
 export default function () {
-  return [
-    {
-      type: 'page',
-      comNS: 'mybricks.basic-comlib.ai-mix',
-      title: '原型页面'
-    },
-    {
-      type: 'markdown',
-      comNS: 'mybricks.basic-comlib.ai-markdown',
-      title: '现状分析'
-    }
-  ]
+  return Object.values(canvasConfigs).map(({ type, comNS, title }) => ({ type, comNS, title }));
 }

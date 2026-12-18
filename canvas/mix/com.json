@@ -1,6 +1,6 @@
 {
   "title": "原型页面",
-  "namespace": "mybricks.basic-comlib.ai-mix",
+  "namespace": "app.prototype",
   "author": "MyBricks Team",
   "author_name": "MyBricks Team",
   "version": "1.0.23",
