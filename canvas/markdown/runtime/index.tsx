@@ -33,9 +33,11 @@ export default function (props: any) {
 
   return (
     <div className={styles.container} style={file ? undefined : { width: 'auto' }}>
-      {file
-        ? <MermaidMarkdown content={decodeURIComponent(file.source)} />
-        : renderSender()}
+      <div className={styles.content}>
+        {file
+          ? <MermaidMarkdown content={decodeURIComponent(file.source)} />
+          : renderSender()}
+      </div>
     </div>
   )
 }

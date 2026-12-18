@@ -46,7 +46,6 @@ class SandboxContext extends Context implements CanvasSandboxContext {
           return message.trim() ? `# Canvas ${componentId}\n\n${message}` : '';
         }),
       );
-      console.log('exportDesignerToMessage', messages.filter(Boolean).join('\n\n'))
       return messages.filter(Boolean).join('\n\n');
     },
     getLogList(query) {

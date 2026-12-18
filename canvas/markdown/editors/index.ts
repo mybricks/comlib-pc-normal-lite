@@ -7,5 +7,40 @@ export default function(props: any, actions: any) {
   canvasContext.ensureComponentCanvas(props.id, canvasConfigs.markdown.canvasType)
   const context = getMarkdownContext(props)
   context.setComponent({ params: getMarkdownProps(props), actions })
-  return {}
+  console.log("markdown 编辑器")
+  return {
+    '*': {
+      // *:not(hr)
+      items: [
+        {
+          title: '测试 *',
+          type: 'button',
+          value: {
+            get() {
+
+            },
+            set() {
+
+            }
+          }
+        },
+      ]
+    },
+    'h1': {
+      items: [
+        {
+          title: '测试 h1',
+          type: 'button',
+          value: {
+            get() {
+
+            },
+            set() {
+
+            }
+          }
+        },
+      ]
+    },
+  }
 }
