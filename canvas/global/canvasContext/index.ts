@@ -191,7 +191,7 @@ export class CanvasContext {
     if (!manifest || !isCanvasManifest(manifest.fileName)) return;
     try {
       const id = YAML.parse(decodeURIComponent(manifest.source))?.id;
-      return typeof id === 'string' && /^u_[a-zA-Z0-9]{5}$/.test(id) ? id : undefined;
+      return id
     } catch { return undefined; }
   }
 
@@ -212,7 +212,7 @@ export class CanvasContext {
     return this.data.files.filter(file => isCanvasManifest(file.fileName)).flatMap(file => {
       try {
         const manifest = YAML.parse(decodeURIComponent(file.source));
-        if (typeof manifest?.id !== 'string' || !/^u_[a-zA-Z0-9]{5}$/.test(manifest.id)) {
+        if (!manifest?.id) {
           throw new Error('清单缺少有效的画布 ID。');
         }
         const components = Object.values(this.data.componentCanvasIds).filter(id => id === manifest.id);
