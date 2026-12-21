@@ -39,9 +39,10 @@ export default function ({ context }: SetSegmentProps) {
       }
     },
     async '@commitUserActions'(_context, update) {
-      // console.log('@commitUserActions:update', update, typeof update)
+      console.log('@commitUserActions:update', update, typeof update)
 
       if (globalContext.connectToAIRef.disabledHandler?.isDisabled()) {
+        console.log('当前没有编辑权限，请在右上角上锁后编辑')
         // 取消用户操作
         // undoRedoManager.cancelBranch()
         globalContext.connectToAIRef.disabledHandler.message('当前没有编辑权限，请在右上角上锁后编辑')
