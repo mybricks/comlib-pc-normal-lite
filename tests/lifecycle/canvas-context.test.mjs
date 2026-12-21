@@ -51,7 +51,7 @@ test('canvas context 动态读取 load 数据源，并按组件复用实例', ()
     },
   }))
   const load = createSourceLoader(overrides)
-  const initialize = load(resolve(projectRoot, 'canvas/load.ts')).default
+  const initialize = load(resolve(projectRoot, 'canvas/extensions/load/index.ts')).default
   const getEditors = load(resolve(projectRoot, 'canvas/mix/editors/index.ts')).default
   const reads = []
   const data = new Proxy({ a: { count: 1 }, b: { count: 2 } }, {
@@ -135,7 +135,7 @@ test('canvas load 只接收 data：模块内部注入占位 context，关闭任�
   }))
   const load = createSourceLoader(overrides)
   canvasContext = load(source('canvas/global/canvasContext/index.ts')).default
-  const initialize = load(source('canvas/load.ts')).default
+  const initialize = load(source('canvas/extensions/load/index.ts')).default
   const first = {}
   assert.equal(creations.length, 0)
   assert.equal(initialize({ data: { componentCanvasIds: {}, componentDataSources: { a: first } } }), ready)
@@ -409,7 +409,7 @@ test('load 注入 createSlot，清单创建后关联组件并分发，同批文�
     [source('canvas/global/sandbox/index.ts'), () => ({ registerSandbox() {} })],
   ]))
   const registry = load(source('canvas/global/canvasContext/index.ts')).default
-  const initialize = load(source('canvas/load.ts')).default
+  const initialize = load(source('canvas/extensions/load/index.ts')).default
   const { CanvasSourceFiles } = load(source('canvas/global/sandbox/source-files.ts'))
   const data = {}
   const creations = [], writes = []
@@ -456,7 +456,7 @@ test('无效清单和创建失败保留文件，修正或重试后创建；失�
     [source('canvas/global/sandbox/index.ts'), () => ({ registerSandbox() {} })],
   ]))
   const registry = load(source('canvas/global/canvasContext/index.ts')).default
-  const initialize = load(source('canvas/load.ts')).default
+  const initialize = load(source('canvas/extensions/load/index.ts')).default
   const { CanvasSourceFiles } = load(source('canvas/global/sandbox/source-files.ts'))
   const data = {}, slots = []
   let fail = true

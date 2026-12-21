@@ -1,7 +1,7 @@
-import globalContext from '../../src/mix/global-context';
-import config from '../../src/mix/context/config';
-import type { LowcodeViewServices } from '../../src/mix/lowcodeView';
-import { getCanvasSandboxContext } from '../global/sandbox';
+import globalContext from '../../../src/mix/global-context';
+import config from '../../../src/mix/context/config';
+import type { LowcodeViewServices } from '../../../src/mix/lowcodeView';
+import { getCanvasSandboxContext } from '../../global/sandbox';
 
 /** 面板使用画布聚合 context；任务能力暂不接入。 */
 export function createCanvasLowcodeViewServices(): LowcodeViewServices {

@@ -1,6 +1,6 @@
-import type { CanvasSlot } from './global/canvas-config';
-import canvasContext from './global/canvasContext';
-import { registerSandbox } from './global/sandbox';
+import type { CanvasSlot } from '../../global/canvas-config';
+import canvasContext from '../../global/canvasContext';
+import { registerSandbox } from '../../global/sandbox';
 
 export interface CanvasData {
   /** 项目完整文件系统，source 使用 URI 编码，路径相对项目根目录。 */

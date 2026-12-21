@@ -5,8 +5,8 @@
     "./src/mix/com.json"
   ],
   "extensions": {
-    "@load": "./canvas/load.ts",
-    "@codeview": "./canvas/codeview",
+    "@load": "./canvas/extensions/load",
+    "@codeview": "./canvas/extensions/codeview",
     "@deleteSlot": "./canvas/extensions/deleteSlot",
     "@getAddItems": "./canvas/extensions/getAddItems"
   },

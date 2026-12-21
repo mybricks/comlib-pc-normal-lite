@@ -1,7 +1,7 @@
 import YAML from 'yaml';
 import { isCanvasManifest } from '../source-path';
 import type { Context } from '../../../src/mix/context/next';
-import type { CanvasData, LoadParams } from '../../load';
+import type { CanvasData, LoadParams } from '../../extensions/load';
 
 import { canvasConfigs } from '../canvas-config';
 import type { CanvasType } from '../canvas-config';
