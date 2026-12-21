@@ -1,17 +1,7 @@
-interface ConnectionDeleteParams {
-  from: {
-    comId: string;
-    /** 对应outputs的id */
-    pinId: string;
-  },
-  to: {
-    comId: string;
-    /** 对应inputs的id */
-    pinId: string;
-  }
-}
+import canvasContext from '../../global/canvasContext';
+import type { Connection } from '../../global/component-data';
 
-export default function connectionDelete(params: ConnectionDeleteParams) {
-  console.log('connectionDelete:params', params)
-  return true
+export default function connectionDelete(params: Connection): boolean {
+  canvasContext.deleteConnection(params);
+  return true;
 }

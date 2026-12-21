@@ -19,7 +19,7 @@ type: 画布类型
 ```
 项目数据的 `files` 是完整文件系统，保存 `{ fileName, source }`，其中路径相对项目根目录，`source` 使用 URI 编码。根目录文件、公共文件以及尚未定义画布的目录都可以独立读写。
 
-只有 `<一级目录>/canvas.yaml` 定义画布；嵌套的同名文件按普通文件处理。清单中的 `id` 通过 `componentCanvasIds` 关联组件。组件的 `data.files` 是该目录的可写派生视图，不重复持久化文件内容。
+只有 `<一级目录>/canvas.yaml` 定义画布；嵌套的同名文件按普通文件处理。清单中的 `id` 通过 `components[comId].canvasId` 关联组件。组件的 `data.files` 是该目录的可写派生视图，不重复持久化文件内容。
 
 清单无效或同 ID 关联多个组件时仍保存文件，通过 `canvasContext.getFileDiagnostics()` 报告诊断，批量更新结果也包含诊断。组件尚未就绪不阻止保存，初始化后可直接读取当前文件视图。
 
@@ -39,4 +39,12 @@ type: 画布类型
 - `markdown.status-quo-analysis` → `type: markdown`、`comNS: markdown.status-quo-analysis`
 - `publish` → `type: publish`、`comNS: publish`（发布，扩展节点位于 `canvas/publish`）
 
-组件标题取清单 `title`，缺省为“未命名”。创建返回的 `comId` 通过 `componentCanvasIds[comId] = 清单.id` 建立关联；已有该关联时不重复创建。批量文件全部保存后再创建，因此同批源码和清单的顺序不影响分发。创建失败保留清单并报告诊断，重新写入清单可重试。加载项目时同样会为尚未关联组件的有效清单创建组件。
+组件标题取清单 `title`，缺省为“未命名”。创建返回的 `comId` 通过 `components[comId].canvasId = 清单.id` 建立关联；已有该关联时不重复创建。批量文件全部保存后再创建，因此同批源码和清单的顺序不影响分发。创建失败保留清单并报告诊断，重新写入清单可重试。加载项目时同样会为尚未关联组件的有效清单创建组件。
+
+### 组件与连接存储
+
+`data.components[comId]` 统一保存 `canvasId`、组件自身的 `data`、`inputs` 和 `outputs`。组件尚未初始化时 `data` 可为空，首次挂载沿用宿主数据；`data.files` 仍是统一文件系统的派生视图。
+
+`outputs[outputId]` 保存目标 `{ comId, pinId }` 数组，`inputs[inputId]` 保存来源数组。通过 `canvasContext.getConnectedInputs`、`getConnectedOutputs` 查询，通过 `createConnection`、`deleteConnection` 同步维护两端，重复创建或删除均幂等。删除组件或清单时一起清理相关连接。
+
+加载时自动将旧 `componentCanvasIds`、`componentDataSources` 迁移至 `components` 并移除旧字段；以 `outputs` 为准重建 `inputs`，清理重复和指向不存在组件的连接。保存后使用新格式。

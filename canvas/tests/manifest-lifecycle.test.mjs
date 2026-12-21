@@ -11,7 +11,7 @@ function setup(path) {
   const data = {
     files: [{ fileName: `${path}/canvas.yaml`, source: encodeURIComponent(content) },
       { fileName: `${path}/index.tsx`, source: 'source' }],
-    componentCanvasIds: { u_abc12: 'u_abc12' }, componentDataSources: { u_abc12: {} },
+    components: { u_abc12: { canvasId: 'u_abc12', data: {}, inputs: {}, outputs: {} } },
   }
   const deleted = [], created = []
   registry.setComponentDataSource(data, {
@@ -27,7 +27,7 @@ test('先创建正式目录再删除未命名目录，复用原组件且不混�
   s.router.updateFile({ fileName: '正式目录/canvas.yaml', content: s.content })
   s.router.updateFile({ fileName: 'untitled-u_abc12/canvas.yaml', type: 'delete' })
   assert.deepEqual(s.deleted, [])
-  assert.deepEqual(s.data.componentCanvasIds, { u_abc12: 'u_abc12' })
+  assert.equal(s.data.components.u_abc12.canvasId, 'u_abc12')
   assert.deepEqual(s.created, [])
   assert.deepEqual(s.registry.getComponentData('u_abc12').files.map(f => f.fileName),
     ['正式目录/index.tsx', '正式目录/canvas.yaml'])
@@ -37,12 +37,11 @@ test('删除正式清单会删除宿主组件，重入回调保留源码；后�
   const s = setup('正式目录')
   s.router.updateFile({ fileName: '正式目录/canvas.yaml', type: 'delete' })
   assert.deepEqual(s.deleted, ['u_abc12'])
-  assert.deepEqual(s.data.componentCanvasIds, {})
-  assert.deepEqual(s.data.componentDataSources, {})
+  assert.deepEqual(s.data.components, {})
   assert.equal(s.data.files[0].fileName, '正式目录/index.tsx')
   s.router.updateFile({ fileName: '新目录/canvas.yaml', content: s.content })
   assert.equal(s.created.length, 1)
-  assert.deepEqual(s.data.componentCanvasIds, { new: 'u_abc12' })
+  assert.equal(s.data.components.new.canvasId, 'u_abc12')
 })
 
 test('同批目录迁移保留组件；无效清单不删除组件', () => {
@@ -121,7 +120,7 @@ test('重复提示与组件 messages 一起导出，清理后自动消失', asyn
   const registry = load(source('canvas/global/canvasContext/index.ts')).default
   registry.setComponentDataSource({
     files: ['old', 'new'].map(dir => ({ fileName: `${dir}/canvas.yaml`, source: encodeURIComponent('id: u_abc12') })),
-    componentCanvasIds: { a: 'u_abc12' }, componentDataSources: { a: {} },
+    components: { a: { canvasId: 'u_abc12', data: {}, inputs: {}, outputs: {} } },
   })
   registry.setComponentContext('a', { getDesigner: () => ({ exportDesignerToMessage: async () => '组件内容' }) })
   const designer = load(source('canvas/global/sandbox/index.ts')).getCanvasSandboxContext().getDesigner()

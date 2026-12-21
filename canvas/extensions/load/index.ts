@@ -1,17 +1,13 @@
 import type { CanvasSlot } from '../../global/canvas-config';
 import canvasContext from '../../global/canvasContext';
+import type { ComponentRecord } from '../../global/component-data';
 import { registerSandbox } from '../../global/sandbox';
 
 export interface CanvasData {
   /** 项目完整文件系统，source 使用 URI 编码，路径相对项目根目录。 */
   files: Array<{ fileName: string; source: string; [key: string]: any }>;
-  /**
-   * key：组件 ID；value：所属画布 ID。组件移动或删除时更新此映射。
-   * 反向关系按需遍历计算为「画布 ID → 组件 ID 数组」，不重复存储。
-   */
-  componentCanvasIds: Record<string, string>;
-  /** key：组件 ID；value：组件自身的数据；files 是统一文件系统的派生视图。 */
-  componentDataSources: Record<string, any>;
+  /** key：组件 ID；集中保存归属、组件自身数据和双向连接。 */
+  components: Record<string, ComponentRecord>;
   /** 响应式对象允许按需扩展其他字段。 */
   [key: string]: any;
 }
@@ -30,13 +26,33 @@ export interface LoadParams {
   }
 }
 
+/** 迁移旧存档，保留组件数据对象的引用；新结构优先。 */
+export function migrateCanvasData(data: Partial<CanvasData>): CanvasData {
+  data.files ??= [];
+  data.components ??= {};
+  const legacyCanvasIds = data.componentCanvasIds ?? {};
+  const legacyData = data.componentDataSources ?? {};
+  for (const id of new Set([...Object.keys(legacyCanvasIds), ...Object.keys(legacyData)])) {
+    data.components[id] ??= {
+      canvasId: legacyCanvasIds[id],
+      data: legacyData[id],
+      inputs: {},
+      outputs: {},
+    };
+  }
+  delete data.componentCanvasIds;
+  delete data.componentDataSources;
+  for (const component of Object.values(data.components)) {
+    component.inputs ??= {};
+    component.outputs ??= {};
+  }
+  return data as CanvasData;
+}
+
 export default function(params: LoadParams) {
   console.log("load:params", params)
   const { data } = params;
-  data.files ??= [];
-  data.componentCanvasIds ??= {};
-  data.componentDataSources ??= {};
-  canvasContext.setComponentDataSource(data as CanvasData, params.apiSet);
+  canvasContext.setComponentDataSource(migrateCanvasData(data), params.apiSet);
   canvasContext.createManifestComponents();
 
   return registerSandbox();

@@ -23,7 +23,7 @@ test('canvas 注入通过 comId 查询当前关联；未命中保留默认描述
     })],
   ]))
   const registry = load(source('canvas/global/canvasContext/index.ts')).default
-  const data = { files: [], componentCanvasIds: { host: 'canvas-old' }, componentDataSources: {} }
+  const data = { files: [], components: { host: { canvasId: 'canvas-old', data: {}, inputs: {}, outputs: {} } } }
   registry.setComponentDataSource(data)
   await load(source('canvas/global/sandbox/index.ts')).registerSandbox()
   const dom = new JSDOM('<div>hello</div>')
@@ -35,7 +35,7 @@ test('canvas 注入通过 comId 查询当前关联；未命中保留默认描述
     registerDomChipInfoExtension(() => 'existing-extension')
     const describe = chip => build(element, chip, dependencies.buildDomChipInfo)
     assert.match(describe({ type: 'slot', comId: 'host' }), /canvas-old/)
-    data.componentCanvasIds.host = 'canvas-new'
+    data.components.host.canvasId = 'canvas-new'
     assert.match(describe({ type: 'slot', comId: 'host' }), /canvas-new/)
     for (const chip of [undefined, { type: 'slot' }, { type: 'slot', comId: 'missing' }, { type: 'dom', comId: 'host' }]) {
       assert.equal(describe(chip), build(element, chip))
@@ -82,7 +82,7 @@ test('canvas 注入通过 comId 查询当前关联；未命中保留默认描述
     files = []
     assert.equal(markdown(), build(paragraph, { type: 'dom' }))
     files = [{ fileName: 'analysis/content.md', source: '' }]
-    delete data.componentCanvasIds.host
+    delete data.components.host.canvasId
     assert.equal(markdown(), build(paragraph, { type: 'dom' }))
   } finally {
     globalThis.Node = previousNode

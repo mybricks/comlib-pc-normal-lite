@@ -12,7 +12,11 @@ export default function ({ sdk }) {
       }
     ],
     outputs: [],
-    render: () => {
+    data: {},
+    editors: () => {
+
+    },
+    runtime: () => {
       const onClick = useCallback(async () => {
         // 这里的 getFiles 对应 inputs 里配置的 getFiles
         const values = sdk.inputs['getFiles']()
