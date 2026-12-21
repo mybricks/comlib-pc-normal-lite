@@ -130,7 +130,16 @@ let registrationId: string | undefined;
 export function registerSandbox(): Promise<void> {
   if (!sandbox) {
     registrationId = globalContext.agentId;
-    sandbox = createContextSandbox({ context: getCanvasSandboxContext(), tasksEnabled: false });
+    sandbox = createContextSandbox({
+      context: getCanvasSandboxContext(),
+      tasksEnabled: false,
+      buildDomChipInfo(_element, data) {
+        if (data?.type !== 'slot' || typeof data.comId !== 'string') return;
+        const canvasId = canvasContext.getCanvasIdByComponentId(data.comId);
+        if (!canvasId) return;
+        return `这是多场景中一个画布的外层宿主节点，代表整个画布。画布 ID 为 ${canvasId}，对应项目中 <一级目录>/canvas.yaml 的 id 字段。`;
+      },
+    });
   }
   return sandbox.registerSandbox(registrationId!);
 }

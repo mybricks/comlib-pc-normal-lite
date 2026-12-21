@@ -129,7 +129,7 @@ export class CanvasContext {
         const title = typeof manifest.title === 'string' && manifest.title.trim() ? manifest.title : '未命名';
         const config = Object.values(canvasConfigs).find(item => item.canvasType === manifest.type);
         if (!config) throw new Error(`不支持的画布类型：${String(manifest.type)}`);
-        const slot = { type: config.type, comNS: config.comNS, title, extInfo: { canvasId: manifest.id } };
+        const slot = { type: config.type, comNS: config.comNS, title };
         const { comId } = this.apiSet.createSlot(slot);
         if (typeof comId !== 'string' || !comId) throw new Error('createSlot 未返回有效的 comId。');
         this.data.componentCanvasIds[comId] = manifest.id;
@@ -238,6 +238,11 @@ export class CanvasContext {
     const owned = new Set(this.data.files.filter(file => this.ownsFile(componentId, file.fileName)));
     this.data.files.splice(0, this.data.files.length,
       ...this.data.files.filter(file => !owned.has(file)), ...files);
+  }
+
+  /** 从当前组件关联中读取画布 ID。 */
+  getCanvasIdByComponentId(componentId: string): string | undefined {
+    return this.data.componentCanvasIds[componentId];
   }
 
   /** 删除组件关联、状态及所属画布目录的文件。 */

@@ -28,4 +28,4 @@ type: 画布类型
 - `app.prototype` → `type: page`、`comNS: app.prototype`
 - `markdown.status-quo-analysis` → `type: markdown`、`comNS: markdown.status-quo-analysis`
 
-组件标题取清单 `title`，缺省为“未命名”。创建参数中的 `extInfo` 类型为 `Record<string, any>`，通过 `extInfo.canvasId` 注入清单 `id`。创建返回的 `comId` 通过 `componentCanvasIds[comId] = 清单.id` 建立关联；已有该关联时不重复创建。批量文件全部保存后再创建，因此同批源码和清单的顺序不影响分发。创建失败保留清单并报告诊断，重新写入清单可重试。加载项目时同样会为尚未关联组件的有效清单创建组件。
+组件标题取清单 `title`，缺省为“未命名”。创建返回的 `comId` 通过 `componentCanvasIds[comId] = 清单.id` 建立关联；已有该关联时不重复创建。批量文件全部保存后再创建，因此同批源码和清单的顺序不影响分发。创建失败保留清单并报告诊断，重新写入清单可重试。加载项目时同样会为尚未关联组件的有效清单创建组件。

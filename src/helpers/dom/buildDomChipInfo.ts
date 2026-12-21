@@ -18,6 +18,7 @@ interface RepeatAncestorContext {
 export const DOM_CHIP_TYPE = "dom";
 
 export type DomChipInfoExtension = (element: Element) => string | undefined;
+export type DomChipInfoOverride = (element: Element, data?: Record<string, unknown>) => string | undefined;
 
 let domChipInfoExtension: DomChipInfoExtension | undefined;
 
@@ -408,7 +409,7 @@ function extractDomSummary(
   return result;
 }
 
-export default function buildDomChipInfo(ele?: Element | Node, data?: Record<string, any>): string {
+export default function buildDomChipInfo(ele?: Element | Node, data?: Record<string, unknown>, override?: DomChipInfoOverride): string {
   const element = ele?.nodeType === Node.ELEMENT_NODE
     ? ele as Element
     : ele?.parentElement
@@ -421,10 +422,8 @@ export default function buildDomChipInfo(ele?: Element | Node, data?: Record<str
     ].join("\n");
   }
 
-  if (data?.type === 'slot') {
-    const canvasId = data.extInfo.canvasId;
-    return `这是多场景中一个画布的外层宿主节点，代表整个画布。画布 ID 为 ${canvasId}，对应项目中 <一级目录>/canvas.yaml 的 id 字段。`;
-  }
+  const customInfo = override?.(element, data);
+  if (customInfo !== undefined) return customInfo;
 
   const repeatContextLines = formatRepeatContexts(collectRepeatAncestorContexts(element));
   const summary = extractDomSummary(element);

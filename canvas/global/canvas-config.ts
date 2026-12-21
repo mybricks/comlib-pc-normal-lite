@@ -22,5 +22,4 @@ export type CanvasConfig = typeof canvasConfigs[keyof typeof canvasConfigs];
 export type CanvasType = CanvasConfig['canvasType'];
 export type CanvasSlot = Pick<CanvasConfig, 'type' | 'comNS'> & {
   title: string;
-  extInfo: Record<string, any>;
 };

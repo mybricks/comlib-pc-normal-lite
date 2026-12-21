@@ -30,6 +30,7 @@ import { parseTasksForNotify } from '../tasks/notify';
 import { registerTaskReferResolver } from '../tasks/refer';
 import { createTasksManager } from '../tasks/verify-block';
 import buildDomChipInfo, { DOM_CHIP_TYPE, registerDomChipInfoExtension } from '../../helpers/dom/buildDomChipInfo';
+import type { DomChipInfoOverride } from '../../helpers/dom/buildDomChipInfo';
 import { createDesignerSandbox } from './create-designer-sandbox';
 import { formatDomCanvasInfo } from './dom-chip-info';
 import { createTaskHelpers } from './task-helpers'
@@ -51,12 +52,15 @@ type SandboxTaskContext = Pick<Context,
 
 /** 任务默认开启以兼容原版本；关闭时 context 无需实现任务接口。 */
 export type SandboxDependencies = {
+  /** 返回 undefined 时继续使用默认 DOM 描述及其扩展。 */
+  buildDomChipInfo?: DomChipInfoOverride;
+} & ({
   context: SandboxContext & SandboxTaskContext;
   tasksEnabled?: true;
 } | {
   context: SandboxContext;
   tasksEnabled: false;
-};
+});
 
 /** 由宿主注入组件或聚合 context；实例应由宿主缓存并复用。 */
 export function createContextSandbox(dependencies: SandboxDependencies) {
@@ -549,7 +553,7 @@ export function createContextSandbox(dependencies: SandboxDependencies) {
     }
 
     if (!nodeLabels.size) return resolved;
-    const info = Array.from(nodeLabels, ([ele, { label, data }]) => `${label}: ${buildDomChipInfo(ele, data)}`).join('\n');
+    const info = Array.from(nodeLabels, ([ele, { label, data }]) => `${label}: ${buildDomChipInfo(ele, data, dependencies.buildDomChipInfo)}`).join('\n');
     return `${resolved}\n\n<referenced-dom-nodes note="${domCopy.note()}">\n${info}\n</referenced-dom-nodes>`;
   }
 
