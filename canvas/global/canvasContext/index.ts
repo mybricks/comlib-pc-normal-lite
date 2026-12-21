@@ -129,7 +129,7 @@ export class CanvasContext {
         const title = typeof manifest.title === 'string' && manifest.title.trim() ? manifest.title : '未命名';
         const config = Object.values(canvasConfigs).find(item => item.canvasType === manifest.type);
         if (!config) throw new Error(`不支持的画布类型：${String(manifest.type)}`);
-        const slot = { type: config.type, comNS: config.comNS, title };
+        const slot = { type: config.type, comNS: config.comNS, title, extInfo: { canvasId: manifest.id } };
         const { comId } = this.apiSet.createSlot(slot);
         if (typeof comId !== 'string' || !comId) throw new Error('createSlot 未返回有效的 comId。');
         this.data.componentCanvasIds[comId] = manifest.id;

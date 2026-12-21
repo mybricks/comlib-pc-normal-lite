@@ -534,25 +534,22 @@ export function createContextSandbox(dependencies: SandboxDependencies) {
     };
   }
 
-  function formatDomChipMessage({ message, chips }: { message: string; chips: Array<{ id: string; data?: { ele?: Element | Node } }> }): string {
+  function formatDomChipMessage({ message, chips }: { message: string; chips: Array<{ id: string; data?: { ele?: Element | Node; [key: string]: unknown } }> }): string {
     let resolved = message;
-    const nodeLabels = new Map<Element | Node | undefined, string>();
-
-    console.log('message', message)
-    console.log('chips', chips)
+    const nodeLabels = new Map<Element | Node | undefined, { label: string; data: typeof chips[number]['data'] }>();
 
     for (const chip of chips) {
       const ele = chip.data?.ele;
-      let label = nodeLabels.get(ele);
-      if (!label) {
-        label = domCopy.node(nodeLabels.size + 1);
-        nodeLabels.set(ele, label);
+      let nodeInfo = nodeLabels.get(ele);
+      if (!nodeInfo) {
+        nodeInfo = { label: domCopy.node(nodeLabels.size + 1), data: chip.data };
+        nodeLabels.set(ele, nodeInfo);
       }
-      resolved = resolved.split(`[[chip:${chip.id}]]`).join(` @${label} `);
+      resolved = resolved.split(`[[chip:${chip.id}]]`).join(` @${nodeInfo.label} `);
     }
 
     if (!nodeLabels.size) return resolved;
-    const info = Array.from(nodeLabels, ([ele, label]) => `${label}: ${buildDomChipInfo(ele)}`).join('\n');
+    const info = Array.from(nodeLabels, ([ele, { label, data }]) => `${label}: ${buildDomChipInfo(ele, data)}`).join('\n');
     return `${resolved}\n\n<referenced-dom-nodes note="${domCopy.note()}">\n${info}\n</referenced-dom-nodes>`;
   }
 

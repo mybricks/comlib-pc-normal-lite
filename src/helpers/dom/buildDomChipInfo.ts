@@ -408,7 +408,7 @@ function extractDomSummary(
   return result;
 }
 
-export default function buildDomChipInfo(ele?: Element | Node): string {
+export default function buildDomChipInfo(ele?: Element | Node, data?: Record<string, any>): string {
   const element = ele?.nodeType === Node.ELEMENT_NODE
     ? ele as Element
     : ele?.parentElement
@@ -419,6 +419,11 @@ export default function buildDomChipInfo(ele?: Element | Node): string {
       `  - ${copy.summaryTitle()}${copy.unknown()}`,
       `  - ${copy.codeTitle()}${copy.unknown()}`,
     ].join("\n");
+  }
+
+  if (data?.type === 'slot') {
+    const canvasId = data.extInfo.canvasId;
+    return `这是多场景中一个画布的外层宿主节点，代表整个画布。画布 ID 为 ${canvasId}，对应项目中 <一级目录>/canvas.yaml 的 id 字段。`;
   }
 
   const repeatContextLines = formatRepeatContexts(collectRepeatAncestorContexts(element));
