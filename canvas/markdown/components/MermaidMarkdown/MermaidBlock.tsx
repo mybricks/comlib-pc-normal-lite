@@ -36,7 +36,7 @@ function DownloadIcon() {
   )
 }
 
-export function MermaidBlock({ code }: { code: string }) {
+export function MermaidBlock({ code, sourceProperties }: { code: string; sourceProperties?: React.HTMLAttributes<HTMLElement> }) {
   const [pngUrl, setPngUrl] = useState<string>('')
   const [svgSize, setSvgSize] = useState<{ width: number; height: number }>({
     width: 0,
@@ -83,14 +83,14 @@ export function MermaidBlock({ code }: { code: string }) {
 
   if (!pngUrl) {
     return (
-      <pre>
+      <pre {...sourceProperties}>
         <code>{code}</code>
       </pre>
     )
   }
 
   return (
-    <div className="mermaid-wrapper nodrag nopan">
+    <div {...sourceProperties} className="mermaid-wrapper nodrag nopan">
       <div
         className="mermaid-image-shell"
         style={{ width: svgSize.width ? svgSize.width : '100%' }}

@@ -188,10 +188,12 @@ interface RuntimeCardProps {
   id: string;
   context: RuntimeCardContext;
   config: { getEntryFile: () => string };
+  /** 透传给开始视图的展示参数 */
+  renderStartViewProps?: { showMessageList?: boolean };
 }
 
 export const genAIRuntime = ({title, orgName, examples, getDependencies, wrapper, logger}: AIRuntimeProps) =>
-  ({env, data, id, context, config}: RuntimeCardProps) => {
+  ({env, data, id, context, config, renderStartViewProps}: RuntimeCardProps) => {
 
     const containerRef = useRef<HTMLDivElement>(null);
     const files = Array.isArray(data.files) ? data.files : [];
@@ -326,13 +328,13 @@ export const genAIRuntime = ({title, orgName, examples, getDependencies, wrapper
       if ((window as any)._sandbox_?.helpers?.renders?.renderStartView) {
         return (
           <div>
-            {(window as any)._sandbox_.helpers.renders.renderStartView({ comId: globalContext.agentId })}
+            {(window as any)._sandbox_.helpers.renders.renderStartView({ ...renderStartViewProps, comId: globalContext.agentId })}
           </div>
         )
       }
 
       return <IdlePlaceholder title={title} orgName={orgName} examples={examples} />
-    }, [])
+    }, [renderStartViewProps])
 
     const LoadingView = useMemo(() => {
       const LoadingView = (window as any)._sandbox_.helpers.renders.renderLoadingView || (({ tip }) => tip)

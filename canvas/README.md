@@ -1,5 +1,15 @@
 # 画布目录/canvas.yaml
 
+## DOM 选区描述
+
+画布专用描述通过 `load.ts → global/sandbox/index.ts → createContextSandbox({ buildDomChipInfo })` 按 sandbox 实例注入，实现位于 `global/sandbox/dom-chip-info.ts`。不注册全局 DOM 扩展；未使用该注入的非 canvas 场景保留原有行为。
+
+宿主 slot 通过 chip 的 `comId` 查询当前画布 ID，描述整个画布。Markdown runtime 在正文容器记录 `data-canvas-markdown-component-id` 和 `data-canvas-markdown-file`；内部 DOM 选区通过最近的容器解析归属，并校验文件仍在组件的当前文件视图内。描述首先说明画布 ID 对应项目中 `<一级目录>/canvas.yaml` 的 `id` 字段，与 mix 宿主的说明一致；随后提供 Markdown 文件路径、源码行列起止位置（结束位置不包含）和 UTF-16 字符范围（结束位置不包含），不输出原始 Markdown、渲染 HTML、内容摘要、JSX、LESS 或循环实例信息。渲染节点通过 `data-markdown-position` 保存逗号分隔的数字，顺序为字符起、字符止、行起、行止、列起、列止、全文标记（0/1）；正文根节点的范围仅在内容变更时计算，选区描述直接读取位置，当前 canvas 未提供 citations，直接解析原始 Markdown，不执行引用标记替换，也无需偏移映射；Mermaid 图片关联完整围栏代码块。选区从最近的带位置节点解析，没有位置时明确回退到整个文档。空态不设置这些标记。
+
+mix 内部 DOM、未识别的节点及归属失效的节点返回 `undefined`，继续使用共享 DOM 描述及现有扩展。
+
+## 文件与组件关联
+
 画布目录/canvas.yaml 包含特殊语义，用于定义画布，以及与组件的关联
 
 ```yaml
@@ -27,5 +37,6 @@ type: 画布类型
 
 - `app.prototype` → `type: page`、`comNS: app.prototype`
 - `markdown.status-quo-analysis` → `type: markdown`、`comNS: markdown.status-quo-analysis`
+- `publish` → `type: publish`、`comNS: publish`（发布，扩展节点位于 `canvas/publish`）
 
 组件标题取清单 `title`，缺省为“未命名”。创建返回的 `comId` 通过 `componentCanvasIds[comId] = 清单.id` 建立关联；已有该关联时不重复创建。批量文件全部保存后再创建，因此同批源码和清单的顺序不影响分发。创建失败保留清单并报告诊断，重新写入清单可重试。加载项目时同样会为尚未关联组件的有效清单创建组件。

@@ -27,13 +27,17 @@ export default function (props: any) {
   const renderSender = () => {
     const renderStartView = (window as any)._sandbox_?.helpers?.renders?.renderStartView
     return renderStartView
-      ? <div>{renderStartView({ comId: globalContext.agentId })}</div>
+      ? <div>{renderStartView({ comId: globalContext.agentId, showMessageList: false })}</div>
       : <div data-zone-type="ai-fixed">请点击右下角 AI 助手开始对话</div>
   }
 
   return (
     <div className={styles.container} style={file ? undefined : { width: 'auto' }}>
-      <div className={styles.content}>
+      <div
+        className={styles.content}
+        data-canvas-markdown-component-id={file ? props.id : undefined}
+        data-canvas-markdown-file={file?.fileName}
+      >
         {file
           ? <MermaidMarkdown content={decodeURIComponent(file.source)} />
           : renderSender()}

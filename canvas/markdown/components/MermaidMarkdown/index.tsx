@@ -1,6 +1,6 @@
 import React from 'react'
 import 'github-markdown-css/github-markdown-light.css'
-import { memo, useRef } from 'react'
+import { memo, useMemo, useRef } from 'react'
 
 import ReactMarkdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
@@ -9,7 +9,8 @@ import { CitationBadge } from './CitationBadge'
 import { FootnoteLink } from './FootnoteLink'
 import { MermaidBlock } from './MermaidBlock'
 import './index.module.less'
-import { decodeSourceKey, parseCitationMarkers } from './parseCitationMarkers'
+import { decodeSourceKey } from './parseCitationMarkers'
+import { documentSourceProperties, sourcePositionPlugin } from './source-position'
 
 const citationMetadataRenderKey = (metadata?: Record<string, string>): string =>
   Object.entries(metadata ?? {})
@@ -39,7 +40,7 @@ function MermaidMarkdownInner({
   onCitationClick,
 }: MermaidMarkdownProps) {
   const markdownRef = useRef<HTMLDivElement>(null)
-  const parsedContent = parseCitationMarkers(content)
+  const sourceProperties = useMemo(() => documentSourceProperties(content), [content])
 
   const handleAnchorClick = (e: React.MouseEvent<HTMLDivElement>) => {
     const anchor = (e.target as HTMLElement).closest('a')
@@ -73,19 +74,21 @@ function MermaidMarkdownInner({
       ref={markdownRef}
       className="markdown-body"
       onClick={handleAnchorClick}
+      {...sourceProperties}
     >
       <ReactMarkdown
         remarkPlugins={[remarkGfm]}
+        rehypePlugins={[sourcePositionPlugin]}
         components={{
-          code({ className, children }) {
+          code({ node, className, children, ...rest }) {
             const isMermaid = /language-mermaid/.test(className || '')
             if (isMermaid) {
-              return <MermaidBlock code={String(children).trim()} />
+              return <MermaidBlock code={String(children).trim()} sourceProperties={rest} />
             }
-            return <code className={className}>{children}</code>
+            return <code className={className} {...rest}>{children}</code>
           },
           a(props) {
-            const { href, children, ...rest } = props
+            const { node, href, children, ...rest } = props
             const isFootnoteRef = 'data-footnote-ref' in rest
             if (isFootnoteRef && href) {
               return (
@@ -129,7 +132,7 @@ function MermaidMarkdownInner({
           },
         }}
       >
-        {parsedContent}
+        {content}
       </ReactMarkdown>
     </div>
   )
