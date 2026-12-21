@@ -1,7 +1,8 @@
 {
   "comAry": [
     "./canvas/mix/com.json",
-    "./canvas/markdown/com.json"
+    "./canvas/markdown/com.json",
+    "./src/mix/com.json"
   ],
   "extensions": {
     "@load": "./canvas/load.ts",
