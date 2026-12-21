@@ -8,7 +8,6 @@ import { getChangedFileNames } from '../visualEditSession'
 import insert from './insert'
 import duplicate from './duplicate'
 import wireframe from './wireframe.md'
-console.log('wireframe', wireframe)
 import { buildElementWireframeDescAiRequest } from './elementChip'
 import attribute from './attribute'
 

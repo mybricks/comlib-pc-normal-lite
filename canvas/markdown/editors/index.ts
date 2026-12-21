@@ -7,22 +7,6 @@ export default function(props: any, actions: any) {
   const context = getMarkdownContext(props)
   context.setComponent({ params: getMarkdownProps(props), actions })
   return {
-    '*': {
-      // *:not(hr)
-      // items: [
-      //   {
-      //     title: '测试 *',
-      //     type: 'button',
-      //     value: {
-      //       get() {
-
-      //       },
-      //       set() {
-
-      //       }
-      //     }
-      //   },
-      // ]
-    },
+    '*': {},
   }
 }
