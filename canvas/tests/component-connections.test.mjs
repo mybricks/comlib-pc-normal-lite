@@ -13,33 +13,37 @@ function setup(data = { files: [], components: {} }, apiSet) {
 }
 const edge = (a, out, b, input) => ({ from: { comId: a, pinId: out }, to: { comId: b, pinId: input } })
 
-test('端口名与对象内置属性重名时，查询、创建、存档恢复和删除仍然有效', () => {
+test('完整端点数据在组件级连接及存档往返中保留', () => {
   const { registry, data } = setup()
-  registry.setComponentData('a', {})
-  registry.setComponentData('b', {})
-  const names = ['toString', 'constructor', '__proto__', 'hasOwnProperty']
-  for (const name of names) {
-    const connection = edge('a', name, 'b', name)
-    assert.deepEqual(registry.getConnectedInputs('a', name), [])
-    assert.deepEqual(registry.getConnectedOutputs('b', name), [])
-    registry.deleteConnection(connection)
-    registry.createConnection(connection)
-    registry.createConnection(connection)
-    assert.deepEqual(registry.getConnectedInputs('a', name), [{ comId: 'b', pinId: name }])
-    assert.deepEqual(registry.getConnectedOutputs('b', name), [{ comId: 'a', pinId: name }])
+  const connection = {
+    from: { comId: 'a', metadata: { name: 'source' } },
+    to: { comId: 'b', custom: ['target'] },
   }
-  assert.equal(Object.getPrototypeOf(data.components.a.outputs), Object.prototype)
-  const restored = JSON.parse(JSON.stringify(data))
-  registry.setComponentDataSource(restored)
-  for (const name of names) {
-    assert.deepEqual(registry.getConnectedInputs('a', name), [{ comId: 'b', pinId: name }])
-    assert.deepEqual(registry.getConnectedOutputs('b', name), [{ comId: 'a', pinId: name }])
-    registry.deleteConnection(edge('a', name, 'b', name))
-    assert.deepEqual(registry.getConnectedInputs('a', name), [])
-    assert.deepEqual(registry.getConnectedOutputs('b', name), [])
-  }
-  assert.deepEqual(restored.components.a.outputs, {})
-  assert.deepEqual(restored.components.b.inputs, {})
+  registry.createConnection(connection)
+  registry.createConnection(edge('a', 'other', 'b', 'other'))
+  assert.deepEqual(registry.getConnectedInputs('a'), [connection.to])
+  assert.deepEqual(registry.getConnectedOutputs('b'), [connection.from])
+  registry.setComponentDataSource(JSON.parse(JSON.stringify(data)))
+  assert.deepEqual(registry.getConnectedInputs('a'), [connection.to])
+  assert.deepEqual(registry.getConnectedOutputs('b'), [connection.from])
+  registry.deleteConnection({ from: { comId: 'a' }, to: { comId: 'b' } })
+  assert.deepEqual(registry.getConnectedInputs('a'), [])
+  assert.deepEqual(registry.getConnectedOutputs('b'), [])
+})
+
+test('旧端口索引迁移保留两端的扩展字段', () => {
+  const from = { comId: 'a', pinId: 'out', custom: 'source' }
+  const to = { comId: 'b', pinId: 'in', custom: 'target' }
+  const { registry, data } = setup({
+    files: [],
+    components: {
+      a: { inputs: {}, outputs: { out: [to] } },
+      b: { inputs: { in: [from] }, outputs: {} },
+    },
+  })
+  assert.deepEqual(data.components.a.outputs, [to])
+  assert.deepEqual(data.components.b.inputs, [from])
+  assert.deepEqual(registry.getConnectedOutputs('b'), [from])
 })
 
 test('旧存档迁移保持数据引用，替换组件数据不影响归属和连接，文件视图仍可写', () => {
@@ -58,7 +62,7 @@ test('旧存档迁移保持数据引用，替换组件数据不影响归属和�
   componentData.files.push({ fileName: 'page/index.tsx', source: 'source' })
   assert.equal(data.files.length, 2)
   assert.equal(data.components.a.canvasId, 'canvas-a')
-  assert.deepEqual(registry.getConnectedInputs('a', 'out'), [{ comId: 'b', pinId: 'in' }])
+  assert.deepEqual(registry.getConnectedInputs('a'), [{ comId: 'b', pinId: 'in' }])
   assert.equal('files' in JSON.parse(JSON.stringify(componentData)), false)
   assert.ok(data.components.orphan)
 })
@@ -74,29 +78,29 @@ test('扩展创建和删除双向连接，去重、分支、多来源、自连�
   create(edge('c', 'out', 'b', 'in'))
   create(edge('a', 'loop', 'a', 'loop'))
   ab.to.comId = 'changed'
-  assert.equal(registry.getConnectedInputs('a', 'out').length, 2)
-  assert.equal(registry.getConnectedOutputs('b', 'in').length, 2)
-  registry.getConnectedInputs('a', 'out')[0].comId = 'changed'
-  assert.equal(registry.getConnectedInputs('a', 'out')[0].comId, 'b')
+  assert.equal(registry.getConnectedInputs('a').length, 3)
+  assert.equal(registry.getConnectedOutputs('b').length, 2)
+  registry.getConnectedInputs('a')[0].comId = 'changed'
+  assert.equal(registry.getConnectedInputs('a')[0].comId, 'b')
   assert.equal(remove(edge('a', 'out', 'b', 'in')), true)
   remove(edge('a', 'out', 'b', 'in'))
-  assert.deepEqual(registry.getConnectedOutputs('b', 'in'), [{ comId: 'c', pinId: 'out' }])
+  assert.deepEqual(registry.getConnectedOutputs('b'), [{ comId: 'c', pinId: 'out' }])
   registry.deleteComponent('a')
   assert.equal(data.components.a, undefined)
-  assert.deepEqual(registry.getConnectedOutputs('c', 'in'), [])
-  assert.deepEqual(data.components.c.inputs, {})
-  assert.equal(registry.getConnectedOutputs('b', 'in').length, 1)
+  assert.deepEqual(registry.getConnectedOutputs('c'), [])
+  assert.deepEqual(data.components.c.inputs, [])
+  assert.equal(registry.getConnectedOutputs('b').length, 1)
 })
 
 test('存档往返重建双向连接，修复重复、悬空和过时的反向索引', () => {
   const { registry, data } = setup()
   registry.createConnection(edge('a', 'out', 'b', 'in'))
   const restored = JSON.parse(JSON.stringify(data))
-  restored.components.a.outputs.out.push({ comId: 'b', pinId: 'in' }, { comId: 'missing', pinId: 'in' })
-  restored.components.b.inputs.stale = [{ comId: 'missing', pinId: 'out' }]
+  restored.components.a.outputs.push({ comId: 'b', pinId: 'in' }, { comId: 'missing', pinId: 'in' })
+  restored.components.b.inputs.push({ comId: 'missing', pinId: 'out' })
   registry.setComponentDataSource(restored)
-  assert.deepEqual(restored.components.a.outputs.out, [{ comId: 'b', pinId: 'in' }])
-  assert.deepEqual(restored.components.b.inputs, { in: [{ comId: 'a', pinId: 'out' }] })
+  assert.deepEqual(restored.components.a.outputs, [{ comId: 'b', pinId: 'in' }])
+  assert.deepEqual(restored.components.b.inputs, [{ comId: 'a', pinId: 'out' }])
 })
 
 test('清单删除同时清除其他组件上的连接，createSlot 同步初始化保留数据', () => {
@@ -118,7 +122,7 @@ test('清单删除同时清除其他组件上的连接，createSlot 同步初始
   result.data.files.length = 0
   registry.reconcileDeletedManifests(before)
   assert.equal(result.data.components.a, undefined)
-  assert.deepEqual(result.data.components.b.inputs, {})
+  assert.deepEqual(result.data.components.b.inputs, [])
 })
 
 
@@ -134,7 +138,7 @@ test('先建立画布或连线不会提前覆盖宿主的初始化数据', () =>
   registry.setComponentData('a', { saved: true })
   assert.equal(registry.getComponentData('a').saved, true)
   assert.equal(registry.getCanvasIdByComponentId('a'), 'a')
-  assert.equal(registry.getConnectedInputs('a', 'out').length, 1)
+  assert.equal(registry.getConnectedInputs('a').length, 1)
 })
 
 test('组件 props 动态读取统一映射，替换组件数据或整个映射后继续生效', () => {

@@ -24,65 +24,49 @@ export class CanvasContext {
 
   private ensureComponentRecord(componentId: string): ComponentRecord {
     return this.data.components[componentId] ??= {
-      data: undefined, inputs: {}, outputs: {},
+      data: undefined, inputs: [], outputs: [],
     };
   }
 
-  private getPinEndpoints(pins: Record<string, Endpoint[]> | undefined, pinId: string): Endpoint[] | undefined {
-    return pins && Object.prototype.hasOwnProperty.call(pins, pinId) ? pins[pinId] : undefined;
+  getConnectedInputs(comId: string): Endpoint[] {
+    return (this.data.components[comId]?.outputs ?? []).map(endpoint => ({ ...endpoint }));
   }
 
-  getConnectedInputs(comId: string, outputId: string): Endpoint[] {
-    return (this.getPinEndpoints(this.data.components[comId]?.outputs, outputId) ?? []).map(endpoint => ({ ...endpoint }));
-  }
-
-  getConnectedOutputs(comId: string, inputId: string): Endpoint[] {
-    return (this.getPinEndpoints(this.data.components[comId]?.inputs, inputId) ?? []).map(endpoint => ({ ...endpoint }));
+  getConnectedOutputs(comId: string): Endpoint[] {
+    return (this.data.components[comId]?.inputs ?? []).map(endpoint => ({ ...endpoint }));
   }
 
   createConnection({ from, to }: Connection): void {
     const outputs = this.ensureComponentRecord(from.comId).outputs;
     const inputs = this.ensureComponentRecord(to.comId).inputs;
-    const add = (pins: Record<string, Endpoint[]>, pinId: string, endpoint: Endpoint) => {
-      let targets = this.getPinEndpoints(pins, pinId);
-      if (!targets) {
-        targets = [];
-        // defineProperty 也能将 __proto__ 安全地保存为普通端口名。
-        Object.defineProperty(pins, pinId, {
-          value: targets, enumerable: true, configurable: true, writable: true,
-        });
-      }
-      if (!targets.some(target => target.comId === endpoint.comId && target.pinId === endpoint.pinId)) {
-        targets.push({ ...endpoint });
-      }
-    };
-    add(outputs, from.pinId, to);
-    add(inputs, to.pinId, from);
+    if (!outputs.some(endpoint => endpoint.comId === to.comId)) outputs.push({ ...to });
+    if (!inputs.some(endpoint => endpoint.comId === from.comId)) inputs.push({ ...from });
   }
 
   deleteConnection({ from, to }: Connection): void {
-    const remove = (pins: Record<string, Endpoint[]> | undefined, pinId: string, endpoint: Endpoint) => {
-      const targets = this.getPinEndpoints(pins, pinId);
-      if (!targets) return;
-      for (let i = targets.length - 1; i >= 0; i--) {
-        if (targets[i].comId === endpoint.comId && targets[i].pinId === endpoint.pinId) targets.splice(i, 1);
-      }
-      if (!targets.length) delete pins![pinId];
-    };
-    remove(this.data.components[from.comId]?.outputs, from.pinId, to);
-    remove(this.data.components[to.comId]?.inputs, to.pinId, from);
+    const source = this.data.components[from.comId];
+    const target = this.data.components[to.comId];
+    if (source) source.outputs = source.outputs.filter(endpoint => endpoint.comId !== to.comId);
+    if (target) target.inputs = target.inputs.filter(endpoint => endpoint.comId !== from.comId);
   }
 
-  /** 加载时以 outputs 为准重建反向关系，并清除重复及悬空连接。 */
+  /** 兼容旧端口索引，保留两端数据并清除重复及悬空连接。 */
   private reconcileConnections(): void {
-    for (const component of Object.values(this.data.components)) component.inputs = {};
-    for (const [comId, component] of Object.entries(this.data.components)) {
-      const outputs = component.outputs;
-      component.outputs = {};
-      for (const [pinId, targets] of Object.entries(outputs)) {
-        for (const to of targets) {
-          if (this.data.components[to.comId]) this.createConnection({ from: { comId, pinId }, to });
-        }
+    const records = Object.entries(this.data.components).map(([comId, component]) => ({
+      comId,
+      inputs: Object.values(component.inputs ?? []).flat(),
+      outputs: Object.values(component.outputs ?? []).flat(),
+    }));
+    const inputs = new Map(records.map(record => [record.comId, record.inputs]));
+    for (const component of Object.values(this.data.components)) {
+      component.inputs = [];
+      component.outputs = [];
+    }
+    for (const { comId, outputs } of records) {
+      for (const to of outputs) {
+        if (!inputs.has(to.comId)) continue;
+        const from = inputs.get(to.comId)?.find(endpoint => endpoint.comId === comId) ?? { comId };
+        this.createConnection({ from, to });
       }
     }
   }
@@ -90,12 +74,8 @@ export class CanvasContext {
   private removeComponentRecord(comId: string): void {
     const component = this.data.components[comId];
     if (!component) return;
-    for (const [pinId, targets] of Object.entries(component.outputs)) {
-      for (const to of [...targets]) this.deleteConnection({ from: { comId, pinId }, to });
-    }
-    for (const [pinId, sources] of Object.entries(component.inputs)) {
-      for (const from of [...sources]) this.deleteConnection({ from, to: { comId, pinId } });
-    }
+    for (const to of component.outputs) this.deleteConnection({ from: { comId }, to });
+    for (const from of component.inputs) this.deleteConnection({ from, to: { comId } });
     delete this.data.components[comId];
   }
 

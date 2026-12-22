@@ -43,15 +43,15 @@ export function migrateCanvasData(data: Partial<CanvasData>): CanvasData {
     data.components[id] ??= {
       canvasId: legacyCanvasIds[id],
       data: legacyData[id],
-      inputs: {},
-      outputs: {},
+      inputs: [],
+      outputs: [],
     };
   }
   delete data.componentCanvasIds;
   delete data.componentDataSources;
   for (const component of Object.values(data.components)) {
-    component.inputs ??= {};
-    component.outputs ??= {};
+    component.inputs ??= [];
+    component.outputs ??= [];
   }
   return data as CanvasData;
 }
@@ -69,6 +69,7 @@ export default function(params: LoadParams) {
       scripts: {
         test: () => 'ok',
       },
+      files: [] 
     },
   ];
 

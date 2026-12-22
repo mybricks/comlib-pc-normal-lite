@@ -45,6 +45,6 @@ type: 画布类型
 
 `data.components[comId]` 统一保存 `canvasId`、组件自身的 `data`、`inputs` 和 `outputs`。组件尚未初始化时 `data` 可为空，首次挂载沿用宿主数据；`data.files` 仍是统一文件系统的派生视图。
 
-`outputs[outputId]` 保存目标 `{ comId, pinId }` 数组，`inputs[inputId]` 保存来源数组。通过 `canvasContext.getConnectedInputs`、`getConnectedOutputs` 查询，通过 `createConnection`、`deleteConnection` 同步维护两端，重复创建或删除均幂等。删除组件或清单时一起清理相关连接。
+`outputs` 保存目标 Endpoint 数组，`inputs` 保存来源 Endpoint 数组。按有向组件 ID 对识别连接，完整保留两端 Endpoint 的扩展字段。通过 `canvasContext.getConnectedInputs`、`getConnectedOutputs` 查询，通过 `createConnection`、`deleteConnection` 同步维护两端，重复创建或删除均幂等。删除组件或清单时一起清理相关连接。
 
-加载时自动将旧 `componentCanvasIds`、`componentDataSources` 迁移至 `components` 并移除旧字段；以 `outputs` 为准重建 `inputs`，清理重复和指向不存在组件的连接。保存后使用新格式。
+加载时自动将旧 `componentCanvasIds`、`componentDataSources` 迁移至 `components` 并移除旧字段；兼容旧端口索引，以 `outputs` 为准重建连接，从原有 `inputs` 恢复来源端点数据，清理重复和指向不存在组件的连接。保存后使用新格式。

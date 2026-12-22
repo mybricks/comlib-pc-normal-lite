@@ -1,6 +1,6 @@
 export interface Endpoint {
   comId: string;
-  pinId: string;
+  [key: string]: any;
 }
 
 export interface Connection {
@@ -13,8 +13,8 @@ export interface ComponentRecord {
   canvasId?: string;
   /** 尚未初始化时为空，首次挂载沿用宿主传入的数据。 */
   data?: any;
-  /** output ID → 目标 inputs */
-  outputs: Record<string, Endpoint[]>;
-  /** input ID → 来源 outputs */
-  inputs: Record<string, Endpoint[]>;
+  /** 连接到的目标组件端点。 */
+  outputs: Endpoint[];
+  /** 连接来源的组件端点。 */
+  inputs: Endpoint[];
 }
