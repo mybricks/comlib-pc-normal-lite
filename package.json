@@ -4,6 +4,7 @@
   "description": "MyBricks PC组件库 lite版",
   "main": "index.js",
   "scripts": {
+    "start": "node scripts/start-comlib.js canvas.mybricks.json",
     "test:lifecycle": "node --test --test-timeout=30000 tests/lifecycle/*.test.mjs"
   },
   "license": "ISC",
@@ -46,11 +47,15 @@
     "yaml": "^1.10.3"
   },
   "devDependencies": {
+    "@babel/core": "^7.29.21",
+    "@babel/preset-env": "^7.29.20",
+    "@babel/preset-react": "^7.29.17",
     "@babel/standalone": "7.29.17",
     "@types/react": "^18.3.27",
     "@types/react-dom": "^18.3.7",
     "jsdom": "^26.1.0",
     "less": "^4.9.1",
+    "mybricks-plugin-connect-comlib-app": "0.0.47",
     "typescript": "~5.9.3",
     "webpack": "^5.105.1"
   }
