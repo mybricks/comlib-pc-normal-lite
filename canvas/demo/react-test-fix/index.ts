@@ -8,7 +8,7 @@ import ui from './ui'
 export default {
   name: 'react-test-fix',
   displayName: 'React 静态分析与修复',
-  description: '对目标节点的 React 代码进行静态分析，检查代码命名、结构和 React 约定，并根据分析报告修复源码。',
+  description: '使用静态校验脚本检查目标节点的 React 代码，并根据校验报告修复源码。',
   files: [
     { path: 'SKILL.md', content: skillMd },
     { path: 'references/test.md', content: testMd },

@@ -4,6 +4,7 @@ import { getExtensionNode } from '../../global/extension-nodes'
 import canvasContext from '../../global/canvasContext'
 import globalContext from '../../../src/mix/global-context'
 import { isCanvasManifest } from '../../global/source-path'
+import { randomUUID } from '../../../src/mix/utils/uuid'
 
 export default function BasicRuntime(props: any) {
   const context = getBasicContext(props)
@@ -34,7 +35,34 @@ export default function BasicRuntime(props: any) {
         }
       },
     },
-    sandToAgent: globalContext.sendToAgent,
+    sandToAgent(params: { message: string; [key: string]: any }, options?: Record<string, any>) {
+      const root = document.getElementById('_mybricks-geo-webview_')?.shadowRoot
+      const createChip = (comId: string) => {
+        const ele = root?.getElementById(comId)
+        if (!ele) return
+        return {
+          id: randomUUID(),
+          type: 'dom',
+          label: comId,
+          data: { ele, comId, type: 'slot' },
+        }
+      }
+      const current = createChip(props.id)
+      const targets = canvasContext.getConnectedInputs(props.id)
+        .map(endpoint => createChip(endpoint.comId))
+        .filter(chip => chip !== undefined)
+      const chips = current ? [current, ...targets] : targets
+
+      return globalContext.sendToAgent({
+        ...params,
+        message: [
+          `当前节点：${current ? `[[chip:${current.id}]]` : '未找到'}`,
+          `目标节点：${targets.map(chip => `[[chip:${chip.id}]]`).join(' ') || '未找到'}`,
+          params.message,
+        ].join('\n'),
+        meta: { ...params.meta, chips: [...(params.meta?.chips ?? []), ...chips] },
+      }, options)
+    },
   }), [context, props.id])
 
   return Runtime ? <Runtime sdk={sdk} /> : null

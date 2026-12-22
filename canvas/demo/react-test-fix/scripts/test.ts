@@ -11,6 +11,7 @@ interface StaticIssue {
 }
 
 export default function analyzeSource(file: string, source: string): StaticIssue[] {
+  console.log('analyzeSource', {file, source})
   const issues: StaticIssue[] = []
   try {
     const ast = parse(source, {
