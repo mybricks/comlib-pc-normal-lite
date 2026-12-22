@@ -128,10 +128,11 @@ let sandbox: ReturnType<typeof createContextSandbox> | undefined;
 let registrationId: string | undefined;
 
 /** load 设置数据源后调用；context 在本模块创建并注入，任务关闭。 */
-export function registerSandbox(): Promise<void> {
+export function registerSandbox(options: Pick<SandboxDependencies, 'plugins'> = {}): Promise<void> {
   if (!sandbox) {
     registrationId = globalContext.agentId;
     sandbox = createContextSandbox({
+      ...options,
       context: getCanvasSandboxContext(),
       tasksEnabled: false,
       buildDomChipInfo: buildCanvasDomChipInfo,

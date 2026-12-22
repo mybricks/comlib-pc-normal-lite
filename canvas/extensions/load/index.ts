@@ -71,5 +71,5 @@ export default function(params: LoadParams) {
 
   console.log('plugin', plugin)
 
-  return registerSandbox();
+  return registerSandbox({ plugins: [plugin] });
 }

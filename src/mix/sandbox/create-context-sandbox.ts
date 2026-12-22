@@ -52,6 +52,8 @@ type SandboxTaskContext = Pick<Context,
 
 /** 任务默认开启以兼容原版本；关闭时 context 无需实现任务接口。 */
 export type SandboxDependencies = {
+  /** 注入 connectToAI 的 Agent 插件。 */
+  plugins?: unknown[];
   /** 返回 undefined 时继续使用默认 DOM 描述及其扩展。 */
   buildDomChipInfo?: DomChipInfoOverride;
 } & ({
@@ -1000,6 +1002,7 @@ export function createContextSandbox(dependencies: SandboxDependencies) {
       sandboxAPI.helpers.createFileCommands,
     );
     const connectToAIRef = connectToAI(globalContext.agentId, {
+      ...(dependencies.plugins ? { plugins: dependencies.plugins } : {}),
       understandAnyUI: createUnderstandAnyUI(comId, agentSandbox, refresh =>
         context.component?.events?.on('fileChange', refresh) ?? (() => {})),
       agentSandbox, pageAnalysis, designer,
