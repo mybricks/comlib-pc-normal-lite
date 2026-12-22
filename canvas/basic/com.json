@@ -1,0 +1,14 @@
+{
+  "title": "扩展节点",
+  "namespace": "basic",
+  "author": "MyBricks Team",
+  "author_name": "MyBricks Team",
+  "version": "1.0.0",
+  "description": "扩展节点通用宿主",
+  "icon": "./icon.svg",
+  "runtime": "./runtime/index.tsx",
+  "editors": "./editors/index.ts",
+  "data": "./data.json",
+  "slots": [],
+  "docs": ""
+}

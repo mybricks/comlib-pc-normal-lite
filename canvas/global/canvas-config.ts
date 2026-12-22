@@ -23,7 +23,9 @@ export const canvasConfigs = {
 } as const;
 
 export type CanvasConfig = typeof canvasConfigs[keyof typeof canvasConfigs];
-export type CanvasType = CanvasConfig['canvasType'];
-export type CanvasSlot = Pick<CanvasConfig, 'type' | 'comNS'> & {
+export type CanvasType = string;
+export type CanvasSlot = {
+  type: string;
+  comNS: string;
   title: string;
 };

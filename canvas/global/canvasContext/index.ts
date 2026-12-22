@@ -5,6 +5,7 @@ import type { Context } from '../../../src/mix/context/next';
 import type { CanvasData, LoadParams } from '../../extensions/load';
 
 import { canvasConfigs } from '../canvas-config';
+import { BASIC_COM_NS, getExtensionNode } from '../extension-nodes';
 import type { CanvasType } from '../canvas-config';
 
 export type { CanvasType } from '../canvas-config';
@@ -186,8 +187,9 @@ export class CanvasContext {
       try {
         const title = typeof manifest.title === 'string' && manifest.title.trim() ? manifest.title : '未命名';
         const config = Object.values(canvasConfigs).find(item => item.canvasType === manifest.type);
-        if (!config) throw new Error(`不支持的画布类型：${String(manifest.type)}`);
-        const slot = { type: config.type, comNS: config.comNS, title };
+        const extension = getExtensionNode(manifest.type);
+        if (!config && !extension) throw new Error(`不支持的画布类型：${String(manifest.type)}`);
+        const slot = { type: config?.type ?? extension!.type, comNS: config?.comNS ?? BASIC_COM_NS, title };
         const { comId } = this.apiSet.createSlot(slot);
         if (typeof comId !== 'string' || !comId) throw new Error('createSlot 未返回有效的 comId。');
         this.ensureComponentRecord(comId).canvasId = manifest.id;

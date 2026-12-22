@@ -19,6 +19,7 @@ export function createSourceLoader(overrides) {
       if ('default' in exports) exports.__esModule = true
       return exports
     }
+    if (extname(filename) === ".md") return { default: readFileSync(filename, "utf8"), __esModule: true }
     if (modules.has(filename)) return modules.get(filename).exports
     if (!compiled.has(filename)) {
       compiled.set(filename, ts.transpileModule(readFileSync(filename, 'utf8'), {

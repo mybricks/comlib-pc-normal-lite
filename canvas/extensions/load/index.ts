@@ -3,7 +3,8 @@ import canvasContext from '../../global/canvasContext';
 import type { ComponentRecord } from '../../global/component-data';
 import { registerSandbox } from '../../global/sandbox';
 import { createCanvasSkillPlugin } from './skill-plugin';
-import type { CanvasSkill } from './skill-plugin';
+import { getExtensionSkills, registerExtensionSkills } from '../../global/extension-nodes';
+import type { ExtensionSkill } from '../../global/extension-nodes';
 
 export type { CanvasSkill, CanvasSkillFile } from './skill-plugin';
 export { createCallSkillFuncsTool, toSkillFile } from './skill-plugin';
@@ -20,7 +21,7 @@ export interface CanvasData {
 export interface LoadParams {
   data: Partial<CanvasData>;
   /** 外部注入的 Skill 列表。 */
-  skills?: CanvasSkill[];
+  skills?: ExtensionSkill[];
   apiSet: {
     /** title 可以从 canvas.yaml 的 title 取。 */
     createSlot: (params: CanvasSlot) => { comId: string }
@@ -59,21 +60,16 @@ export function migrateCanvasData(data: Partial<CanvasData>): CanvasData {
 export default function(params: LoadParams) {
   console.log("load:params", params)
   const { data } = params;
+  registerExtensionSkills(params.skills);
   canvasContext.setComponentDataSource(migrateCanvasData(data), params.apiSet);
   canvasContext.createManifestComponents();
 
-  const skills: CanvasSkill[] = params.skills ?? [
-    {
-      name: 'skill-name',
-      description: '示例 Skill',
-      scripts: {
-        test: () => 'ok',
-      },
-      files: [] 
-    },
-  ];
+  const skills = getExtensionSkills();
+  console.log('skills', skills)
 
   const plugin = createCanvasSkillPlugin(skills);
+
+  console.log('plugin', plugin)
 
   return registerSandbox();
 }
