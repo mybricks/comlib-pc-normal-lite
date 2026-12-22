@@ -2,6 +2,7 @@ import { Events } from '../utils/events'
 import { getTimestamp } from '../utils/time'
 import type { BottomTab, LogMessage, LowcodeViewState, VersionRecord } from './lowcodeView/types'
 import type { Version } from './context/next'
+import { randomUUID } from './utils/uuid'
 
 async function hashFileContent(content: string): Promise<string | undefined> {
   if (!globalThis.crypto?.subtle) return undefined
@@ -143,8 +144,30 @@ class GlobalContext {
   }
 
   /** 画布输入框将对话交给 AI 面板，保留附件、模式和引用。 */
-  readonly sendFromCanvas = ({ chips, ...input }: Record<string, unknown> & { chips?: unknown[] }) =>
-    this.sendToAgent({ ...input, ...(chips?.length ? { meta: { chips } } : {}) }, { openPanel: true })
+  readonly sendFromCanvas = ({ message, chips, meta, ...input }: Record<string, unknown> & {
+    message: string
+    chips?: unknown[]
+    meta?: Record<string, unknown> & { chips?: unknown[] }
+  }) => {
+    const focus = (window as any)._ai_focus_params_
+    const element = focus?.focusArea?.ele
+    const focusChip = element?.isConnected
+      ? {
+        id: randomUUID(),
+        type: 'dom',
+        label: focus.focusArea.title ?? focus.title ?? (this.langType === 'en' ? 'Selected element' : '当前选中元素'),
+        data: { ele: element, comId: focus.comId, type: focus.type },
+      }
+      : undefined
+
+    const referenceChips = [...(meta?.chips ?? []), ...(chips ?? []), ...(focusChip ? [focusChip] : [])]
+    const requestMeta = referenceChips.length ? { ...meta, chips: referenceChips } : meta
+    return this.sendToAgent({
+      ...input,
+      message: focusChip ? `[[chip:${focusChip.id}]] ${message}` : message,
+      ...(requestMeta ? { meta: requestMeta } : {}),
+    }, { openPanel: true })
+  }
 
   readonly renderStartView = (type: 'chat' | 'canvas' = 'chat') =>
     (window as any)._sandbox_?.helpers?.renders?.renderStartView?.({
