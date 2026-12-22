@@ -2,6 +2,11 @@ import type { CanvasSlot } from '../../global/canvas-config';
 import canvasContext from '../../global/canvasContext';
 import type { ComponentRecord } from '../../global/component-data';
 import { registerSandbox } from '../../global/sandbox';
+import { createCanvasSkillPlugin } from './skill-plugin';
+import type { CanvasSkill } from './skill-plugin';
+
+export type { CanvasSkill, CanvasSkillFile } from './skill-plugin';
+export { createCallSkillFuncsTool, toSkillFile } from './skill-plugin';
 
 export interface CanvasData {
   /** 项目完整文件系统，source 使用 URI 编码，路径相对项目根目录。 */
@@ -14,6 +19,8 @@ export interface CanvasData {
 
 export interface LoadParams {
   data: Partial<CanvasData>;
+  /** 外部注入的 Skill 列表。 */
+  skills?: CanvasSkill[];
   apiSet: {
     /** title 可以从 canvas.yaml 的 title 取。 */
     createSlot: (params: CanvasSlot) => { comId: string }
@@ -54,6 +61,18 @@ export default function(params: LoadParams) {
   const { data } = params;
   canvasContext.setComponentDataSource(migrateCanvasData(data), params.apiSet);
   canvasContext.createManifestComponents();
+
+  const skills: CanvasSkill[] = params.skills ?? [
+    {
+      name: 'skill-name',
+      description: '示例 Skill',
+      scripts: {
+        test: () => 'ok',
+      },
+    },
+  ];
+
+  const plugin = createCanvasSkillPlugin(skills);
 
   return registerSandbox();
 }
