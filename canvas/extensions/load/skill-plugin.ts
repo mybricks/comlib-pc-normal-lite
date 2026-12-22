@@ -28,6 +28,18 @@ function normalizeArgs(args: unknown): any[] {
   return [args];
 }
 
+function buildMethodsSection(skill: CanvasSkill): string {
+  const scripts = Object.keys(skill.scripts ?? {});
+  if (!scripts.length) return '';
+  return [
+    '## 可用方法',
+    '',
+    ...scripts.map(name => `- \`${name}\``),
+    '',
+    '通过 `call_skill_func` 工具调用，参数：`{ skill, func, args }`。',
+  ].join('\n');
+}
+
 function buildSkillMd(skill: CanvasSkill): string {
   const frontmatter = [
     '---',
@@ -36,30 +48,26 @@ function buildSkillMd(skill: CanvasSkill): string {
     ...(skill.whenToUse ? [`when_to_use: ${skill.whenToUse}`] : []),
     '---',
   ].join('\n');
-  const scripts = Object.keys(skill.scripts ?? {});
+  const methods = buildMethodsSection(skill);
   const body = [
     `# ${skill.displayName ?? skill.name}`,
     '',
     skill.description ?? '',
     '',
-    ...(scripts.length
-      ? [
-          '## 可用方法',
-          '',
-          ...scripts.map(name => `- \`${name}\``),
-          '',
-          '通过 `call_skill_func` 工具调用，参数：`{ skill, func, args }`。',
-        ]
-      : []),
+    ...(methods ? [methods] : []),
   ].join('\n');
   return `${frontmatter}\n\n${body}\n`;
 }
 
-/** 将外部 Skill 转为 plugin-ai 的 SkillFile：保留全部 files，缺省时补齐 SKILL.md。 */
+/** 将外部 Skill 转为 plugin-ai 的 SkillFile：保留全部 files，并为 SKILL.md 注入可用方法。 */
 export function toSkillFile(skill: CanvasSkill) {
-  const files = [...(skill.files ?? [])];
-  if (!files.some(file => file.path === 'SKILL.md')) {
+  const files = (skill.files ?? []).map(file => ({ ...file }));
+  const methods = buildMethodsSection(skill);
+  const skillMd = files.find(file => file.path === 'SKILL.md');
+  if (!skillMd) {
     files.unshift({ path: 'SKILL.md', content: buildSkillMd(skill) });
+  } else if (methods) {
+    skillMd.content = `${skillMd.content.trimEnd()}\n\n${methods}\n`;
   }
   return {
     name: skill.name,
@@ -72,14 +80,14 @@ export function createCallSkillFuncsTool(skills: CanvasSkill[]) {
   const skillMap = new Map(skills.map(skill => [skill.name, skill]));
   const catalog = skills.map(skill => {
     const funcs = Object.keys(skill.scripts ?? {});
-    return `- ${skill.name}${skill.description ? `：${skill.description}` : ''}${funcs.length ? `（方法：${funcs.join('、')}）` : ''}`;
+    return `- ${skill.name}：${funcs.length ? funcs.join('、') : '（无）'}`;
   }).join('\n');
 
   return [
     {
       name: 'call_skill_func',
       title: '调用 Skill 内方法',
-      description: `可以通过参数调用 Skill 内方法。可用 Skill：\n${catalog || '（无）'}`,
+      description: `可以通过参数调用 Skill 内方法。可用的方法：\n${catalog || '（无）'}`,
       parameters: {
         type: 'object',
         properties: {
