@@ -6,8 +6,12 @@ import { checkVisibility } from '../../utils/ai-code/render/mybricks/checkVisibi
 
 type DesignerHost = Pick<Context, 'component' | 'fileSystem' | 'getCanvasList' | 'getSourceFiles'>;
 
+export interface ContextDesignerOptions {
+  exportDesignerToMessage?: (context: DesignerHost) => Promise<string>
+}
+
 /** 单组件 designer 服务；构造不订阅事件，refresh 沿用原注册和轮次刷新时机。 */
-export function createContextDesigner(context: DesignerHost) {
+export function createContextDesigner(context: DesignerHost, options: ContextDesignerOptions = {}) {
   const projectRef: { current: ReturnType<typeof createProject> | undefined } = { current: undefined };
   let offRuntimeError: (() => void) | undefined;
 
@@ -150,6 +154,9 @@ export function createContextDesigner(context: DesignerHost) {
     // ── 设计器状态 ────────────────────────────────────────────────────────
 
     async exportDesignerToMessage(): Promise<string> {
+      if (options.exportDesignerToMessage) {
+        return options.exportDesignerToMessage(context);
+      }
       const project = projectRef.current;
       if (!project) return '';
       return project.exportDesignerToMessage();

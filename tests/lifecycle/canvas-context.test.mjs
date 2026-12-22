@@ -28,7 +28,7 @@ test('canvas designer 聚合组件状态，保持顺序并动态读取 designer'
   })
   const pending = designer.exportDesignerToMessage()
   finishFirst('A 状态')
-  assert.equal(await pending, '# Canvas a\n\nA 状态\n\n# Canvas b\n\nB 状态')
+  assert.equal(await pending, '# Canvas a\n\nA 状态\n\n---\n\n# Canvas b\n\nB 状态')
   registry.setComponentContext('a', {
     getDesigner: () => ({ exportDesignerToMessage: async () => '最新状态' }),
   })

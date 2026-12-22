@@ -1,11 +1,12 @@
 import { Context } from '../../src/mix/context/next'
+import type { ContextOptions } from '../../src/mix/context/next'
 import canvasContext from './canvasContext'
 
 /** 编辑器和运行时复用同一实例，文件由画布 sandbox 统一分发。 */
-export function getComponentContext(props: any): Context {
+export function getComponentContext(props: any, options?: ContextOptions): Context {
   let context = canvasContext.getComponentContext(props.id)
   if (!context) {
-    context = new Context()
+    context = new Context(options)
     const componentContext = context
     context.events.on('componentReady', ready => {
       if (ready) componentContext.refreshDesigner(props.id)

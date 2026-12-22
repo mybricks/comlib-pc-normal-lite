@@ -49,7 +49,7 @@ class SandboxContext extends Context implements CanvasSandboxContext {
       );
       const warnings = canvasContext.getDuplicateManifestMessages();
       if (warnings.length) messages.push(`# 画布文件提示\n\n${warnings.join('\n\n')}`);
-      const res = messages.filter(Boolean).join('\n\n');
+      const res = messages.filter(Boolean).join('\n\n---\n\n');
       console.log('exportDesignerToMessage:res', res)
       return res
     },

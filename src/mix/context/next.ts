@@ -29,7 +29,7 @@ import { updateComponentFiles } from '../agent/vibeCoding/tools/utils/files'
 import type { ComponentFileItem } from '../agent/vibeCoding/tools/utils/files'
 import { findTaskDocumentContent } from '../tasks/notify'
 import { createContextDesigner } from './designer'
-import type { ContextDesigner } from './designer'
+import type { ContextDesigner, ContextDesignerOptions } from './designer'
 
 const updateFileContent = ({ fileName, files, content }) => {
   const replaceFileName = fileName.replace(/^\//, '')
@@ -74,11 +74,18 @@ type UserAction = {
   refElement: Element;
 }
 
+export interface ContextOptions {
+  getCanvasContainer?: (root: ShadowRoot) => ParentNode | null
+  getVisualEditStyleRoot?: () => ShadowRoot
+  designer?: ContextDesignerOptions
+}
+
 export class Context {
+  private readonly options: ContextOptions
   private designerService?: ReturnType<typeof createContextDesigner>
 
   private getDesignerService() {
-    if (!this.designerService) this.designerService = createContextDesigner(this)
+    if (!this.designerService) this.designerService = createContextDesigner(this, this.options.designer)
     return this.designerService
   }
 
@@ -132,10 +139,12 @@ export class Context {
     updateFile: update => this.updateFile(update),
     saveManualVersion: files => this.saveManualVersion(files),
     saveVisualEditVersion: (files, type, turnId) => this.saveVisualEditVersion(files, type, turnId),
-    getStyleRoot: () => this.getVisualEditStyleRoot(),
+    getStyleRoot: () => (this.options.getVisualEditStyleRoot ?? getShadowRoot)(),
   })
 
-  constructor(private readonly getVisualEditStyleRoot: () => ShadowRoot = getShadowRoot) {}
+  constructor(options: ContextOptions | (() => ShadowRoot) = {}) {
+    this.options = typeof options === 'function' ? { getVisualEditStyleRoot: options } : options
+  }
   /** 组件 */
   component: {
     /** 数据源、各类api */
@@ -325,7 +334,10 @@ export class Context {
   getCanvasList() {
     const shadowRoot = document?.querySelector('#_mybricks-geo-webview_')?.shadowRoot
     if (!shadowRoot) return []
-    return shadowRoot.querySelectorAll('[data-desn-page]')
+    const container = this.options.getCanvasContainer
+      ? this.options.getCanvasContainer(shadowRoot)
+      : shadowRoot
+    return container?.querySelectorAll('[data-desn-page]') ?? []
   }
 
   /** 更新文件 */

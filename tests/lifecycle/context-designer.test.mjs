@@ -93,3 +93,94 @@ test('designer.verify 与 project lint 保留各自宿主调用、规则和返�
     assert.equal(events.getEvent('runtimeError').handles.size, 0)
   } finally { globalThis.window = previousWindow }
 })
+
+test('Mix 与 Markdown 通过各自入口注入 Context 策略，实例缓存和刷新后继续读取实时文件', async t => {
+  const { context } = await createLifecycle(t)
+  const { resolve } = await import('node:path')
+  const { createSourceLoader, projectRoot } = await import('./helpers/source-loader.mjs')
+  const path = name => resolve(projectRoot, name)
+  const load = createSourceLoader(new Map([
+    [path('src/mix/context/next.ts'), () => ({ Context: context.constructor })],
+  ]))
+  const registry = load(path('canvas/global/canvasContext/index.ts')).default
+  registry.setComponentDataSource({ files: [
+    { fileName: 'markdown/canvas.yaml', source: encodeURIComponent('id: markdown\ntype: markdown.status-quo-analysis') },
+  ], components: { markdown: { canvasId: 'markdown', data: {}, inputs: {}, outputs: {} } } })
+  const { getMixContext } = load(path('canvas/mix/context.ts'))
+  const { getMarkdownContext, getMarkdownProps } = load(path('canvas/markdown/context.ts'))
+  const mix = getMixContext({ id: 'mix', data: { files: [] } })
+  const markdown = getMarkdownContext({ id: 'markdown', data: { files: [] } })
+  const actions = { notifyChanged() {}, addUserAction() {}, removeUserAction() {} }
+  mix.setComponent({ params: { data: { files: [] } }, actions })
+  markdown.setComponent({ params: getMarkdownProps({ id: 'markdown' }), actions })
+  const designer = markdown.getDesigner()
+  assert.notEqual(mix, markdown)
+  assert.equal(getMarkdownContext({ id: 'markdown' }), markdown)
+  assert.match(await designer.exportDesignerToMessage(), /暂无 Markdown 文档/)
+  registry.getComponentData('markdown').files.push(
+    { fileName: 'markdown/notes.txt', source: '' },
+    { fileName: 'markdown/report.MD', source: '' },
+  )
+  markdown.refreshDesigner('markdown')
+  assert.equal(markdown.getDesigner(), designer)
+  const message = await designer.exportDesignerToMessage()
+  assert.match(message, /report\.MD/)
+  assert.doesNotMatch(message, /页面渲染|数据环境|notes\.txt/)
+  assert.match(await mix.getDesigner().exportDesignerToMessage(), /页面渲染/)
+})
+
+test('Canvas Mix 按宿主组件 ID 查询页面，普通 Context 保留全局查询', async t => {
+  const { context } = await createLifecycle(t)
+  const { resolve } = await import('node:path')
+  const { createSourceLoader, projectRoot } = await import('./helpers/source-loader.mjs')
+  const path = name => resolve(projectRoot, name)
+  const Context = context.constructor
+  const load = createSourceLoader(new Map([
+    [path('src/mix/context/next.ts'), () => ({ Context })],
+  ]))
+  const registry = load(path('canvas/global/canvasContext/index.ts')).default
+  registry.setComponentDataSource({ files: [], components: {} })
+  const { getMixContext } = load(path('canvas/mix/context.ts'))
+  const a = getMixContext({ id: 'mix:a', data: {} })
+  const b = getMixContext({ id: 'mix:b', data: {} })
+  const standalone = new Context()
+  const names = instance => Array.from(instance.getCanvasList(), element => element.getAttribute('data-widget-name'))
+  assert.deepEqual(names(a), [])
+  assert.deepEqual(names(standalone), [])
+
+  const webview = document.createElement('div')
+  webview.id = '_mybricks-geo-webview_'
+  document.body.append(webview)
+  const root = webview.attachShadow({ mode: 'open' })
+  root.innerHTML = `
+    <div id="mix:a">
+      <div data-desn-page="a.tsx" data-zone-kind="page" data-widget-name="A页面"></div>
+      <div data-desn-page="a.tsx" data-zone-kind="popup" data-widget-name="A弹窗"></div>
+    </div>
+    <div id="mix:b">
+      <div data-desn-page="b.tsx" data-zone-kind="page" data-widget-name="B页面"></div>
+    </div>`
+  assert.deepEqual(names(a), ['A页面', 'A弹窗'])
+  assert.deepEqual(names(b), ['B页面'])
+  assert.deepEqual(names(standalone), ['A页面', 'A弹窗', 'B页面'])
+  const actions = { notifyChanged() {}, addUserAction() {}, removeUserAction() {} }
+  a.setComponent({ params: { data: { files: [] } }, actions })
+  b.setComponent({ params: { data: { files: [] } }, actions })
+  const messageA = await a.getDesigner().exportDesignerToMessage()
+  const messageB = await b.getDesigner().exportDesignerToMessage()
+  assert.match(messageA, /A页面/)
+  assert.match(messageA, /A弹窗/)
+  assert.doesNotMatch(messageA, /B页面/)
+  assert.match(messageB, /B页面/)
+  assert.doesNotMatch(messageB, /A页面|A弹窗/)
+
+  root.getElementById('mix:a').remove()
+  assert.deepEqual(names(a), [])
+  assert.deepEqual(names(b), ['B页面'])
+  const replacement = document.createElement('div')
+  replacement.id = 'mix:a'
+  replacement.innerHTML = '<div data-desn-page="new.tsx" data-widget-name="新页面"></div>'
+  root.append(replacement)
+  assert.deepEqual(names(a), ['新页面'])
+  assert.equal(getMixContext({ id: 'mix:a' }), a)
+})
