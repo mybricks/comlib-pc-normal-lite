@@ -40,7 +40,7 @@ export default function CanvasRuntime(props: any) {
     <RuntimeEditView
       key={runtimeConfig.getEntryFile()}
       runtimeComponent={Runtime}
-      runtimeProps={{ ...runtimeProps, renderStartViewProps: { showMessageList: false } }}
+      runtimeProps={{ ...runtimeProps, startViewType: 'canvas' }}
       context={context}
       config={runtimeConfig}
     />

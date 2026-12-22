@@ -25,9 +25,9 @@ export default function (props: any) {
 
   const file = context.getSourceFiles().find(file => /\.md$/i.test(file.fileName))
   const renderSender = () => {
-    const renderStartView = (window as any)._sandbox_?.helpers?.renders?.renderStartView
-    return renderStartView
-      ? <div>{renderStartView({ comId: globalContext.agentId, showMessageList: false })}</div>
+    const startView = globalContext.renderStartView('canvas')
+    return startView
+      ? <div>{startView}</div>
       : <div data-zone-type="ai-fixed">请点击右下角 AI 助手开始对话</div>
   }
 

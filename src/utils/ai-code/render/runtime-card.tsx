@@ -188,12 +188,11 @@ interface RuntimeCardProps {
   id: string;
   context: RuntimeCardContext;
   config: { getEntryFile: () => string };
-  /** 透传给开始视图的展示参数 */
-  renderStartViewProps?: { showMessageList?: boolean };
+  startViewType?: "chat" | "canvas";
 }
 
 export const genAIRuntime = ({title, orgName, examples, getDependencies, wrapper, logger}: AIRuntimeProps) =>
-  ({env, data, id, context, config, renderStartViewProps}: RuntimeCardProps) => {
+  ({env, data, id, context, config, startViewType = "chat"}: RuntimeCardProps) => {
 
     const containerRef = useRef<HTMLDivElement>(null);
     const files = Array.isArray(data.files) ? data.files : [];
@@ -206,7 +205,7 @@ export const genAIRuntime = ({title, orgName, examples, getDependencies, wrapper
 
     useEffect(() => {
       const firstRuntimeFile = !hadRuntimeFiles.current && runtimeFiles.length > 0;
-      if (!openedForGeneration.current && firstRuntimeFile) {
+      if (startViewType === "chat" && !openedForGeneration.current && firstRuntimeFile) {
         openedForGeneration.current = true;
         void (window as any)._sandbox_?.helpers?.ensureAIPanelOpen?.(globalContext.agentId);
       }
@@ -219,7 +218,7 @@ export const genAIRuntime = ({title, orgName, examples, getDependencies, wrapper
         // 没有文件不渲染
         context.component?.actions?.notifyFilesInfo?.()
       }
-    }, [context, id, runtimeFiles.length]);
+    }, [context, id, runtimeFiles.length, startViewType]);
 
     useLayoutEffect(() => {
       const cancelListenVibing = globalContext.events.on('vibing', setVibing);
@@ -325,16 +324,11 @@ export const genAIRuntime = ({title, orgName, examples, getDependencies, wrapper
     })
 
     const renderSender = useMemo(() => {
-      if ((window as any)._sandbox_?.helpers?.renders?.renderStartView) {
-        return (
-          <div>
-            {(window as any)._sandbox_.helpers.renders.renderStartView({ ...renderStartViewProps, comId: globalContext.agentId })}
-          </div>
-        )
-      }
-
-      return <IdlePlaceholder title={title} orgName={orgName} examples={examples} />
-    }, [renderStartViewProps])
+      const startView = globalContext.renderStartView(startViewType);
+      return startView
+        ? <div>{startView}</div>
+        : <IdlePlaceholder title={title} orgName={orgName} examples={examples} />
+    }, [startViewType])
 
     const LoadingView = useMemo(() => {
       const LoadingView = (window as any)._sandbox_.helpers.renders.renderLoadingView || (({ tip }) => tip)

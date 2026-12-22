@@ -142,6 +142,17 @@ class GlobalContext {
     return helpers?.sendToAgent?.(this.agentId, params, options)
   }
 
+  /** 画布输入框将对话交给 AI 面板，保留附件、模式和引用。 */
+  readonly sendFromCanvas = ({ chips, ...input }: Record<string, unknown> & { chips?: unknown[] }) =>
+    this.sendToAgent({ ...input, ...(chips?.length ? { meta: { chips } } : {}) }, { openPanel: true })
+
+  readonly renderStartView = (type: 'chat' | 'canvas' = 'chat') =>
+    (window as any)._sandbox_?.helpers?.renders?.renderStartView?.({
+      type,
+      comId: this.agentId,
+      ...(type === 'canvas' ? { onSend: this.sendFromCanvas } : {}),
+    })
+
   get canAppendToSender(): boolean {
     return typeof (window as any)._sandbox_?.helpers?.appendToSender === 'function'
   }
