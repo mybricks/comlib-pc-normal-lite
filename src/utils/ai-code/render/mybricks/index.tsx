@@ -85,6 +85,11 @@ const useBreakpoints = (path, mixContext: RuntimeContext) => {
             viewportId: nextBreakpoint.id,
             style: value
           }
+        } else if (data._canvas[path]?.viewportId !== nextBreakpoint.id) {
+          data._canvas[path] = {
+            ...data._canvas[path],
+            viewportId: nextBreakpoint.id
+          }
         }
         setBreakpoint({...nextBreakpoint, ...data._canvas[path]?.style})
       } else {
