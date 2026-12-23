@@ -12,6 +12,7 @@ import { getElementLabel, buildElementStyleUpdateAiRequest, buildElementImageUpd
 import { patchJsxInlineStyle, patchDataStyleInfo, injectStyleAttrIntoJSX, appendToInlineStyleAttr, removeFromInlineStyleAttr, StyleInfoEntry,removeInlineStylePropertiesByRange, rewriteInlineShorthandStyle, isInlineShorthandProperty } from './style/helpers/patchJsxInlineStyle'
 import { resolveLessFilePath } from './style/helpers/resolveLessFilePath'
 import { createResolvedLessRulePatcher } from './style/helpers/createResolvedLessRulePatcher'
+import { patchInteractionMediaRule } from './style/helpers/patchInteractionMediaRule'
 import { findUniqueGlobalLessRule, parseGlobalSelector, splitSharedGlobalRule } from './style/helpers/findUniqueGlobalLessRule'
 import type { GlobalLessRule } from './style/helpers/findUniqueGlobalLessRule'
 import { prepareGlobalLessAppend } from './style/helpers/prepareGlobalLessAppend'
@@ -1978,6 +1979,36 @@ export function genStyleValue(props: StyleContextProps & { id: string }) {
         config.getEntryFile(),
       );
       const ele: Element | null = params.focusArea?.ele ?? null;
+      // 编辑器已按属性选好写入位置。例：开启「减少动态效果」后，同时改按钮的时长和缩放。
+      //   transitionDuration → '.btn:active'，字符串仍走下方原有的普通样式写入。
+      //   transform → { selector: '.btn:active', atRules: [{ name: 'media', condition: '(prefers-reduced-motion: reduce)' }] }
+      // 只有带 atRules 的地址进入这里。找不到目标就跳过，避免把缩放写到外层同名规则。
+      // 多选择器批量修改 freedomPlan（含 inline）和 AI 样式请求仍由上方各自的入口处理。
+      if (params.selector?.atRules) {
+        const file = aiComParams.data.files?.find((item: { fileName: string }) => item.fileName === lessPath);
+        // 例如目标 page.less 缺失时跳过本次修改，避免把 styleSource 里的同名规则写进新文件。
+        if (!file?.source) return;
+        const previous = decodeURIComponent(file.source);
+        const cssObj = tryParseLess(previous);
+        if (!cssObj || !patchInteractionMediaRule(
+          cssObj,
+          params.selector,
+          value,
+          {
+            parseGlobalSelectorForMatch,
+            splitTopLevelCommaKeys,
+            expandNestedSelector,
+            deleteLessProperties,
+            preserveExistingImportant,
+          },
+        )) {
+          console.warn('[style-proxy] 未定位到唯一的交互媒体规则，已跳过写入', lessPath, params.selector);
+          return;
+        }
+        // 同一次操作先写普通时长，再在最新 Less 上改媒体缩放。沿用原文件历史，一次撤销恢复两处。
+        updateStyleFileInBranch({ path: lessPath, current: stringifyLess(cssObj), previous, ele });
+        return;
+      }
       const eleClassList = ele ? Array.from(ele.classList) as string[] : [];
       const hasDragInsert = !!(ele as HTMLElement | null)?.hasAttribute('data-drag-insert');
       const hasDataZoneSelector = !!(ele as HTMLElement | null)?.dataset?.zoneSelector;
