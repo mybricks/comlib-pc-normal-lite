@@ -770,6 +770,8 @@ export class Context {
 
 const nextContext = new Context()
 
+window._nextContext = nextContext
+
 export default nextContext
 
 export interface VersionRecord {

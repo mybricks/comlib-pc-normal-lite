@@ -73,11 +73,10 @@ const useBreakpoints = (path, mixContext: RuntimeContext) => {
 
       if (nextBreakpoint?.id) {
         if (type === 'id') {
+          const height = data._canvas[path]?.style?.height
           data._canvas[path] = {
             viewportId: nextBreakpoint.id,
-            style: {
-              height: data._canvas[path]?.style.height
-            }
+            style: height == null ? {} : { height }
           }
         } else if (type === 'style') {
           nextBreakpoint = getBreakpointByWidth(viewports, value?.width) || nextBreakpoint
@@ -89,6 +88,12 @@ const useBreakpoints = (path, mixContext: RuntimeContext) => {
         }
         setBreakpoint({...nextBreakpoint, ...data._canvas[path]?.style})
       } else {
+        if (type === 'style') {
+          data._canvas[path] = {
+            ...data._canvas[path],
+            style: value
+          }
+        }
         setBreakpoint({...data._canvas[path]?.style})
       }
     }
@@ -326,11 +331,12 @@ if (frontendMode === 'prototype') {
       mixContext.component?.actions.updatePages?.([], {
         breakpoints: appConfig.viewports
       })
-      // if (appConfig.viewports.length > 1) {
-      //   mixContext.component?.actions.updatePages?.([], {
-      //     breakpoints: appConfig.viewports
-      //   })
-      // }
+    }, (change: { id: string; type: 'id' | 'style'; value: string | { width: number; height: number } }) => {
+      // Agent and designer controls share the same canvas event protocol.
+      const event = prototype.events.getEvent(change.id)
+      if (!event.handles.size) return false
+      prototype.events.emit(change.id, change)
+      return true
     })
   }
   
