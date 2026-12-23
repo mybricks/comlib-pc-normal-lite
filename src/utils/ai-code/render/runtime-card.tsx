@@ -1,6 +1,6 @@
 import globalContext from '../../../mix/global-context'
 import { runtimeCardI18n as copy } from './runtime-card.i18n'
-import React, {FunctionComponent, ReactElement, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState} from 'react'
+import React, {FunctionComponent, ReactElement, useCallback, useEffect, useMemo, useState} from 'react'
 import { debugLogs } from '../../../mix/context/debugLogs'
 import ReactDom from 'react-dom';
 import * as icons from "@ant-design/icons"
@@ -89,44 +89,17 @@ interface RuntimeCardProps {
   id: string;
   context: RuntimeCardContext;
   config: { getEntryFile: () => string };
-  startViewType?: "chat" | "canvas";
+  renderEmpty?: () => ReactElement | null;
+  vibing?: boolean;
 }
 
 export const genAIRuntime = ({getDependencies, wrapper, logger}: AIRuntimeProps) =>
-  ({env, data, id, context, config, startViewType = "chat"}: RuntimeCardProps) => {
+  ({env, data, id, context, config, renderEmpty, vibing = false}: RuntimeCardProps) => {
 
     const files = Array.isArray(data.files) ? data.files : [];
     const runtimeFiles = files.filter(isRuntimeFile);
-    const hadRuntimeFiles = useRef(runtimeFiles.length > 0);
-    const openedForGeneration = useRef(false);
     const activeEnv = env.edit ? 'mock' : (data._activeDebugEnv ?? 'prod');
     const [reload, setReload] = useState(0)
-    const [vibing, setVibing] = useState(false);
-
-    useEffect(() => {
-      const firstRuntimeFile = !hadRuntimeFiles.current && runtimeFiles.length > 0;
-      if (startViewType === "chat" && !openedForGeneration.current && firstRuntimeFile) {
-        openedForGeneration.current = true;
-        void (window as any)._sandbox_?.helpers?.ensureAIPanelOpen?.(globalContext.agentId);
-      }
-      hadRuntimeFiles.current = runtimeFiles.length > 0;
-
-      if (runtimeFiles.length) {
-        // 有文件渲染底部AI入口
-        context.component?.actions?.notifyFilesInfo?.({})
-      } else {
-        // 没有文件不渲染
-        context.component?.actions?.notifyFilesInfo?.()
-      }
-    }, [context, id, runtimeFiles.length, startViewType]);
-
-    useLayoutEffect(() => {
-      const cancelListenVibing = globalContext.events.on('vibing', setVibing);
-
-      return () => {
-        cancelListenVibing();
-      }
-    }, [])
 
     // 计算 runtimeMode：唯一标识当前运行模式（设计态 / runtime_mock / runtime_prod）
     const runtimeMode = createRuntimeMode(id, env.edit, activeEnv);
@@ -159,7 +132,7 @@ export const genAIRuntime = ({getDependencies, wrapper, logger}: AIRuntimeProps)
     }, [data._errors, vibing])
 
     const Wrapper = useMemo(() => {
-      let comp = ({children, env, canvasContainer}) => <>{children}</>
+      let comp = ({children}) => <>{children}</>
       if (wrapper) {
         // @ts-ignore
         comp = wrapper;
@@ -189,13 +162,6 @@ export const genAIRuntime = ({getDependencies, wrapper, logger}: AIRuntimeProps)
       },
       DataSource
     })
-
-    const renderSender = useMemo(() => {
-      const startView = globalContext.renderStartView(startViewType);
-      return startView
-        ? <div>{startView}</div>
-        : null
-    }, [startViewType])
 
     const LoadingView = useMemo(() => {
       const LoadingView = (window as any)._sandbox_.helpers.renders.renderLoadingView || (({ tip }) => tip)
@@ -279,14 +245,8 @@ export const genAIRuntime = ({getDependencies, wrapper, logger}: AIRuntimeProps)
         )
       }
 
-      return renderSender;
+      return renderEmpty?.() ?? null;
     })();
-
-    useEffect(() => {
-      if (!runtimeFiles.length) {
-        context.component?.actions?.loaded?.()
-      }
-    }, [context])
 
     return (
       <div style={{ display: 'contents' }}>

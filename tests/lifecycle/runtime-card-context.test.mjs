@@ -7,7 +7,7 @@ import { JSDOM } from 'jsdom'
 import ts from 'typescript'
 
 // 执行完整 runtime-card 模块，以宿主替身隔离 UI 库与下层渲染器。
-test('runtime-card 使用各自注入的 context 和入口配置', () => {
+test('runtime-card 使用各自注入的 context 和入口配置，宿主通知由 mix 运行时负责', () => {
   const dom = new JSDOM('<div id="root"></div>', { url: 'http://localhost/' })
   const saved = new Map()
   for (const [key, value] of Object.entries({ window: dom.window, document: dom.window.document,
@@ -17,8 +17,10 @@ test('runtime-card 使用各自注入的 context 和入口配置', () => {
   }
   window._sandbox_ = { helpers: { renders: {} }, config: {} }
   const mounted = new Map()
+  const vibingStates = new Map()
   const dependencyContexts = []
   function NextRuntime(props) {
+    vibingStates.set(props.entryFile, props.vibing)
     React.useLayoutEffect(() => {
       const fileSystem = { init(files) { this.files = files } }
       mounted.set(props.entryFile, { props, fileSystem })
@@ -27,7 +29,7 @@ test('runtime-card 使用各自注入的 context 和入口配置', () => {
     return null
   }
   const mocks = {
-    '../../../mix/global-context': { default: { events: { on: () => () => {} }, renderStartView: () => null } },
+    '../../../mix/global-context': { default: { events: { on: () => { throw new Error('runtime-card 不应订阅全局事件') } }, renderStartView: () => { throw new Error('runtime-card 不应渲染启动视图') } } },
     './runtime-card.i18n': { runtimeCardI18n: {} },
     react: { default: React, ...React },
     '../../../mix/context/debugLogs': { debugLogs: { clearByMode() {} } },
@@ -58,32 +60,88 @@ test('runtime-card 使用各自注入的 context 和入口配置', () => {
   const makeHost = () => {
     const calls = []
     return { calls, context: { component: { actions: {
-      notifyFilesInfo: (...args) => calls.push(['files', ...args]),
-      loaded: () => calls.push(['loaded']),
+      notifyFilesInfo: () => { throw new Error('runtime-card 不应通知文件信息') },
+      loaded: () => { throw new Error('runtime-card 不应通知加载完成') },
     }, events: { emit: (...args) => calls.push(['event', ...args]) } } } }
   }
-  const a = makeHost(), b = makeHost(), empty = makeHost()
+  const a = makeHost(), b = makeHost(), empty = makeHost(), customEmpty = makeHost()
   const root = createRoot(document.getElementById('root'))
   try {
-    const element = (host, id, files) => React.createElement(Runtime, {
+    const element = (host, id, files, renderEmpty) => React.createElement(Runtime, {
       key: id, id, context: host.context, config: { getEntryFile: () => `${id}.tsx` },
-      env: { edit: true }, data: { files },
+      env: { edit: true }, data: { files }, renderEmpty,
     })
     React.act(() => root.render(React.createElement(React.Fragment, null,
-      element(a, 'a', [{ fileName: 'a.tsx' }]),
-      element(b, 'b', [{ fileName: 'b.tsx' }]), element(empty, 'empty', []))))
-    assert.deepEqual(dependencyContexts, [a.context, b.context, empty.context])
+      element(a, 'a', [{ fileName: 'a.tsx' }], () => { throw new Error('有文件时不应渲染空状态') }),
+      element(b, 'b', [{ fileName: 'b.tsx' }]), element(empty, 'empty', []),
+      element(customEmpty, 'custom-empty', [], () => React.createElement('span', null, '自定义空状态')))))
+    assert.deepEqual(dependencyContexts, [a.context, b.context, empty.context, customEmpty.context])
+    assert.equal(document.getElementById('root').textContent, '自定义空状态')
     assert.equal(a.context.fileSystem, mounted.get('a.tsx').fileSystem)
     assert.equal(b.context.fileSystem, mounted.get('b.tsx').fileSystem)
     assert.notEqual(a.context.fileSystem, b.context.fileSystem)
     assert.equal(a.context.fileSystem.files[0].filename, 'a.tsx')
-    assert.deepEqual(a.calls, [['files', {}]])
-    assert.deepEqual(b.calls, [['files', {}]])
-    assert.deepEqual(empty.calls, [['files'], ['loaded']])
+    assert.deepEqual(a.calls, [])
+    assert.deepEqual(b.calls, [])
+    assert.deepEqual(empty.calls, [])
     const error = new Error('instance a')
     mounted.get('a.tsx').props.onRuntimeError(error)
     assert.deepEqual(a.calls.at(-1), ['event', 'runtimeError', error])
-    assert.deepEqual(b.calls, [['files', {}]])
+    assert.deepEqual(b.calls, [])
+
+    const hostCalls = []
+    const vibingListeners = new Set()
+    const mixContext = makeHost().context
+    mixContext.component.actions = {
+      notifyFilesInfo: (...args) => hostCalls.push(['files', ...args]),
+      loaded: () => hostCalls.push(['loaded']),
+    }
+    window._sandbox_.helpers.ensureAIPanelOpen = (id) => hostCalls.push(['open', id])
+    const mixMocks = {
+      react: mocks.react,
+      './global-context': { default: { agentId: 'agent', renderStartView: () => null, events: {
+        on: (event, listener) => {
+          assert.equal(event, 'vibing')
+          vibingListeners.add(listener)
+          return () => vibingListeners.delete(listener)
+        },
+      } } },
+      './../utils/ai-code': module.exports,
+      '@ant-design/cssinjs': mocks['@ant-design/cssinjs'],
+      antd: { ConfigProvider: ({ children }) => children },
+      './context': { config: { getAllDependencies: () => ({}) } },
+      '../utils/ai-code/runtime-files': mocks['../runtime-files'],
+      '../utils/ai-code/render/logger': {},
+    }
+    const mixSource = readFileSync(new URL('../../src/mix/runtime.tsx', import.meta.url), 'utf8')
+    const mixModule = { exports: {} }
+    const mixOutput = ts.transpileModule(mixSource, { compilerOptions: {
+      module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.React, esModuleInterop: true,
+    } }).outputText
+    new Function('require', 'module', 'exports', mixOutput)(name => {
+      assert.ok(name in mixMocks, `未声明的依赖：${name}`)
+      return { __esModule: true, ...mixMocks[name] }
+    }, mixModule, mixModule.exports)
+    const renderMix = (files) => React.act(() => root.render(React.createElement(mixModule.exports.default, {
+      id: 'mix', context: mixContext, config: { getEntryFile: () => 'mix.tsx' },
+      env: { edit: true }, data: { files },
+    })))
+    renderMix([])
+    renderMix([{ fileName: 'mix.tsx' }])
+    assert.equal(vibingListeners.size, 1)
+    assert.equal(vibingStates.get('mix.tsx'), false)
+    React.act(() => vibingListeners.forEach(listener => listener(true)))
+    assert.equal(vibingStates.get('mix.tsx'), true)
+    React.act(() => vibingListeners.forEach(listener => listener(false)))
+    assert.equal(vibingStates.get('mix.tsx'), false)
+    renderMix([{ fileName: 'mix.tsx' }, { fileName: 'other.tsx' }])
+    renderMix([])
+    renderMix([{ fileName: 'mix.tsx' }])
+    assert.deepEqual(hostCalls, [
+      ['files'], ['loaded'], ['open', 'agent'], ['files', {}], ['files', {}], ['files'], ['files', {}],
+    ])
+    React.act(() => root.render(null))
+    assert.equal(vibingListeners.size, 0)
   } finally {
     React.act(() => root.unmount())
     dom.window.close()
