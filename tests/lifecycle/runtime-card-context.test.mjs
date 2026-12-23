@@ -27,13 +27,13 @@ test('runtime-card 使用各自注入的 context 和入口配置', () => {
     return null
   }
   const mocks = {
-    '../../../mix/global-context': { default: { events: { on: () => () => {} } } },
+    '../../../mix/global-context': { default: { events: { on: () => () => {} }, renderStartView: () => null } },
     './runtime-card.i18n': { runtimeCardI18n: {} },
     react: { default: React, ...React },
     '../../../mix/context/debugLogs': { debugLogs: { clearByMode() {} } },
     'react-dom': { default: {} }, antd: {}, '@ant-design/icons': {},
     '@ant-design/cssinjs': { StyleProvider: ({ children }) => children },
-    dayjs: { default: {} }, './../index': { copyToClipboard() {} },
+    dayjs: { default: {} },
     './runtime-card.less': { default: {} }, './next-runtime': { default: NextRuntime },
     './mybricks/data-source': { DataSource: {} }, './mybricks/utils': {},
     './useDependencies': { useDependencies: ({ context }) => {
@@ -54,7 +54,7 @@ test('runtime-card 使用各自注入的 context 和入口配置', () => {
     assert.ok(name in mocks, `未声明的依赖：${name}`)
     return { __esModule: true, ...mocks[name] }
   }, module, module.exports)
-  const Runtime = module.exports.genAIRuntime({ title: 'test', examples: [], logger: {} })
+  const Runtime = module.exports.genAIRuntime({ logger: {} })
   const makeHost = () => {
     const calls = []
     return { calls, context: { component: { actions: {

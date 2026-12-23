@@ -1,7 +1,6 @@
 import getI18n from '../../../helpers/i18n'
 
 export const runtimeCardI18n = {
-  generateFailed: () => getI18n({ zh: '生成失败', en: 'Generation failed' }),
   error: () => getI18n({ zh: '错误', en: 'Error' }),
   unknown: () => getI18n({ zh: '未知错误', en: 'Unknown error' }),
   runtime: () => getI18n({ zh: '运行时', en: 'Runtime' }),

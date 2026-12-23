@@ -4,9 +4,8 @@ import { act } from 'react'
 import { createLifecycle } from './helpers/harness.mjs'
 import { greeting } from './fixtures/project.mjs'
 
-test('Context 源码接口保留编译、文档失效、空文件快照和任务版本持久化行为', async t => {
+test('Context 源码接口保留编译、空文件快照和任务版本持久化行为', async t => {
   const h = await createLifecycle(t)
-  h.data.document = '旧文档'
   let result
   await act(async () => {
     result = h.context.updateSourceFiles([
@@ -17,7 +16,6 @@ test('Context 源码接口保留编译、文档失效、空文件快照和任务
   })
   assert.equal(result.success, true)
   assert.equal(h.text(), '源码接口')
-  assert.equal(h.data.document, '')
   assert.ok(h.context.getSourceFiles().find(file => file.fileName === 'App.tsx').compiled)
   assert.match(h.context.getTaskFileContent(), /T-001 新任务/)
   const snapshot = h.context.getSourceSnapshot()

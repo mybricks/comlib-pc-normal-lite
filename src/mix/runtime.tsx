@@ -34,13 +34,6 @@ function createRuntimeLogger(mode: string, bindings: LoggerBindings = {}) {
 }
 
 export default genAIRuntime({
-  title: 'AI',
-  examples: [
-    '创建一个后台数据看板，包含四个关键指标数据卡片，月度销售额趋势折线图，用户分布饼图',
-    '生成一个标准的商品管理列表页，顶部提供搜索表单，下方是商品数据表格，包含查看和删除操作',
-    '制作一个包含分步表单的注册页面',
-    '实现一个企业通讯录页面，左侧是部门组织架构树，右侧是该部门下的员工详情列表，右上角提供添加员工按钮',
-  ],
   getDependencies: () => {
     return config.getAllDependencies()
   },

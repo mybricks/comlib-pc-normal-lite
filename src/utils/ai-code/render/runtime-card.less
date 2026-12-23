@@ -1,62 +1,9 @@
-.container {
-  // [TODO] popup暂时不支持调试
-  // [data-zone-kind="popup"] {
-  //   &::before {
-  //     display: none;
-  //   }
-  // }
-}
-
-// 需求文档展示卡片：参考 placeholder 尺寸间距，背景透明、currentColor 虚线边框
-.documentCard {
-  width: 100%;
-  height: 100%;
-  min-height: 600px;
-  padding: 16px;
-  background-color: transparent;
-  border-radius: 6px;
-  box-sizing: border-box;
-  overflow-x: hidden;
-  overflow-y: auto;
-  position: relative;
-  display: flex;
-  flex-direction: column;
-
-  .loadingMask {
-    position: absolute;
-    top: 0;
-    left: 0;
-    width: 100%;
-    height: 100%;
-    background: transparent;
-    backdrop-filter: blur(2px);
-    -webkit-backdrop-filter: blur(2px);
-    display: flex;
-    justify-content: center;
-    align-items: center;
-    z-index: 10;
-  }
-
-  .documentContent {
-    font-size: 14px;
-    line-height: 1.6;
-    color: currentColor;
-    opacity: 0.8;
-    white-space: pre-wrap;
-    word-break: break-word;
-  }
-}
-
 .tip {
   font-size: 14px;
   padding: 16px;
   width: 100%;
   height: 100%;
-  min-height: 600px;
-  // background-color: #ffffff;
   background: transparent;
-  // background-image: radial-gradient(rgba(0, 0, 0, 0.09) 1px, transparent 1px);
-  background-size: 20px 20px;
   border-radius: 2px;
   overflow: hidden;
 
@@ -67,134 +14,6 @@
   box-sizing: border-box;
   min-width: 1200px;
   min-height: 600px;
-
-  .title {
-    position: relative;
-    font-size: 24px;
-
-    margin-top: 10px;
-    margin-bottom: 0px;
-
-    color: currentColor;
-    opacity: 0.8;
-  }
-
-  .content {
-    font-size: 14px;
-    color: currentColor;
-    margin-bottom: 12px;
-    font-weight: 500;
-    
-    strong {
-      color: var(--doc-theme, var(--mybricks-color-primary, #1677ff));
-      font-weight: 600;
-    }
-  }
-
-  p {
-    color: currentColor;
-    opacity: 0.6;
-    font-size: 12px;
-    margin-bottom: 8px;
-    margin-top: 0;
-  }
-
-  .example {
-    font-size: 12px;
-    line-height: 1.5;
-    margin: 5px 0;
-    color: currentColor;
-    cursor: pointer;
-    width: fit-content;
-    padding: 2px 6px;
-    background-color: transparent;
-    border: 1px solid currentColor;
-    border-radius: 4px;
-    transition: all 0.2s ease;
-    display: inline-flex;
-    align-items: center;
-    opacity: 0.8;
-
-    &:hover {
-      color: var(--doc-theme, var(--mybricks-color-primary, #1677ff));
-      border-color: var(--doc-theme, var(--mybricks-color-primary, #1677ff));
-      opacity: 1;
-    }
-
-    svg {
-      width: 11px;
-      height: 11px;
-      margin-left: 6px;
-      fill: currentColor;
-    }
-  }
-}
-
-// 生成中：参考 placeholder 样式，结合 mask-image 实现上下边缘模糊淡出效果
-.generateRoot {
-  width: 100%;
-  height: 100%;
-  min-height: 600px;
-  padding: 16px;
-  background-color: transparent;
-  border-radius: 6px;
-  overflow: hidden;
-  display: flex;
-  flex-direction: column;
-  box-sizing: border-box;
-
-  .generateContent {
-    flex: 1;
-    overflow: hidden;
-    position: relative;
-    display: flex;
-    flex-direction: column;
-    justify-content: center;
-    -webkit-mask-image: linear-gradient(to bottom, transparent 0%, black 20%, black 80%, transparent 100%);
-    mask-image: linear-gradient(to bottom, transparent 0%, black 20%, black 80%, transparent 100%);
-  }
-
-  .generateFileName {
-    color: currentColor;
-    opacity: 0.6;
-    font-size: 12px;
-    font-weight: 500;
-    margin-bottom: 8px;
-    letter-spacing: 0.025em;
-  }
-
-  .generateCode {
-    background: transparent;
-    border: 1px solid currentColor;
-    opacity: 0.8;
-    border-radius: 6px;
-    padding: 12px 16px;
-    font-family: ui-monospace, monospace;
-    font-size: 13px;
-    line-height: 1.6;
-    white-space: pre-wrap;
-    word-break: break-word;
-    color: currentColor;
-    max-height: 100%;
-    overflow-y: auto;
-  }
-
-  // 与下方 .runtimeCardError 同一套样式
-  .generateError {
-    &:extend(.runtimeCardError all);
-  }
-
-  .generateErrorIcon {
-    &:extend(.runtimeCardErrorIcon all);
-  }
-
-  .generateErrorTitle {
-    &:extend(.runtimeCardErrorTitle all);
-  }
-
-  .generateErrorDesc {
-    &:extend(.runtimeCardErrorDesc all);
-  }
 }
 
 // 统一错误面板：使用 mybricks CSS 变量，保持紧凑和透明风格
@@ -303,12 +122,10 @@
   }
 }
 
-// 独立错误视图容器（全屏展示错误面板，居上对齐），尺寸间距匹配 placeholder
+// 独立错误视图容器（全屏展示错误面板，居上对齐）
 .runtimeCardErrorView {
   width: 100%;
   height: 100%;
-  // min-height: 600px;
-  // min-width: 1200px;
   display: flex;
   align-items: flex-start;  // 改为居上对齐
   justify-content: center;
@@ -317,9 +134,4 @@
   box-sizing: border-box;
   background-color: transparent;
   border-radius: 6px;
-}
-
-.withAIChatPanel {
-  display: flex;
-  column-gap: 200px;
 }

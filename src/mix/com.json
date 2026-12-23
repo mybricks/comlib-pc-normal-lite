@@ -8,7 +8,6 @@
   "icon": "./icon.svg",
   "runtime": "./runtime.tsx",
   "runtime.edit": "./runtime.edit.tsx",
-  "ai": "./ai.ts",
   "editors": "./editors/index.tsx",
   "data": "./data.json",
   "slots": [],

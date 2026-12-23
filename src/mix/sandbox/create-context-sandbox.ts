@@ -36,6 +36,39 @@ import { formatDomCanvasInfo } from './dom-chip-info';
 import { createTaskHelpers } from './task-helpers'
 import { sandboxLogger } from './logger';
 
+function sendPendingMessage() {
+  // 如果宿主应用在组件初始化前通过 window.__vibePendingMessage__ 预置了消息，
+  // 则在 sandbox 注册完成后触发发送，实现自动开始对话的效果。
+  let pendingMessage = (window as any).__vibePendingMessage__;
+  (window as any).__vibePendingMessage__ = null;
+
+  // 如果 URL 参数有 id，并且 localStorage 里 mybricks_ai_pending_msg_${urlId} 有值，
+  // 解析后若包含 message 字段，则将解析出的整个对象作为 pendingMessage 发送。
+  if (!pendingMessage) {
+    try {
+      const urlId = new URLSearchParams(location.search).get('id');
+      if (urlId) {
+        const stored = localStorage.getItem(`mybricks_ai_pending_msg_${urlId}`);
+        if (stored) {
+          const parsed = JSON.parse(stored);
+          if (parsed && parsed.message) {
+            pendingMessage = parsed;
+            localStorage.removeItem(`mybricks_ai_pending_msg_${urlId}`);
+          }
+        }
+      }
+    } catch (_) {}
+  }
+
+  if (pendingMessage) {
+    setTimeout(() => {
+      const helpers = (window as any)._sandbox_?.helpers;
+      helpers?.setSenderOptions?.(globalContext.agentId, pendingMessage);
+      globalContext.sendToAgent(pendingMessage, { openPanel: false });
+    }, 500);
+  }
+}
+
 export interface DesignerLoadingOptions {
   /** 文件变更时重新判断是否需要锁定画布。 */
   canLock?: () => boolean;
@@ -1322,6 +1355,7 @@ export function createContextSandbox(dependencies: SandboxDependencies) {
     }
 
     globalContext.events.emit('lowcodeViewReady', true);
+    sendPendingMessage();
   }
 
   return { registerSandbox, createDesignerLoading };

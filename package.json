@@ -4,7 +4,8 @@
   "description": "MyBricks PC组件库 lite版",
   "main": "index.js",
   "scripts": {
-    "start": "node scripts/start-comlib.js canvas.mybricks.json",
+    "start": "node scripts/start-comlib.js mybricks.json",
+    "start:canvas": "node scripts/start-comlib.js canvas.mybricks.json",
     "test:lifecycle": "node --test --test-timeout=30000 tests/lifecycle/*.test.mjs"
   },
   "license": "ISC",

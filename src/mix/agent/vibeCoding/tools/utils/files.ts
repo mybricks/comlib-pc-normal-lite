@@ -178,7 +178,6 @@ function updateComponentFiles(
     deleteFileNames.forEach((fileName) => {
       context.updateFile({ fileName, type: "delete", updateSource: 'ai' }, options);
     });
-    aiComParams.data.document = '';
   }
 
   // 收集编译/校验错误（来自 data._errors，只取本次涉及文件的错误）
