@@ -83,7 +83,7 @@ const useBreakpoints = (path, mixContext: RuntimeContext) => {
           data._canvas[path] = {
             ...data._canvas[path],
             viewportId: nextBreakpoint.id,
-            style: value
+            style: { ...data._canvas[path]?.style, ...value }
           }
         } else if (data._canvas[path]?.viewportId !== nextBreakpoint.id) {
           data._canvas[path] = {
@@ -96,7 +96,7 @@ const useBreakpoints = (path, mixContext: RuntimeContext) => {
         if (type === 'style') {
           data._canvas[path] = {
             ...data._canvas[path],
-            style: value
+            style: { ...data._canvas[path]?.style, ...value }
           }
         }
         setBreakpoint({...data._canvas[path]?.style})
