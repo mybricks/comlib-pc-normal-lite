@@ -16,7 +16,7 @@ export default function SkillUI({ sdk }: { sdk: any }) {
     && /^---\s*\r?\nstatus:\s*completed\s*\r?\n---/.test(content)
 
   return (
-    <div style={{ display: 'flex', gap: 8 }} data-zone-ignore={1}>
+    <div style={{ display: 'flex', gap: 8 }}>
       <button type="button" onClick={() => sdk.sandToAgent({
         message: '请使用 react-test-fix 对当前目标节点进行静态分析。',
       })}>

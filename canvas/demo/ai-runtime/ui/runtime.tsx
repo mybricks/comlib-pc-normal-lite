@@ -6,7 +6,7 @@ export default function AIRuntimeNode({ sdk, runtimeProps, context }) {
   const [requirement, setRequirement] = useState('')
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 12, padding: 12 }} data-zone-ignore={1}>
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 12, padding: 12 }}>
       <form style={{ display: 'flex', gap: 8 }} onSubmit={event => {
         event.preventDefault()
         if (!requirement.trim()) return
