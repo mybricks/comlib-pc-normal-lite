@@ -1,5 +1,5 @@
 import type { ComponentType } from 'react'
-import type { CanvasSkill } from '../extensions/load/skill-plugin'
+import { getSkillDescription, type CanvasSkill } from '../extensions/load/skill-plugin'
 import reactTestFix from '../demo/react-test-fix'
 import aiRuntime from '../demo/ai-runtime'
 
@@ -35,7 +35,7 @@ export function getExtensionNode(type: string) {
 export function getExtensionNodes() {
   return extensionSkills.flatMap(skill => skill.ui ? [{
     ...skill.ui,
-    whenToUse: skill.whenToUse ?? '',
+    whenToUse: getSkillDescription(skill),
     content: skill.description ?? '',
   }] : [])
 }

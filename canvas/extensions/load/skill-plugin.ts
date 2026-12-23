@@ -1,3 +1,5 @@
+import YAML from 'yaml';
+
 export interface CanvasSkillFile {
   /** 相对于技能目录的路径，如 "SKILL.md"、"scripts/set.js"。 */
   path: string;
@@ -8,11 +10,20 @@ export interface CanvasSkill {
   name: string;
   displayName?: string;
   description?: string;
-  whenToUse?: string;
   /** 技能目录内的文件列表；未提供 SKILL.md 时自动生成。 */
   files?: CanvasSkillFile[];
   /** 可通过 call_skill_func 调用的方法集合。 */
   scripts?: Record<string, (...args: any[]) => any>;
+}
+
+export function getSkillDescription(skill: CanvasSkill): string {
+  const skillMd = skill.files?.find(file => file.path === 'SKILL.md');
+  const frontmatter = skillMd?.content.match(/^\uFEFF?---[ \t]*\r?\n([\s\S]*?)\r?\n---[ \t]*(?:\r?\n|$)/);
+  if (frontmatter) {
+    const metadata = YAML.parse(frontmatter[1]);
+    if (typeof metadata?.description === 'string') return metadata.description;
+  }
+  return skill.description ?? skill.displayName ?? skill.name;
 }
 
 function createValidationError(message: string) {
@@ -45,7 +56,6 @@ function buildSkillMd(skill: CanvasSkill): string {
     '---',
     `name: ${skill.name}`,
     `description: ${skill.description ?? skill.displayName ?? skill.name}`,
-    ...(skill.whenToUse ? [`when_to_use: ${skill.whenToUse}`] : []),
     '---',
   ].join('\n');
   const methods = buildMethodsSection(skill);
