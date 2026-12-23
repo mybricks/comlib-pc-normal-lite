@@ -34,7 +34,7 @@ function createRuntimeLogger(mode: string, bindings: LoggerBindings = {}) {
   });
 }
 
-const RuntimeCard = genAIRuntime({
+export const RuntimeCard = genAIRuntime({
   getDependencies: () => {
     return config.getAllDependencies()
   },

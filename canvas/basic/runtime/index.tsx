@@ -1,5 +1,5 @@
 import React, { useMemo } from 'react'
-import { getBasicContext } from '../context'
+import { getBasicContext, getBasicProps } from '../context'
 import { getExtensionNode } from '../../global/extension-nodes'
 import canvasContext from '../../global/canvasContext'
 import globalContext from '../../../src/mix/global-context'
@@ -65,5 +65,5 @@ export default function BasicRuntime(props: any) {
     },
   }), [context, props.id])
 
-  return Runtime ? <Runtime sdk={sdk} /> : null
+  return Runtime ? <Runtime sdk={sdk} runtimeProps={getBasicProps(props)} context={context} /> : null
 }

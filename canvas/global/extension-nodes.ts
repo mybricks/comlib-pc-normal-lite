@@ -1,6 +1,7 @@
 import type { ComponentType } from 'react'
 import type { CanvasSkill } from '../extensions/load/skill-plugin'
 import reactTestFix from '../demo/react-test-fix'
+import aiRuntime from '../demo/ai-runtime'
 
 export interface ExtensionNode {
   type: string
@@ -16,7 +17,7 @@ export interface ExtensionSkill extends CanvasSkill {
   ui?: ExtensionNode
 }
 
-const defaultSkills: ExtensionSkill[] = [reactTestFix]
+const defaultSkills: ExtensionSkill[] = [reactTestFix, aiRuntime]
 let extensionSkills = defaultSkills
 
 export function registerExtensionSkills(skills: ExtensionSkill[] = defaultSkills) {
