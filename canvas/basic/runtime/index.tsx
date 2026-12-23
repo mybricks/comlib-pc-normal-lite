@@ -56,7 +56,7 @@ export default function BasicRuntime(props: any) {
       return globalContext.sendToAgent({
         ...params,
         message: [
-          `当前节点：${current ? `[[chip:${current.id}]]` : '未找到'}`,
+          `触发节点：${current ? `[[chip:${current.id}]]` : '未找到'}`,
           `目标节点：${targets.map(chip => `[[chip:${chip.id}]]`).join(' ') || '未找到'}`,
           params.message,
         ].join('\n'),

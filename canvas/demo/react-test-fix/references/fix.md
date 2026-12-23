@@ -1,9 +1,9 @@
 # 修复 React 代码
 
-读取用户消息指定的静态校验报告；未指定时读取 `react-test-report.md`。
+以当前上下文中的触发节点（React 静态分析与修复节点）自身的文件目录为报告目录，读取该目录下的 `react-test-report.md`。
 
 根据文档中的目标节点及脚本返回的校验问题，定位问题并修复对应源码。遵循项目已有代码风格，保留组件接口及现有行为。修改后检查相关代码是否符合脚本校验规则。
 
 若校验报告缺失、没有明确的目标节点或无法定位问题，说明原因。
 
-将修复内容、涉及的文件和仍待处理的问题写入用户消息指定的 Markdown 路径；未指定时写入 `react-fix-report.md`。文档以 YAML frontmatter 标明 `status: completed`（修复完成）或 `status: blocked`（仍有阻塞），并说明结果。
+将修复内容、涉及的文件和仍待处理的问题写入上述报告目录下的 `react-fix-report.md`。文档以 YAML frontmatter 标明 `status: completed`（修复完成）或 `status: blocked`（仍有阻塞），并说明结果。

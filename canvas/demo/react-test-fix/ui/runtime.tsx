@@ -15,18 +15,6 @@ export default function SkillUI({ sdk }: { sdk: any }) {
   const canFix = typeof content === 'string'
     && /^---\s*\r?\nstatus:\s*completed\s*\r?\n---/.test(content)
 
-  window._test = () => {
-    sdk.sandToAgent({
-      message: '请使用 react-test-fix 对当前目标节点进行静态分析。',
-    })
-  }
-
-  const _fix = () => {
-    sdk.sandToAgent({
-      message: '请使用 react-test-fix 根据静态分析报告修复当前目标节点。',
-    })
-  }
-
   return (
     <div style={{ display: 'flex', gap: 8 }} data-zone-ignore={1}>
       <button type="button" onClick={() => sdk.sandToAgent({
