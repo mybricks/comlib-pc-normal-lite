@@ -5,6 +5,7 @@ import { isStateStyleSelector } from './stateStyleSelector';
 import { stringifyLess, tryParseLess } from '../../../utils/transform/less';
 import {
   parseGlobalSelector,
+  splitSharedGlobalRule,
   type GlobalLessRule,
   type LessFile,
   type LessObject,
@@ -217,6 +218,7 @@ function findGlobalAppendScope(
   path: string;
   previous: string;
   cssObj: LessObject;
+  mergedScope?: { key: string; branches: string[] };
 } | { reason: string } {
   // pages/A_b/index.module.less → pages_A_b_index__module__less--。从真实文件名正向比较，保留目录中的下划线。
   const modules = files.filter(file => file.fileName.endsWith('.module.less')).map(file => ({
@@ -251,9 +253,34 @@ function findGlobalAppendScope(
     const scopeNames = names.filter(name => typeof cssObj['.' + ident.encode(name)] === 'object');
     if (scopeNames.length > 1) return { reason: 'no-unique-scope' };
     let block: LessObject | undefined;
+    let mergedScope: { key: string; branches: string[] } | undefined;
     if (scopeNames.length === 1) {
       block = cssObj['.' + ident.encode(scopeNames[0])];
     } else {
+      // 没有独立 .singleSelect 时, 业务类可能在 .singleSelect, .multiSelect 中；只接受唯一、每个分支都是单类的合并规则
+      const candidates: { name: string; key: string; branches: string[] }[] = [];
+      for (const key of Object.keys(cssObj)) {
+        if (!key.includes(',') || typeof cssObj[key] !== 'object') continue;
+        try {
+          const selectors = parse(key, { context: 'selectorList' }).children.toArray();
+          const branches = Array.from(new Set(selectors.map(selector => generate(selector))));
+          if (branches.length < 2 || selectors.some(selector => selector.children.size !== 1 || selector.children.first?.type !== 'ClassSelector')) continue;
+          for (const name of names) {
+            if (branches.includes('.' + ident.encode(name))) candidates.push({ name, key, branches });
+          }
+        } catch {
+          // Less 插值等不能确定类名，继续原来的定位和回退流程。
+        }
+      }
+      if (candidates.length > 1) return { reason: 'no-unique-scope' };
+      if (candidates.length === 1) {
+        const candidate = candidates[0];
+        scopeNames.push(candidate.name);
+        block = cssObj[candidate.key];
+        mergedScope = { key: candidate.key, branches: candidate.branches };
+      }
+    }
+    if (!block) {
       // 例：.nestedScope { .innerScope { padding: 12px; } }。innerScope 在顶层零命中，进入这里。
       // 内层 div 的 data-loc 须指向当前 Less 文件，data-zone-selector 须给出唯一地址，如 [".nestedScope .innerScope"]。
       if (loc?.files?.less !== file.fileName || zoneSelectors?.length !== 1) return { reason: 'no-unique-scope' };
@@ -293,6 +320,7 @@ function findGlobalAppendScope(
       path: file.fileName,
       previous,
       cssObj,
+      mergedScope,
     };
   }
   return { reason: 'no-source-scope' };
@@ -352,6 +380,23 @@ export function resolveGlobalAppendTarget(
   if (JSON.stringify(lessTokens(previous)) !== JSON.stringify(lessTokens(stringifyLess(cssObj)))) {
     return { reason: 'lossy-less-write' };
   }
+  let targetContainer = container;
+  // 在原规则位置拆成“其余类”和“当前类”两块，双方保留原声明；只给当前类加 global。深拷贝避免嵌套样式互相影响
+  // 例如从 .singleSelect, .multiSelect, .disabledSelect,  中单独把 .singleSelect 拆出来，然后再添加 global 逻辑
+  if (scope.mergedScope) {
+    const branch = '.' + ident.encode(scopeName);
+    const remaining = scope.mergedScope.branches.filter(item => item !== branch).join(', ');
+    // 其余分支已有独立声明时不能合并，否则同一元素同时有两类时可能改变覆盖顺序。
+    if (Object.prototype.hasOwnProperty.call(cssObj, remaining)) return { reason: 'no-unique-scope' };
+    // 修改一个 Select 内部节点时，只拆它的业务类，其他类继续共享原声明；在原位置拆，保留覆盖顺序。
+    // 深拷贝当前块，避免它的 :global 或嵌套样式仍与其余业务类共用同一个对象。
+    const targetBlock: LessObject = JSON.parse(JSON.stringify(block));
+    if (!splitSharedGlobalRule(cssObj, scope.mergedScope.key, [remaining, branch])) {
+      return { reason: 'no-unique-scope' };
+    }
+    cssObj[branch] = targetBlock;
+    targetContainer = targetBlock[':global'] ?? targetBlock;
+  }
   return {
     exists: !!existingStyle,
     rule: {
@@ -359,7 +404,7 @@ export function resolveGlobalAppendTarget(
       previous,
       cssObj,
       selector: block[':global'] ? `${scopeSelector} :global ${key}` : `${scopeSelector} ${key}`,
-      nestedCandidate: { container, key, selector: `${scopeSelector} ${relative.selector}`, score: 4 },
+      nestedCandidate: { container: targetContainer, key, selector: `${scopeSelector} ${relative.selector}`, score: 4 },
     },
   };
 }
