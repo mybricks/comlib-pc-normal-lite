@@ -15,7 +15,7 @@ import appConfigCheckPlugin from './plugins/appConfigCheckPlugin'
 import windowProxyPlugin from './plugins/windowProxyPlugin'
 import config from '../../mix/context/config'
 import { generate as generateCss, parse as parseCss, walk as walkCss } from 'css-tree'
-import { normalizeContainerCondition } from './css'
+import { isInteractionMediaQuery, normalizeContainerCondition } from './css'
 
 export function transformTsx(code, ctx: import('../../mix/availableLibraries/types').ValidateContext & { files: Array<{ fileName: string }> }): { transformCode: string, jsDocMap: any } {
   let transformCode
@@ -306,6 +306,17 @@ function transformMediaQueriesToContainers(css: string): string {
       visit: 'Atrule',
       enter: (node: any) => {
         if (isMediaAtRule(node.name)) {
+          // 命中 return，只跳过当前规则的转换，保留原样，由浏览器判断设备是否支持悬浮。
+          // @media (hover: hover) {
+          //   .btn:hover { opacity: 0.7; }
+          // }
+          //
+          // 下一条 @media (max-width: 768px) 未命中 return，继续按原逻辑转为容器查询，按画布宽度生效。
+          // @container (max-width: 768px) {
+          //   .btn { width: 100px; }
+          // }
+          if (isInteractionMediaQuery(node.prelude)) return
+
           node.name = 'container'
           const condition = node.prelude ? generateCss(node.prelude).trim() : ''
           const normalizedCondition = normalizeContainerCondition(condition)
