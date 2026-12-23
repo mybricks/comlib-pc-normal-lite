@@ -306,14 +306,15 @@ function transformMediaQueriesToContainers(css: string): string {
       visit: 'Atrule',
       enter: (node: any) => {
         if (isMediaAtRule(node.name)) {
-          // 命中 return，只跳过当前规则的转换，保留原样，由浏览器判断设备是否支持悬浮。
-          // @media (hover: hover) {
-          //   .btn:hover { opacity: 0.7; }
-          // }
-          //
-          // 下一条 @media (max-width: 768px) 未命中 return，继续按原逻辑转为容器查询，按画布宽度生效。
+          // @media 按浏览器视口宽度判断断点。视口宽 1440px 时，即使把画布缩到 375px，
+          // @media (max-width: 768px) 也不会生效，所以之前的逻辑，要转成 @container，让断点跟随画布宽度。
           // @container (max-width: 768px) {
           //   .btn { width: 100px; }
+          // }
+          
+          // 而(hover: hover) 不会有画布尺寸的问题，所以保留 @media，return出去，编辑器就能通过 matchMedia 判断是否显示悬浮态。
+          // @media (hover: hover) {
+          //   .btn:hover { opacity: 0.7; }
           // }
           if (isInteractionMediaQuery(node.prelude)) return
 
