@@ -1,5 +1,5 @@
 import globalContext from '../global-context';
-import { generate as generateGlobalSelector } from 'css-tree';
+import { generate as generateGlobalSelector, ident } from 'css-tree';
 import config from '../context/config';
 import type { StyleContextProps } from './style/context';
 import { parseLess, stringifyLess, tryParseLess } from '../utils/transform/less';
@@ -462,8 +462,19 @@ function collectCSSOMOverriddenProps(
   ele: Element,
   targetKey: string,
   actualSelector = targetKey,
+  writeProperties: string[] = [],
 ): Set<string> {
   const result = new Set<string>();
+  let propertyProbe: CSSStyleDeclaration | undefined;
+  // 借浏览器的 style 对象判断 CSS 属性关系
+  // 在独立样式对象里检查两个属性是否重叠，不改页面；例如 先设置 padding-left，再设置 padding，浏览器会重设左边间距；换成 color 就不会。
+  const overlapsProperty = (first: string, second: string) => {
+    propertyProbe ||= ele.ownerDocument.createElement('div').style;
+    propertyProbe.cssText = '';
+    propertyProbe.setProperty(first, 'initial', 'important');
+    propertyProbe.setProperty(second, 'inherit');
+    return propertyProbe.getPropertyPriority(first) !== 'important';
+  };
 
   // 竞争扫描也需要支持嵌套规则展开后的完整选择器（如
   // `.statGroup .statValueGreen`），否则只能按最后一个单类匹配，
@@ -528,7 +539,15 @@ function collectCSSOMOverriddenProps(
 
               const st = rule.style;
               for (let i = 0; i < st.length; i++) {
-                result.add(st[i]);
+                const property = st[i];
+                result.add(property);
+                // 两个方向都检查：三方库的简写可覆盖本次长写，三方库的单边声明也可覆盖本次整体简写。
+                // 例：三方库写 border，面板改 border-width；三方库写 padding-left，面板改 padding。
+                writeProperties.forEach(writeProperty => {
+                  if (overlapsProperty(writeProperty, property) || overlapsProperty(property, writeProperty)) {
+                    result.add(writeProperty);
+                  }
+                });
               }
               // background 简写会隐式覆盖所有 background-* longhand
               if (st.getPropertyValue('background')) {
@@ -1053,6 +1072,7 @@ function patchLessRule(cssObj: Record<string, any>, params: {
   nestedCandidate: NestedRuleTarget | undefined;
   value: Record<string, any>;
   lessValue: Record<string, any>;
+  checkPropertyOverlap?: boolean;
   explicitClearPatch?: ReturnType<typeof getExplicitClearPatch>;
 }) {
   const { rawSelector, fullSelector, eleClassList, nestedCandidate, explicitClearPatch } = params;
@@ -1182,6 +1202,7 @@ function patchLessDeclarations(
     ele: Element | null;
     value: Record<string, any>;
     lessValue: Record<string, any>;
+    checkPropertyOverlap?: boolean;
     explicitClearPatch?: ReturnType<typeof getExplicitClearPatch>;
   },
   target: {
@@ -1203,9 +1224,15 @@ function patchLessDeclarations(
   const conflictTargetKey = nestedTarget
     ? getNestedConflictSelector(fullSelector, nestedTarget.selector)
     : targetKey;
-  const cssomOverriddenProps: Set<string> = ele
-    ? collectCSSOMOverriddenProps(ele as Element, conflictTargetKey, fullSelector)
-    : new Set();
+  let cssomOverriddenProps = new Set<string>();
+  if (ele) {
+    // 只有新增的批量 global 写回检查简写与长写的覆盖关系；其他入口保持原来的扫描方式。
+    if (params.checkPropertyOverlap) {
+      cssomOverriddenProps = collectCSSOMOverriddenProps(ele, conflictTargetKey, fullSelector, Object.keys(lessValue).map(convertCamelToHyphen));
+    } else {
+      cssomOverriddenProps = collectCSSOMOverriddenProps(ele, conflictTargetKey, fullSelector);
+    }
+  }
   let explicitClearDidMutate = false;
 
   Object.entries(lessValue).forEach(([key, val]) => {
@@ -1934,7 +1961,7 @@ export function genStyleValue(props: StyleContextProps & { id: string }) {
 
 
   const proxy = {
-    set(params: any, value: any) {
+    set(params: any, value: any, globalOnly = false) {
       if (params.freedomPlan) {
         if (params.freedomPlan.changes.some((change: { selector: string }) => change.selector === 'inline')) {
           return applyFreedomPlanWithInline(params.freedomPlan);
@@ -1993,6 +2020,8 @@ export function genStyleValue(props: StyleContextProps & { id: string }) {
       const isAIOnlyNode =
         ((!!ele && !hasDataZoneSelector && !hasDragInsert) || (hasDragInsert && !locRaw)) &&
         !isNativeHtmlInlineNode;
+      // 尝试通过 global 写入；尝试模式排除单独地址、拖入节点、inline 等操作
+      if (globalOnly && (!isAIOnlyNode || isScopedRuleWrite || hasDragInsert || rawSelector === 'inline')) return false;
 
       const useInlineStyleHistory = !isScopedRuleWrite && !isAIOnlyNode && !isStateStyleSelector(rawSelector) &&
         (eleClassList.length === 0 || hasDragInsert);
@@ -2214,9 +2243,18 @@ export function genStyleValue(props: StyleContextProps & { id: string }) {
 
         if (explicitClearPatch || !hasInlineStyle) {
           const files = aiComParams?.data?.files;
+          // 单类属性地址转成类地址，供查找或新增业务 global；例：[class="foo"] → .foo。
+          // 多类或其他属性地址不转换，避免丢掉原来的限定条件。
+          let globalSelector = rawSelector;
+          // 匹配结果 [0] 是完整地址、[1] 是引号、[2] 是类名
+          const classAttribute = rawSelector.match(/^\[class=(["'])([\w-]+)\1\]$/);
+          // 节点只有一个类（length 为 1），且第一个类 [0] 与地址中的类名 [2] 相同，才转换。
+          if (classAttribute && eleClassList.length === 1 && eleClassList[0] === classAttribute[2]) {
+            globalSelector = '.' + ident.encode(classAttribute[2]);
+          }
           const lookup = findUniqueGlobalLessRule(
             files,
-            demangleHashedSelector(rawSelector),
+            demangleHashedSelector(globalSelector),
             ele,
             { expandNestedSelector, extractOriginalClassName },
           );
@@ -2224,7 +2262,7 @@ export function genStyleValue(props: StyleContextProps & { id: string }) {
             matchedRule = lookup.rule;
           } else if (lookup.status === 'no-candidate' && ele && files?.length && !hasInlineStyle) {
             // 例：.card 缺少 .suffix 时，准备新增位置与实际声明，交给下方写入。
-            appendTarget = prepareGlobalLessAppend(files, rawSelector, ele, value);
+            appendTarget = prepareGlobalLessAppend(files, globalSelector, ele, value);
           }
         }
       }
@@ -2239,6 +2277,8 @@ export function genStyleValue(props: StyleContextProps & { id: string }) {
           nestedCandidate: globalLessRule.nestedCandidate,
           value,
           lessValue: appendTarget ? appendTarget.writes : value,
+          // 原本按 AI 节点处理、但能够安全写业务 global 的内部节点才会走到这里，并且需要拿到可写的 globalLessRule
+          checkPropertyOverlap: true,
           explicitClearPatch,
         };
         let rule: ReturnType<typeof patchLessRule>;
@@ -2277,7 +2317,8 @@ export function genStyleValue(props: StyleContextProps & { id: string }) {
               ? explicitClearPatch.deletions
               : filterExpandedDeletions(deletions, value),
           );
-          if (explicitClearPatch && !rule.explicitClearDidMutate && !didDelete) return;
+          // 成功处理后，返回true
+          if (explicitClearPatch && !rule.explicitClearDidMutate && !didDelete) return true;
           removeEmptyLessRule(rule);
           updateStyleFileInBranch({
             path: globalLessRule.path,
@@ -2285,9 +2326,11 @@ export function genStyleValue(props: StyleContextProps & { id: string }) {
             current: stringifyLess(globalLessRule.cssObj),
             ele,
           });
-          return;
+          return true;
         }
       }
+      // 定位或写入失败时，由批量入口继续收集 AI 预览
+      if (globalOnly) return false;
 
       // AI 节点的普通修改仍按原来的方式预览；本次补上已确认属于预览的清除操作。
       if (isAIOnlyNode && (!explicitClearPatch || clearsAIPreview)) {
@@ -2782,6 +2825,11 @@ export function genStyleValue(props: StyleContextProps & { id: string }) {
       const deletions: string[] = ((window as any).__mybricks_style_deletions || []).slice();
       const hasDataZoneSelector = !!(params.focusArea?.ele as HTMLElement | null)?.dataset?.zoneSelector;
       const isAIOnlyNode = !!params.focusArea?.ele && !hasDataZoneSelector;
+      // 无源码标记、尚无批量预览的节点，先尝试直接写回；已有预览继续保留发送和取消行为。
+      // set 的第三个参数 true 表示只尝试 global；返回 true 表示已处理，不再生成 AI 快照。
+      if (isAIOnlyNode && !previewOriginals.has(params.focusArea.ele) && this.set(params, value, true)) {
+        return;
+      }
       batchEnabled = isAIOnlyNode;
       syncBatchBridge();
       if (!isAIOnlyNode) {
