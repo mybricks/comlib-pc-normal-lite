@@ -68,7 +68,7 @@ const useBreakpoints = (path, mixContext: RuntimeContext) => {
         ? params
         : { id: params }
       const viewports = getViewports()
-      const viewportId = type === 'id' ? value : id
+      const viewportId = type === 'id' ? value : type === 'style' ? data._canvas[path]?.viewportId : id
       let nextBreakpoint = viewports.find((item) => item?.id === viewportId) || getMaxBreakpoint(viewports)
 
       if (nextBreakpoint?.id) {
@@ -107,6 +107,7 @@ const useBreakpoints = (path, mixContext: RuntimeContext) => {
       updateBreakpoint(params)
     }
 
+    data._canvas[path] ||= {}
     updateBreakpoint(data._canvas[path]?.viewportId)
     prototype.events.on(path, fn)
 
@@ -336,12 +337,34 @@ if (frontendMode === 'prototype') {
       mixContext.component?.actions.updatePages?.([], {
         breakpoints: appConfig.viewports
       })
-    }, (change: { id: string; type: 'id' | 'style'; value: string | { width: number; height: number } }) => {
+    }, (change: { id: string; type: 'id' | 'style'; value: string | { width?: number; height?: number } }) => {
       // Agent and designer controls share the same canvas event protocol.
       const event = prototype.events.getEvent(change.id)
       if (!event.handles.size) return false
       prototype.events.emit(change.id, change)
       return true
+    }, () => {
+      const canvases: Record<string, { viewportId?: string; style?: { width?: number; height?: number } }> = mixContext.component?.params.data._canvas || {}
+      const appConfig = prototype.events.getEvent('appConfig').cache
+      const viewports = Array.isArray(appConfig?.viewports) ? appConfig.viewports : []
+      const root = document.querySelector('#_mybricks-geo-webview_')?.shadowRoot
+      const elements = new Map(Array.from(root?.querySelectorAll<HTMLElement>('[data-desn-page]') ?? [])
+        .map(element => [element.getAttribute('data-desn-page'), element]))
+      return Object.entries(canvases)
+        .filter(([id]) => prototype.events.getEvent(id).handles.size)
+        .map(([canvasId, canvas]) => {
+          const element = elements.get(canvasId)
+          const viewport = viewports.find(item => item?.id === canvas.viewportId)
+          return {
+            canvasId,
+            kind: element?.getAttribute('data-zone-kind'),
+            title: element?.getAttribute('data-zone-title'),
+            viewportId: canvas.viewportId,
+            width: canvas.style?.width ?? viewport?.width,
+            height: canvas.style?.height ?? viewport?.height,
+            style: canvas.style,
+          }
+        })
     })
   }
   
