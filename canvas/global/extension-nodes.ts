@@ -32,5 +32,9 @@ export function getExtensionNode(type: string) {
 }
 
 export function getExtensionNodes() {
-  return extensionSkills.flatMap(skill => skill.ui ? [skill.ui] : [])
+  return extensionSkills.flatMap(skill => skill.ui ? [{
+    ...skill.ui,
+    whenToUse: skill.whenToUse ?? '',
+    content: skill.description ?? '',
+  }] : [])
 }

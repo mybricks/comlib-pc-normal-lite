@@ -1,4 +1,5 @@
 import { canvasConfigs } from '../canvas-config';
+import { getExtensionNodes } from '../extension-nodes';
 import { CanvasSourceFiles } from './source-files';
 import { buildCanvasDomChipInfo } from './dom-chip-info';
 import canvasContext from '../canvasContext';
@@ -66,12 +67,24 @@ class SandboxContext extends Context implements CanvasSandboxContext {
       return undefined;
      },
      getMultiCanvasesList() {
-      return Object.values(canvasConfigs).map(({ canvasType, whenToUse, content }) => ({
-        type: canvasType,
-        name: canvasType,
-        whenToUse,
-        content,
-      }));
+      const res = [
+        ...Object.values(canvasConfigs).map(({ canvasType, whenToUse, content }) => ({
+          type: canvasType,
+          name: canvasType,
+          whenToUse,
+          content,
+        })),
+        ...getExtensionNodes().map(({ type, title, whenToUse, content }) => ({
+          type,
+          name: title,
+          whenToUse,
+          content,
+        })),
+      ];
+
+      console.log('getMultiCanvasesList', res)
+
+      return res
      }
   };
 
