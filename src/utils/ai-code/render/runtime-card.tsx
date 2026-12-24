@@ -156,6 +156,8 @@ export const genAIRuntime = ({getDependencies, wrapper, logger}: AIRuntimeProps)
       DataSource
     })
 
+    const virtualEntry = dependencies.mybricks?.virtualEntry
+
     const LoadingView = useMemo(() => {
       const LoadingView = (window as any)._sandbox_.helpers.renders.renderLoadingView || (({ tip }) => tip)
       const { width: canvasWidth = 1200, height: canvasHeight = 900 } = window._sandbox_.config.componentRuntime?.canvas || {}
@@ -200,12 +202,13 @@ export const genAIRuntime = ({getDependencies, wrapper, logger}: AIRuntimeProps)
             vibing={vibing}
             onMount={({ fileSystem }) => {
               context.fileSystem = fileSystem
-              fileSystem.init(runtimeFiles.map((file) => {
+              const files = runtimeFiles.map((file) => {
                 return {
                   ...file,
                   filename: file.fileName
                 }
-              }))
+              })
+              fileSystem.init(virtualEntry ? [...files, virtualEntry] : files)
             }}
             onRuntimeError={(error) => {
               context.component!.events.emit('runtimeError', error)
@@ -213,7 +216,7 @@ export const genAIRuntime = ({getDependencies, wrapper, logger}: AIRuntimeProps)
             ErrorView={({ error }) => {
               return <ErrorView error={error} />
             }}
-            entryFile={config.getEntryFile()}
+            entryFile={virtualEntry?.filename ?? config.getEntryFile()}
             onFileChange={onFileChange}
             LoadingView={LoadingView}
             definitions={{

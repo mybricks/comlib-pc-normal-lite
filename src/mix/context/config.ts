@@ -46,12 +46,13 @@ class Config {
     }
 
     const modules = componentRuntime.modules
+    const defaultEntryFile = this.getFrontendMode() === 'lingstyle-skill' ? 'ui' : DEFAULT_ENTRY_FILE
 
     if (modules) {
       const frontend: any = Object.entries(modules).find(([key, module]: any) => module.type === MODULE_FRONTEND_TYPE)?.[1]
-      return frontend?.entryFile || DEFAULT_ENTRY_FILE
+      return frontend?.entryFile || defaultEntryFile
     } else {
-      return componentRuntime?.entryFile || DEFAULT_ENTRY_FILE
+      return componentRuntime?.entryFile || defaultEntryFile
     }
   }
 

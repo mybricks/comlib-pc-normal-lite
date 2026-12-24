@@ -1,45 +1,34 @@
-# 画布扩展节点开发指南
+# 画布扩展节点开发与使用指南
 
-扩展节点由 Agent 技能、TypeScript 脚本和 React 交互界面组成。
+本指南用于开发可安装到 Lingstyle 无限画布中的扩展节点（节点类型）。扩展节点通过 Skill 定义 Agent 任务，通过 TypeScript 脚本实现程序逻辑（按需提供），通过 React UI 提供操作入口和结果展示。
 
-## 1. 文件结构
+**开发任务的文件约定优先于通用无限画布项目的文件约定。** 当用户要求开发或修改扩展节点时，遵循第 1、2 节。在当前开发项目根目录直接创建 `SKILL.md`、`ui/index.ts`、`ui/runtime.tsx` 等文件，禁止额外创建以节点名称命名的外层目录、`canvas.yaml` 或无关的 `note.md`。节点类型由 `SKILL.md` 的 `name` 和 `ui/index.ts` 的 `type` 声明。
 
-以文本统计节点为例，按以下目录约定组织文件。
+## 1. 扩展节点开发
+
+### 1.1 文件结构
+
+直接在当前扩展节点开发项目的根目录创建以下文件。`references/` 和 `scripts/` 按功能需要提供。
 
 ```text
-├── SKILL.md
-├── references/
+当前项目根目录/
+├── SKILL.md           # 技能用途、适用场景及执行流程
+├── references/       # 详细任务说明
 │   └── report.md
-├── scripts/
+├── scripts/          # Agent 可调用的 TypeScript 函数
 │   └── count.ts
-└── ui/
-    ├── index.ts
+└── ui/               # React 交互界面
+    ├── index.ts      # UI 配置入口
     └── runtime.tsx
 ```
 
-| 文件或目录 | 职责 |
-| --- | --- |
-| SKILL.md | 技能说明，定义技能用途、适用场景和执行流程 |
-| references/ | Markdown 参考文档，描述具体工作流程及输入输出约定 |
-| scripts/ | TypeScript 脚本，实现 Agent 可调用的程序逻辑 |
-| ui/ | React 交互界面及相关源码，ui/index.ts 为 UI 配置入口 |
+### 1.2 Skill
 
-## 2. 编写扩展节点
-
-### 2.1 SKILL.md 和 references
-
-根目录下的 SKILL.md 使用 YAML frontmatter 定义以下字段。
-
-| 字段 | 类型 | 说明 |
-| --- | --- | --- |
-| name | string | Skill 唯一标识，与 UI 配置中的 type 一致 |
-| description | string | 技能用途及适用场景，供 Agent 选择技能和节点 |
-
-正文说明执行流程及需要阅读的参考文档。
+根目录的 SKILL.md 使用 YAML frontmatter 声明技能标识和适用场景，正文说明执行流程及参考文档。
 
 ```md
 ---
-name: text-statistics
+name: text-statistics # Skill 唯一标识，与 UI type 一致
 description: 当需要统计上游节点 Markdown 文件的行数和字符数时使用，生成文本统计报告。
 ---
 
@@ -48,13 +37,11 @@ description: 当需要统计上游节点 Markdown 文件的行数和字符数时
 按照 [references/report.md](references/report.md) 执行统计并保存报告。
 ```
 
-参考文档统一放在 `references/` 下，使用 `.md` 格式，说明目标节点来源、执行步骤、脚本调用参数、结果保存位置和失败处理。
+在 `references/` 下使用 Markdown 描述任务涉及的节点、需要读取或修改的内容、执行步骤、脚本参数、结果保存位置及失败处理。
 
-### 2.2 scripts
+### 1.3 Scripts
 
 TypeScript 脚本平铺在 `scripts/` 下，每个 `.ts` 文件默认导出一个函数，以文件名（不含扩展名）作为 Agent 调用标识。
-
-例如 `scripts/count.ts` 对应 `count` 函数。
 
 ```ts
 export default function count(file: string, source: string) {
@@ -72,27 +59,27 @@ export default function count(file: string, source: string) {
 
 在 Skill 的参考文档中说明如何通过 `call_skill_func` 调用脚本，例如 `{"skill":"text-statistics","func":"count","args":{"file":"目标目录/文件.md","source":"文件原文"}}`。
 
-### 2.3 UI
+### 1.4 UI
 
-UI 源码放在 `ui/` 下，`ui/index.ts` 默认导出 UI 配置对象。
+`ui/index.ts` 默认导出 UI 配置对象。
 
 ```ts
 import runtime from './runtime'
 
 export default {
-  type: 'text-statistics',
-  title: '文本统计',
-  runtime,
+  type: 'text-statistics', // 节点唯一类型，与 SKILL.md 的 name 一致
+  title: '文本统计', // 节点显示名称
+  runtime, // React 组件
 }
 ```
 
-| 字段 | 说明 |
-| --- | --- |
-| type | 节点唯一类型，对应 canvas.yaml 的 type |
-| title | 节点显示名称 |
-| runtime | React 组件，组件文件及辅助源码按需组织 |
+### 1.5 交付检查
 
-## 3. UI SDK
+- 项目根目录包含 `SKILL.md` 和 `ui/index.ts`，UI 入口默认导出包含 `type`、`title`、`runtime` 的配置对象，且 `runtime` 指向实际 React 组件。
+- Skill 的 `name` 与 UI 的 `type` 一致，参考文档及脚本路径有效。
+- 开发产物中没有 `canvas.yaml`、额外节点外层目录或无关说明文件。
+
+## 2. UI SDK
 
 宿主通过 props 向 `runtime` 组件注入 SDK。
 
@@ -106,17 +93,9 @@ interface SDK {
 }
 ```
 
-### sdk.files.read(path)
-
-读取当前节点目录下的文件，path 为相对路径。文件不存在时返回 `undefined`，文件为空时返回空字符串。
-
-### sdk.files.watch(path, update)
-
-订阅节点文件变化。订阅时立即执行 update，回调内通过 read 获取最新内容。返回的取消订阅函数应在组件卸载或 SDK 变化时调用。
-
-### sdk.sandToAgent(params)
-
-向 Agent 发起任务，自动附带当前节点及其上游目标节点的引用。Agent 根据 Skill 约定将报告写入触发节点自身目录。
+- `files.read(path)` 读取当前节点目录下的相对路径文件。文件不存在返回 `undefined`，空文件返回空字符串。
+- `files.watch(path, update)` 订阅文件变化，订阅时立即执行回调。回调中通过 read 获取最新内容，组件卸载或 SDK 变化时取消订阅。
+- `sandToAgent(params)` 发起 Agent 任务，附带触发节点及输入方向连接的目标节点引用。
 
 ### 示例
 
@@ -145,3 +124,55 @@ export default function TextStatisticsUI({ sdk }: { sdk: SDK }) {
   )
 }
 ```
+
+## 3. 扩展节点安装后的使用规则
+
+以下规则仅适用于扩展节点安装到无限画布后创建和操作节点实例的场景。编写 Skill 和 UI 时可以参考这些规则设计任务流程，仅在实际执行实例任务时操作画布项目中的实例目录及清单。
+
+### 3.1 节点实例
+
+扩展节点安装到无限画布后，每个画布节点实例使用画布项目根目录下的独立一级目录，通过 `canvas.yaml` 声明节点信息，其余文件均以该节点目录为根组织。接入宿主后的节点可通过画布添加菜单创建，Agent 也可以创建对应的目录及清单。
+
+以文本统计节点为例：
+
+```text
+项目根目录/
+├── requirements/
+│   ├── canvas.yaml
+│   └── requirements.md
+└── statistics/
+    ├── canvas.yaml
+    └── text-statistics-report.md
+```
+
+`statistics/canvas.yaml`：
+
+```yaml
+id: u_sd23d # 唯一实例 ID
+title: 需求文档统计 # 展示标题
+type: text-statistics # 对应 UI 配置中的 type
+```
+
+同一类型可创建多个节点实例，各自使用独立 ID 和目录。实例目录保存业务文件、执行报告或生成的源码。
+
+### 3.2 节点协作
+
+扩展节点既可以独立使用，也可以通过连线与一个或多个节点协作。根据 Skill 定义和用户需求，可以读取、生成、分析或修改自身及关联节点的内容。
+
+通过 SDK 发起 Agent 任务时，宿主提供当前触发节点及其输入方向连接的目标节点引用。Agent 据此确定操作对象、执行流程和结果保存位置。
+
+典型使用场景：
+
+- [文本统计](text-statistics/)（`text-statistics`）：连接文档节点，统计 Markdown 文件并展示报告。
+- [React 静态分析与修复](react-test-fix/)（`react-test-fix`）：连接应用节点，校验代码并根据报告修复目标源码。
+- [AI 界面生成](ai-runtime/)（`ai-runtime`）：根据需求生成或修改当前节点的 React 界面。
+
+例如，将文档节点连接到文本统计节点的输入方向，点击「统计文本」，Agent 读取目标文件、调用统计脚本并将报告写入触发节点目录，UI 订阅文件变化并展示结果。
+
+### 3.3 实例任务的文件操作规范
+
+- 执行任务前，根据用户需求及节点引用定位对应的画布目录。
+- 读取、搜索、新建、修改或删除节点文件时，使用对应节点目录下的项目相对路径。批量操作及 bash 操作遵循同一约定。
+- 涉及多个节点时，分别在对应目录下操作，按 Skill 约定保存结果。
+- 新建或修改节点内容时，若目录名为 `untitled-{comId}`，根据实际内容重命名并移除临时后缀，同步更新 `canvas.yaml` 的 `title` 和相关路径引用，保留原 `id`。先写入新目录，再删除旧目录。
+- 非代码工程类节点遵循节点自身说明。代码工程类节点还需遵循整体开发规范，文件操作限定在对应画布目录内。

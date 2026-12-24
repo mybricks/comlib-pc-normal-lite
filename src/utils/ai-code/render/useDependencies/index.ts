@@ -11,6 +11,7 @@ import { DYNAMIC_MODULE } from '../../../../mix/context/config'
 import createMyBricksReactNative from '../mybricks/react-native'
 import { setWindowProxyDesignMode, useWindowProxy } from './windowProxyStore'
 import createMyBricksLingstyleExtension from '../mybricks/lingstyle-extension'
+import createMyBricksLingstyleSkill from '../mybricks/lingstyle-skill'
 
 class EmptyDataSource {
   constructor(params) {}
@@ -88,6 +89,9 @@ const useDependencies = (params: Params) => {
       mybricks = createMyBricksReactNative(createMyBricksProps)
     } else if (frontendMode === 'lingstyle-extension') {
       mybricks = createMyBricksLingstyleExtension(createMyBricksProps)
+    } else if (frontendMode === 'lingstyle-skill') {
+      const sdk = config.getFrontendModeConfig()?.getSDK?.(createMyBricksProps)
+      mybricks = createMyBricksLingstyleSkill(createMyBricksProps, sdk, config.getEntryFile())
     } else {
       mybricks = createMyBricks(createMyBricksProps);
     }
