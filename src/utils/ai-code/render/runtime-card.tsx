@@ -237,7 +237,7 @@ export const genAIRuntime = ({getDependencies, wrapper, logger}: AIRuntimeProps)
     })();
 
     return (
-      <div style={{ display: 'contents' }} data-files-type='web-page'>
+      <div style={{ display: 'contents' }} data-docs-type='web-page'>
         <Wrapper env={env} canvasContainer={canvasContainer}>
           {innerContent}
         </Wrapper>

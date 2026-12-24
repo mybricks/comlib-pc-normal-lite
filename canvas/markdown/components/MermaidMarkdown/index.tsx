@@ -74,7 +74,7 @@ function MermaidMarkdownInner({
       ref={markdownRef}
       className="markdown-body"
       onClick={handleAnchorClick}
-      data-files-type='markdown'
+      data-docs-type='markdown'
       {...sourceProperties}
     >
       <ReactMarkdown
