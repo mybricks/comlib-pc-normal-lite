@@ -63,6 +63,8 @@ export default function count(file: string, source: string) {
 
 `ui/index.ts` 默认导出 UI 配置对象。
 
+所有自定义 React 组件（包括 `runtime` 根组件和内部子组件）都必须从 `mybricks` 导入 `comRef` 并使用 `comRef` 包裹。UI 配置中的 `runtime` 指向包裹后的组件。
+
 ```ts
 import runtime from './runtime'
 
@@ -76,6 +78,7 @@ export default {
 ### 1.5 交付检查
 
 - 项目根目录包含 `SKILL.md` 和 `ui/index.ts`，UI 入口默认导出包含 `type`、`title`、`runtime` 的配置对象，且 `runtime` 指向实际 React 组件。
+- 所有自定义 React 组件均使用从 `mybricks` 导入的 `comRef` 包裹。
 - Skill 的 `name` 与 UI 的 `type` 一致，参考文档及脚本路径有效。
 - 开发产物中没有 `canvas.yaml`、额外节点外层目录或无关说明文件。
 
@@ -101,8 +104,9 @@ interface SDK {
 
 ```tsx
 import React, { useEffect, useState } from 'react'
+import { comRef } from 'mybricks'
 
-export default function TextStatisticsUI({ sdk }: { sdk: SDK }) {
+export default comRef(function TextStatisticsUI({ sdk }: { sdk: SDK }) {
   const reportFile = 'text-statistics-report.md'
   const [report, setReport] = useState(() => sdk.files.read(reportFile))
 
@@ -122,7 +126,7 @@ export default function TextStatisticsUI({ sdk }: { sdk: SDK }) {
       <pre>{report}</pre>
     </div>
   )
-}
+})
 ```
 
 ## 3. 扩展节点安装后的使用规则
