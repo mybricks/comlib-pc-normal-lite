@@ -9,7 +9,7 @@ export default function () {
     inputs,
     outputs,
   }));
-  return [
+  const res = [
     ...builtInItems,
     ...getExtensionNodes().map(({ type, title, inputs, outputs }) => ({
       type,
@@ -19,4 +19,8 @@ export default function () {
       outputs: outputs ?? [],
     })),
   ];
+
+  console.log('@getAddItems', res)
+
+  return res
 }

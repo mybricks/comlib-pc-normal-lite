@@ -19,7 +19,8 @@
 │   └── count.ts
 └── ui/               # React 交互界面
     ├── index.ts      # UI 配置入口
-    └── runtime.tsx
+    ├── runtime.tsx
+    └── runtime.module.less # runtime 组件样式（按需提供）
 ```
 
 ### 1.2 Skill
@@ -75,10 +76,13 @@ export default {
 }
 ```
 
+UI 样式统一使用 CSS Modules（Less），样式文件放在对应组件同级目录，命名为 `*.module.less`，例如 `runtime.tsx` 对应 `runtime.module.less`。通过默认导入获取类名映射，并使用 `className={styles.xxx}` 应用样式。静态样式写在样式文件中，内联 `style` 仅用于运行时动态计算的样式值。避免定义影响画布宿主或其他节点的全局样式。
+
 ### 1.5 交付检查
 
 - 项目根目录包含 `SKILL.md` 和 `ui/index.ts`，UI 入口默认导出包含 `type`、`title`、`runtime` 的配置对象，且 `runtime` 指向实际 React 组件。
 - 所有自定义 React 组件均使用从 `mybricks` 导入的 `comRef` 包裹。
+- UI 样式使用 `*.module.less`，通过 CSS Modules 类名映射应用到对应组件。
 - Skill 的 `name` 与 UI 的 `type` 一致，参考文档及脚本路径有效。
 - 开发产物中没有 `canvas.yaml`、额外节点外层目录或无关说明文件。
 
@@ -105,6 +109,7 @@ interface SDK {
 ```tsx
 import React, { useEffect, useState } from 'react'
 import { comRef } from 'mybricks'
+import styles from './runtime.module.less'
 
 export default comRef(function TextStatisticsUI({ sdk }: { sdk: SDK }) {
   const reportFile = 'text-statistics-report.md'
@@ -117,16 +122,33 @@ export default comRef(function TextStatisticsUI({ sdk }: { sdk: SDK }) {
   }, [sdk])
 
   return (
-    <div>
+    <div className={styles.container}>
       <button type="button" onClick={() => sdk.sandToAgent({
         message: '请使用 text-statistics 统计当前目标节点的 Markdown 文件，并生成报告。',
       })}>
         统计文本
       </button>
-      <pre>{report}</pre>
+      <pre className={styles.report}>{report}</pre>
     </div>
   )
 })
+```
+
+`ui/runtime.module.less`：
+
+```less
+.container {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px;
+}
+
+.report {
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
 ```
 
 ## 3. 扩展节点安装后的使用规则

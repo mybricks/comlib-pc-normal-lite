@@ -20,8 +20,8 @@ export interface ExtensionSkill extends CanvasSkill {
 const defaultSkills: ExtensionSkill[] = [reactTestFix, aiRuntime]
 let extensionSkills = defaultSkills
 
-export function registerExtensionSkills(skills: ExtensionSkill[] = defaultSkills) {
-  extensionSkills = skills
+export function registerExtensionSkills(skills: ExtensionSkill[] = defaultSkills, additionalSkills: ExtensionSkill[] = []) {
+  extensionSkills = [...skills, ...additionalSkills]
 }
 
 export function getExtensionSkills(): CanvasSkill[] {
