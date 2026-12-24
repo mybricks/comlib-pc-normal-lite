@@ -1,7 +1,6 @@
 import globalContext from '../../../mix/global-context'
 import { runtimeCardI18n as copy } from './runtime-card.i18n'
-import React, {FunctionComponent, ReactElement, useCallback, useEffect, useMemo, useState} from 'react'
-import { debugLogs } from '../../../mix/context/debugLogs'
+import React, {FunctionComponent, ReactElement, useCallback, useMemo} from 'react'
 import ReactDom from 'react-dom';
 import * as icons from "@ant-design/icons"
 import { StyleProvider } from '@ant-design/cssinjs'
@@ -9,10 +8,9 @@ import dayjs from "dayjs";
 
 import css from './runtime-card.less'
 import type { RuntimeContext } from './mybricks/type'
-import NextRuntime from './next-runtime'
+import NextRuntime, { type NextRuntimeProps } from './next-runtime'
 import { DataSource } from './mybricks/data-source'
 import { useDependencies } from './useDependencies'
-import { createRuntimeMode } from '../runtimeMode'
 import { isAgentFile, isRuntimeFile } from '../runtime-files'
 import commonLang from '../../../helpers/i18n/common'
 
@@ -83,32 +81,27 @@ interface AIRuntimeProps {
 
 export type RuntimeCardContext = RuntimeContext;
 
+const noop = () => {};
+
 interface RuntimeCardProps {
   env: any;
   data: any;
   id: string;
   context: RuntimeCardContext;
   config: { getEntryFile: () => string };
+  activeEnv: string;
+  runtimeMode: string;
   renderEmpty?: () => ReactElement | null;
   vibing?: boolean;
+  reload?: number;
+  onFileChange?: NextRuntimeProps['onFileChange'];
 }
 
 export const genAIRuntime = ({getDependencies, wrapper, logger}: AIRuntimeProps) =>
-  ({env, data, id, context, config, renderEmpty, vibing = false}: RuntimeCardProps) => {
+  ({env, data, id, context, config, activeEnv, runtimeMode, renderEmpty, vibing = false, reload = 0, onFileChange = noop}: RuntimeCardProps) => {
 
     const files = Array.isArray(data.files) ? data.files : [];
     const runtimeFiles = files.filter(isRuntimeFile);
-    const activeEnv = env.edit ? 'mock' : (data._activeDebugEnv ?? 'prod');
-    const [reload, setReload] = useState(0)
-
-    // 计算 runtimeMode：唯一标识当前运行模式（设计态 / runtime_mock / runtime_prod）
-    const runtimeMode = createRuntimeMode(id, env.edit, activeEnv);
-
-    // runtimeMode 变化时：写入 data.runtimeMode，并清除该组件同 runtimeMode 的历史日志
-    useEffect(() => {
-      data.runtimeMode = runtimeMode;
-      debugLogs.clearByMode(id, runtimeMode);
-    }, [runtimeMode]);
 
     /**
      * 【重要】errorInfo 只响应 compile 错误（type !== 'runtime'），用于阻断渲染并展示编译失败面板。
@@ -132,7 +125,7 @@ export const genAIRuntime = ({getDependencies, wrapper, logger}: AIRuntimeProps)
     }, [data._errors, vibing])
 
     const Wrapper = useMemo(() => {
-      let comp = ({children}) => <>{children}</>
+      let comp = ({children, env, canvasContainer}) => <>{children}</>
       if (wrapper) {
         // @ts-ignore
         comp = wrapper;
@@ -221,12 +214,7 @@ export const genAIRuntime = ({getDependencies, wrapper, logger}: AIRuntimeProps)
               return <ErrorView error={error} />
             }}
             entryFile={config.getEntryFile()}
-            onFileChange={({ filename, type }) => {
-              if ((filename.startsWith('setup.') || filename.startsWith('frontend/setup.')) && type === 'update') {
-                // [TODO]
-                setReload((reload) => reload + 1)
-              }
-            }}
+            onFileChange={onFileChange}
             LoadingView={LoadingView}
             definitions={{
               'process.env.POPUP_VISIBLE': JSON.stringify(env.runtime ? false : true),

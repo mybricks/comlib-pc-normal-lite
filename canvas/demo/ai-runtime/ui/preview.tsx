@@ -45,6 +45,10 @@ export default function Preview({ sdk, runtimeProps, context }) {
     {...runtimeProps}
     context={context}
     config={{ getEntryFile: () => entryFile }}
+    activeEnv={'mock'}
+    runtimeMode={'edit'}
     vibing={vibing}
+    reload={0}
+    onFileChange={() => {}}
   />
 }

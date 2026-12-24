@@ -1,5 +1,5 @@
 import globalContext from './global-context'
-import React, {useEffect, useLayoutEffect, useMemo, useRef, useState} from 'react'
+import React, {useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState} from 'react'
 import * as antd from "antd";
 import {genAIRuntime} from './../utils/ai-code'
 import echartsForReact from './../utils/echarts-for-react'
@@ -7,7 +7,9 @@ import {StyleProvider} from '@ant-design/cssinjs'
 import {ConfigProvider} from "antd";
 import zhCN from 'antd/locale/zh_CN'
 import { config } from './context'
+import { debugLogs } from './context/debugLogs'
 import { isRuntimeFile } from '../utils/ai-code/runtime-files'
+import { createRuntimeMode } from '../utils/ai-code/runtimeMode'
 import {
   isLoggerMethod,
   mergeLoggerBindings,
@@ -53,15 +55,23 @@ export const RuntimeCard = genAIRuntime({
   logger: ({ id, mode }) => createRuntimeLogger(mode)
 })
 
-export default function Runtime({ startViewType = 'chat', ...props }: Omit<React.ComponentProps<typeof RuntimeCard>, 'vibing'> & {
+export default function Runtime({ startViewType = 'chat', ...props }: Omit<React.ComponentProps<typeof RuntimeCard>, 'activeEnv' | 'runtimeMode' | 'vibing' | 'reload' | 'onFileChange'> & {
   startViewType?: 'chat' | 'canvas';
 }) {
-  const { data, context, id } = props;
+  const { data, context, id, env } = props;
+  const activeEnv = env.edit ? 'mock' : (data._activeDebugEnv ?? 'prod');
+  const runtimeMode = createRuntimeMode(id, env.edit, activeEnv);
   const runtimeFileCount = Array.isArray(data.files) ? data.files.filter(isRuntimeFile).length : 0;
   const hasRuntimeFiles = runtimeFileCount > 0;
   const hadRuntimeFiles = useRef(hasRuntimeFiles);
   const openedForGeneration = useRef(false);
   const [vibing, setVibing] = useState(false);
+  const [reload, setReload] = useState(0);
+  const onFileChange = useCallback<NonNullable<React.ComponentProps<typeof RuntimeCard>['onFileChange']>>(({ filename, type }) => {
+    if (type === 'update' && (filename.startsWith('setup.') || filename.startsWith('frontend/setup.'))) {
+      setReload(revision => revision + 1);
+    }
+  }, []);
 
   useLayoutEffect(() => {
     const cancelListenVibing = globalContext.events.on('vibing', setVibing);
@@ -69,6 +79,11 @@ export default function Runtime({ startViewType = 'chat', ...props }: Omit<React
       cancelListenVibing();
     };
   }, []);
+
+  useEffect(() => {
+    data.runtimeMode = runtimeMode;
+    debugLogs.clearByMode(id, runtimeMode);
+  }, [runtimeMode]);
 
   useEffect(() => {
     if (startViewType === 'chat' && !openedForGeneration.current && !hadRuntimeFiles.current && hasRuntimeFiles) {
@@ -98,5 +113,15 @@ export default function Runtime({ startViewType = 'chat', ...props }: Omit<React
     return () => emptyView;
   }, []);
 
-  return <RuntimeCard {...props} renderEmpty={renderEmpty} vibing={vibing} />;
+  return (
+    <RuntimeCard
+      {...props}
+      activeEnv={activeEnv}
+      runtimeMode={runtimeMode}
+      renderEmpty={renderEmpty}
+      vibing={vibing}
+      reload={reload}
+      onFileChange={onFileChange}
+    />
+  );
 }

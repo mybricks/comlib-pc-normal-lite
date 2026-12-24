@@ -32,6 +32,6 @@ const NextRuntime = ((props) => {
 	)
 })
 
-export type { NextRuntimeRef }
+export type { NextRuntimeProps, NextRuntimeRef }
 
 export default NextRuntime
