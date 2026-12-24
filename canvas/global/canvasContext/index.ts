@@ -300,6 +300,23 @@ export class CanvasContext {
       ...this.data.files.filter(file => !owned.has(file)), ...files);
   }
 
+  /** 读取画布当前生效的清单路径。 */
+  getActiveManifestPath(canvasId: string): string | undefined {
+    const path = this.activeManifests.get(canvasId);
+    if (path && this.getCanvasId(path) === canvasId) return path;
+  }
+
+  /** 读取当前生效清单中的标题。 */
+  getCanvasTitle(canvasId: string): string | undefined {
+    const path = this.getActiveManifestPath(canvasId);
+    const file = this.data.files.find(item => item.fileName === path);
+    if (!file) return;
+    try {
+      const title = YAML.parse(decodeURIComponent(file.source))?.title;
+      if (typeof title === 'string' && title.trim()) return title;
+    } catch { return undefined; }
+  }
+
   /** 从当前组件关联中读取画布 ID。 */
   getCanvasIdByComponentId(componentId: string): string | undefined {
     return this.data.components[componentId]?.canvasId;

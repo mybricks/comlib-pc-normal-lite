@@ -3,12 +3,21 @@ import { markdownPositionAttribute, parseMarkdownPosition } from '../markdown-po
 import type { MarkdownPosition } from '../markdown-position';
 import canvasContext from '../canvasContext';
 
+/** 使用当前生效清单中的标题作为宿主 slot chip 的显示名称。 */
+export function getCanvasDomChipTitle(data?: Record<string, unknown>): string | undefined {
+  if (data?.type !== 'slot' || typeof data.comId !== 'string') return;
+  const canvasId = canvasContext.getCanvasIdByComponentId(data.comId);
+  if (canvasId) return canvasContext.getCanvasTitle(canvasId);
+}
+
 /** 仅由 canvas sandbox 注入；未识别的选区交回共享 DOM 描述。 */
 export const buildCanvasDomChipInfo: DomChipInfoOverride = (element, data) => {
   if (data?.type === 'slot' && typeof data.comId === 'string') {
     const canvasId = canvasContext.getCanvasIdByComponentId(data.comId);
     if (!canvasId) return;
-    return `这是多场景中一个画布的外层宿主节点，代表整个画布。画布 ID 为 ${canvasId}，对应项目中 <一级目录>/canvas.yaml 的 id 字段。`;
+    const manifestPath = canvasContext.getActiveManifestPath(canvasId);
+    const manifestInfo = manifestPath ? `，对应项目中 ${manifestPath} 的 id 字段` : '，当前没有关联的有效画布清单';
+    return `这是多场景中一个画布的外层宿主节点，代表整个画布。画布 ID 为 ${canvasId}${manifestInfo}。`;
   }
 
   const container = element.closest('[data-canvas-markdown-component-id]');

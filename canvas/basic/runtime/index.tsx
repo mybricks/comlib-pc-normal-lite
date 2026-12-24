@@ -5,6 +5,7 @@ import canvasContext from '../../global/canvasContext'
 import globalContext from '../../../src/mix/global-context'
 import { isCanvasManifest } from '../../global/source-path'
 import { randomUUID } from '../../../src/mix/utils/uuid'
+import { getCanvasDomChipTitle } from '../../global/sandbox/dom-chip-info'
 
 export default function BasicRuntime(props: any) {
   const context = getBasicContext(props)
@@ -40,11 +41,12 @@ export default function BasicRuntime(props: any) {
       const createChip = (comId: string) => {
         const ele = root?.getElementById(comId)
         if (!ele) return
+        const data = { ele, comId, type: 'slot' }
         return {
           id: randomUUID(),
           type: 'dom',
-          label: comId,
-          data: { ele, comId, type: 'slot' },
+          label: getCanvasDomChipTitle(data) ?? comId,
+          data,
         }
       }
       const current = createChip(props.id)
