@@ -124,6 +124,22 @@ export interface InteractiveScriptCanvas {
   scripts: InteractiveScript[]
 }
 
+/** 将旧版画布下按组件分组的脚本展开到画布级别。 */
+function normalizeCanvasInteractiveScripts(raw: unknown): unknown {
+  if (!Array.isArray(raw)) return raw
+
+  return raw.map((value) => {
+    if (!isRecord(value) || 'scripts' in value || !Array.isArray(value.components)) {
+      return value
+    }
+
+    const scripts = value.components.flatMap((component) =>
+      isRecord(component) && Array.isArray(component.scripts) ? component.scripts : []
+    )
+    return { canvas: value.canvas, scripts }
+  })
+}
+
 /** 解析画布场景；无效条目单独跳过，不影响其他画布和脚本。 */
 export function parseCanvasInteractiveScripts(content: string): InteractiveScriptCanvas[] {
   let raw: unknown
@@ -134,6 +150,7 @@ export function parseCanvasInteractiveScripts(content: string): InteractiveScrip
     warnInteractiveScriptIssue('顶层', `YAML 解析失败：${message}`)
     return []
   }
+  raw = normalizeCanvasInteractiveScripts(raw)
   if (!Array.isArray(raw)) {
     warnInteractiveScriptIssue('顶层', '必须是数组')
     return []
