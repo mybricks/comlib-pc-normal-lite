@@ -1,7 +1,58 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { resolve } from 'node:path'
+import React from 'react'
+import { renderToStaticMarkup } from 'react-dom/server'
 import { createSourceLoader, projectRoot } from './helpers/source-loader.mjs'
+
+test('画布 Agent 消息区分触发节点、上游和下游', t => {
+  const source = name => resolve(projectRoot, name)
+  const elements = new Set(['current', 'upstream', 'downstream'])
+  const previous = Object.getOwnPropertyDescriptor(globalThis, 'document')
+  Object.defineProperty(globalThis, 'document', { configurable: true, value: {
+    getElementById: () => ({ shadowRoot: { getElementById: id => elements.has(id) ? { id } : null } }),
+  } })
+  t.after(() => {
+    if (previous) Object.defineProperty(globalThis, 'document', previous)
+    else delete globalThis.document
+  })
+  let sdk
+  const calls = []
+  const load = createSourceLoader(new Map([
+    [source('canvas/basic/context.ts'), () => ({ getBasicContext: () => ({}), getBasicProps: () => ({}) })],
+    [source('canvas/basic/runtime/index.less'), () => ({ default: {} })],
+    [source('canvas/global/extension-nodes.ts'), () => ({ getExtensionNode: () => ({ runtime: props => { sdk = props.sdk; return null } }) })],
+    [source('canvas/global/sandbox/dom-chip-info.ts'), () => ({ getCanvasDomChipTitle: ({ comId }) => comId })],
+    [source('src/mix/global-context.ts'), () => ({ default: { sendToAgent: (...args) => calls.push(args) } })],
+  ]))
+  const registry = load(source('canvas/global/canvasContext/index.ts')).default
+  const Runtime = load(source('canvas/basic/runtime/index.tsx')).default
+  renderToStaticMarkup(React.createElement(Runtime, { id: 'current', env: { slot: { type: 'test' } } }))
+  const connect = (from, to) => registry.createConnection({ from: { comId: from }, to: { comId: to } })
+  const options = { openPanel: false }
+  const existingChip = { id: 'existing' }
+  const send = () => sdk.sandToAgent({ message: '执行任务', meta: { chips: [existingChip], other: true } }, options)
+  const check = (index, upstream, downstream) => {
+    const [{ message, meta }, sentOptions] = calls[index]
+    const refs = Object.fromEntries(meta.chips.slice(1).map(chip => [chip.data.comId, `[[chip:${chip.id}]]`]))
+    const describe = ids => ids.map(id => refs[id] ?? `节点 ${id}（无画布引用）`).join(' ') || '无'
+    assert.equal(message, `触发节点：${refs.current}\n上游节点（连入触发节点）：${describe(upstream)}\n下游节点（由触发节点连出）：${describe(downstream)}\n执行任务`)
+    assert.deepEqual(meta.chips.slice(1).map(chip => chip.data.comId), [...new Set(['current', ...upstream, ...downstream].filter(id => elements.has(id)))])
+    assert.equal(meta.chips[0], existingChip)
+    assert.equal(meta.other, true)
+    assert.equal(sentOptions, options)
+  }
+  send()
+  check(0, [], [])
+  connect('upstream', 'current')
+  send()
+  check(1, ['upstream'], [])
+  connect('current', 'downstream')
+  connect('current', 'upstream')
+  connect('current', 'missing')
+  send()
+  check(2, ['upstream'], ['downstream', 'upstream', 'missing'])
+})
 
 test('Agent 发送：延迟注入、固定标识、参数、接收者、返回值及异常透传', t => {
   const previous = Object.getOwnPropertyDescriptor(globalThis, 'window')

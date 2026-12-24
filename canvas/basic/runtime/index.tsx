@@ -6,6 +6,7 @@ import globalContext from '../../../src/mix/global-context'
 import { isCanvasManifest } from '../../global/source-path'
 import { randomUUID } from '../../../src/mix/utils/uuid'
 import { getCanvasDomChipTitle } from '../../global/sandbox/dom-chip-info'
+import styles from './index.less'
 
 export default function BasicRuntime(props: any) {
   const context = getBasicContext(props)
@@ -49,23 +50,37 @@ export default function BasicRuntime(props: any) {
           data,
         }
       }
-      const current = createChip(props.id)
-      const targets = canvasContext.getConnectedInputs(props.id)
-        .map(endpoint => createChip(endpoint.comId))
-        .filter(chip => chip !== undefined)
-      const chips = current ? [current, ...targets] : targets
+      const chips = new Map<string, NonNullable<ReturnType<typeof createChip>>>()
+      const describeNode = (comId: string) => {
+        const chip = chips.get(comId) ?? createChip(comId)
+        if (!chip) return `节点 ${comId}（无画布引用）`
+        chips.set(comId, chip)
+        return `[[chip:${chip.id}]]`
+      }
+      const current = describeNode(props.id)
+      const upstream = canvasContext.getConnectedOutputs(props.id)
+        .map(endpoint => describeNode(endpoint.comId))
+      const downstream = canvasContext.getConnectedInputs(props.id)
+        .map(endpoint => describeNode(endpoint.comId))
 
       return globalContext.sendToAgent({
         ...params,
         message: [
-          `触发节点：${current ? `[[chip:${current.id}]]` : '未找到'}`,
-          `目标节点：${targets.map(chip => `[[chip:${chip.id}]]`).join(' ') || '未找到'}`,
+          `触发节点：${current}`,
+          `上游节点（连入触发节点）：${upstream.join(' ') || '无'}`,
+          `下游节点（由触发节点连出）：${downstream.join(' ') || '无'}`,
           params.message,
         ].join('\n'),
-        meta: { ...params.meta, chips: [...(params.meta?.chips ?? []), ...chips] },
+        meta: { ...params.meta, chips: [...(params.meta?.chips ?? []), ...chips.values()] },
       }, options)
     },
   }), [context, props.id])
 
-  return Runtime ? <Runtime sdk={sdk} runtimeProps={getBasicProps(props)} context={context} /> : null
+  return Runtime ? (
+    <div className={styles.container}>
+      <div className={styles.content}>
+        <Runtime sdk={sdk} runtimeProps={getBasicProps(props)} context={context} />
+      </div>
+    </div>
+  ) : null
 }

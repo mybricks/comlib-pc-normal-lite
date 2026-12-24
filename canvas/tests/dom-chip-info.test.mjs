@@ -104,6 +104,7 @@ test('sandToAgent 发送触发节点和目标节点的当前清单标题', async
   let sdk, sent
   const load = createSourceLoader(new Map([
     [source('canvas/basic/context.ts'), () => ({ getBasicContext: () => ({}), getBasicProps: () => ({}) })],
+    [source('canvas/basic/runtime/index.less'), () => ({ default: {} })],
     [source('canvas/global/extension-nodes.ts'), () => ({
       getExtensionNode: () => ({ runtime: props => { sdk = props.sdk; return null } }),
     })],

@@ -23,7 +23,7 @@ export default function TextStatisticsUI({ sdk }: { sdk: SDK }) {
   return (
     <div style={{ padding: 12 }}>
       <button type="button" onClick={() => sdk.sandToAgent({
-        message: '请使用 text-statistics 统计当前目标节点的 Markdown 文件，并生成报告。',
+        message: '请使用 text-statistics 统计触发节点的下游节点中的 Markdown 文件，并生成报告。',
       })}>
         统计文本
       </button>

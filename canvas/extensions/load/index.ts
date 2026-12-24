@@ -57,27 +57,8 @@ export function migrateCanvasData(data: Partial<CanvasData>): CanvasData {
   return data as CanvasData;
 }
 
-function loadScript(url: string): Promise<void> {
-  return new Promise((resolve, reject) => {
-    const script = document.createElement('script');
-    script.src = url;
-    script.onload = () => resolve();
-    script.onerror = () => reject(new Error(`Failed to load script: ${url}`));
-    document.head.appendChild(script);
-  });
-}
-
-async function loadResources(): Promise<void> {
-  await loadScript('https://assets.mybricks.world/fangzhou/pub/skills/435995a3-b32a-4d78-9dbf-19606fc48341/skill-3najoeqp35cqwmlc-v3.umd.js');
-}
-
 export default async function(params: LoadParams) {
   console.log("@load:start", params)
-  await loadResources()
-  return initialize(params);
-}
-
-function initialize(params: LoadParams) {
   const { data } = params;
   const lingstyleSkills = typeof window !== 'undefined'
     ? (window as Window & { LINGSTYLE_SKILLS?: ExtensionSkill[] }).LINGSTYLE_SKILLS
@@ -87,12 +68,9 @@ function initialize(params: LoadParams) {
   canvasContext.createManifestComponents();
 
   const skills = getExtensionSkills();
-  // console.log('skills', skills)
-
+  console.log('registerSandbox:skills', skills)
   const plugin = createCanvasSkillPlugin(skills);
-
-  // console.log('plugin', plugin)
-
+  console.log('registerSandbox:plugin', plugin)
   console.log("@load:finish")
 
   return registerSandbox({ plugins: [plugin] });

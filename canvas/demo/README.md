@@ -102,7 +102,7 @@ interface SDK {
 
 - `files.read(path)` 读取当前节点目录下的相对路径文件。文件不存在返回 `undefined`，空文件返回空字符串。
 - `files.watch(path, update)` 订阅文件变化，订阅时立即执行回调。回调中通过 read 获取最新内容，组件卸载或 SDK 变化时取消订阅。
-- `sandToAgent(params)` 发起 Agent 任务，附带触发节点及输入方向连接的目标节点引用。
+- `sandToAgent(params)` 发起 Agent 任务，附带触发节点以及直接连入、连出的节点引用。
 
 ### 示例
 
@@ -124,7 +124,7 @@ export default comRef(function TextStatisticsUI({ sdk }: { sdk: SDK }) {
   return (
     <div className={styles.container}>
       <button type="button" onClick={() => sdk.sandToAgent({
-        message: '请使用 text-statistics 统计当前目标节点的 Markdown 文件，并生成报告。',
+        message: '请使用 text-statistics 统计触发节点的下游节点中的 Markdown 文件，并生成报告。',
       })}>
         统计文本
       </button>
@@ -185,7 +185,7 @@ type: text-statistics # 对应 UI 配置中的 type
 
 扩展节点既可以独立使用，也可以通过连线与一个或多个节点协作。根据 Skill 定义和用户需求，可以读取、生成、分析或修改自身及关联节点的内容。
 
-通过 SDK 发起 Agent 任务时，宿主提供当前触发节点及其输入方向连接的目标节点引用。Agent 据此确定操作对象、执行流程和结果保存位置。
+通过 SDK 发起 Agent 任务时，宿主提供触发节点、直接连入它的上游节点，以及由它直接连出的下游节点。触发任务与连线方向无关，操作对象由任务说明和 Skill 定义决定。
 
 典型使用场景：
 
@@ -193,7 +193,7 @@ type: text-statistics # 对应 UI 配置中的 type
 - [React 静态分析与修复](react-test-fix/)（`react-test-fix`）：连接应用节点，校验代码并根据报告修复目标源码。
 - [AI 界面生成](ai-runtime/)（`ai-runtime`）：根据需求生成或修改当前节点的 React 界面。
 
-例如，将文档节点连接到文本统计节点的输入方向，点击「统计文本」，Agent 读取目标文件、调用统计脚本并将报告写入触发节点目录，UI 订阅文件变化并展示结果。
+例如，从文本统计节点连线到文档节点，点击「统计文本」，Agent 读取下游文档节点的文件、调用统计脚本并将报告写入触发节点目录，UI 订阅文件变化并展示结果。
 
 ### 3.3 实例任务的文件操作规范
 
