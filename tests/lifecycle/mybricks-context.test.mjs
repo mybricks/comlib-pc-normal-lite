@@ -91,3 +91,135 @@ test('页面和画布状态读取注入实例的文件、通知及选中状态',
     assert.equal(b.calls.at(-1)[1][0].items[0].activated, false)
   }
 }))
+
+test('设计态路由页和弹窗按视口挂卸载内容并保留画布外壳', () => withDOM(() => {
+  const base = 'src/utils/ai-code/render/mybricks'
+  const overrides = new Map(Object.entries({
+    'src/helpers/i18n/common/index.ts': { default: { page: '页面', popup: '弹窗' } },
+    'src/mix/context/index.ts': { config: { getFrontendMode: () => 'default', getFrontendWrapper: () => null } },
+    'src/mix/context/config.ts': { DYNAMIC_MODULE: Symbol('dynamic') },
+    'src/mix/context/debugLogs.ts': {},
+    'src/mix/editors/undoRedo.ts': {},
+    'src/mix/utils/uuid.ts': {},
+    'src/hooks/useElementResizeObserver.ts': { useElementResizeObserver() {} },
+    'src/utils/ai-code/css.ts': {},
+    [`${base}/index.less`]: { default: {} },
+    [`${base}/env-config-panel.tsx`]: { default: () => null },
+    [`${base}/page-status.ts`]: { notifyCanvasStatuses() {} },
+  }).map(([filename, exports]) => [path(filename), () => exports]))
+  const load = createSourceLoader(overrides)
+  const { createMyBricks } = load(path(`${base}/index.tsx`))
+  const { FileSystem } = load(path('src/utils/ai-code/render/next-runtime/utils/fileSystem/index.ts'))
+  const observers = []
+  const originalObserver = globalThis.IntersectionObserver
+  globalThis.IntersectionObserver = class {
+    targets = new Set()
+    constructor(callback) {
+      this.callback = callback
+      observers.push(this)
+    }
+    observe(target) { this.targets.add(target) }
+    unobserve(target) { this.targets.delete(target) }
+    disconnect() { this.targets.clear() }
+  }
+  const root = createRoot(document.getElementById('root'))
+  try {
+    window._sandbox_ = { config: {} }
+    let loaded = false
+    const context = {
+      resolveActiveTheme() {},
+      component: { params: { data: { _canvas: {} } }, actions: { loaded: () => { loaded = true } } },
+    }
+    const api = createMyBricks({ env: {}, logger: () => ({}), context })
+    const h = React.createElement
+    context.fileSystem = new FileSystem({
+      entryFile: 'App.tsx',
+      dependencies: { react: React, mybricks: { ...api, DataSource: class {} } },
+      definitions: {},
+      css: new Map(),
+      LoadingView: () => null,
+      ErrorView: ({ error }) => h('pre', null, error.message),
+      onRuntimeError: error => { throw error },
+    })
+    context.fileSystem.init([
+      {
+        filename: 'route.tsx',
+        source: '',
+        compiled: encodeURIComponent(`
+          const { comRef } = require('mybricks');
+          const { createElement: h } = require('react');
+          exports.default = comRef(() => h('span', { id: 'route-content' }), { widgetName: 'RouteContent' });
+          exports.NamedRoute = comRef(() => h('span', { id: 'named-route-content' }), { widgetName: 'NamedRoute' });
+        `),
+        jsDocMap: encodeURIComponent(JSON.stringify({
+          RouteContent: { title: '订单页面' },
+          NamedRoute: { title: '命名导出页面' },
+        })),
+      },
+      {
+        filename: 'popup.tsx',
+        source: '',
+        compiled: encodeURIComponent(`
+          const { popupRef } = require('mybricks');
+          const { createElement: h } = require('react');
+          exports.default = popupRef(() => h('span', { id: 'popup-content' }), { widgetName: 'PopupContent' });
+        `),
+        jsDocMap: encodeURIComponent(JSON.stringify({ PopupContent: { title: '订单弹窗' } })),
+      },
+    ])
+    const { default: RouteContent, NamedRoute } = context.fileSystem.get('route.tsx', {})
+    const App = api.appRef(() => h(api.Routes, null,
+      h(api.Route, { path: '/route', element: h(RouteContent) }),
+      h(api.Route, { path: '/named-route', element: h(NamedRoute) }),
+    ))
+
+    React.act(() => root.render(h(App)))
+    assert.equal(loaded, true)
+    assert.equal(observers.length, 1)
+    const observer = observers[0]
+    const page = document.querySelector('[data-desn-page="/route"]')
+    const popup = document.querySelector('[data-zone-kind="popup"]')
+    const namedPage = document.querySelector('[data-desn-page="/named-route"]')
+    assert.deepEqual([...observer.targets], [page, namedPage, popup])
+    const assertCanvasMetadata = () => {
+      assert.equal(page.getAttribute('data-zone-filename'), 'route.tsx')
+      assert.equal(page.getAttribute('data-widget-name'), 'RouteContent')
+      assert.equal(page.getAttribute('data-canvas-tag'), 'page:route.tsx:RouteContent')
+      assert.equal(page.getAttribute('data-zone-title'), '订单页面')
+      assert.equal(namedPage.getAttribute('data-zone-filename'), 'route.tsx')
+      assert.equal(namedPage.getAttribute('data-widget-name'), 'NamedRoute')
+      assert.equal(namedPage.getAttribute('data-canvas-tag'), 'page:route.tsx:NamedRoute')
+      assert.equal(namedPage.getAttribute('data-zone-title'), '命名导出页面')
+      assert.equal(popup.getAttribute('data-zone-filename'), 'popup.tsx')
+      assert.equal(popup.getAttribute('data-widget-name'), 'PopupContent')
+      assert.equal(popup.getAttribute('data-canvas-tag'), 'popup:popup.tsx:PopupContent')
+      assert.equal(popup.getAttribute('data-zone-title'), '订单弹窗')
+    }
+    assertCanvasMetadata()
+    assert.equal(page.querySelector('#route-content'), null)
+    assert.equal(popup.querySelector('#popup-content'), null)
+
+    const setVisible = (target, isIntersecting) => React.act(() => observer.callback([{ target, isIntersecting }]))
+    setVisible(page, true)
+    assert.ok(page.querySelector('#route-content'))
+    assert.equal(popup.querySelector('#popup-content'), null)
+    Object.defineProperty(page, 'offsetHeight', { value: 480 })
+    setVisible(page, false)
+    assert.equal(page.querySelector('#route-content'), null)
+    assert.equal(page.style.height, '480px')
+    setVisible(popup, true)
+    assert.ok(popup.querySelector('#popup-content'))
+    setVisible(popup, false)
+    assert.equal(popup.querySelector('#popup-content'), null)
+    assertCanvasMetadata()
+    setVisible(page, true)
+    assert.ok(page.querySelector('#route-content'))
+    assert.equal(document.querySelector('[data-desn-page="/route"]'), page)
+    assertCanvasMetadata()
+  } finally {
+    React.act(() => root.unmount())
+    if (originalObserver === undefined) delete globalThis.IntersectionObserver
+    else globalThis.IntersectionObserver = originalObserver
+  }
+  assert.equal(observers[0].targets.size, 0)
+}))

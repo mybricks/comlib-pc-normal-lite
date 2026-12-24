@@ -16,6 +16,7 @@
  *    注意：箭头函数简写体（concise body）会自动转换为块体（block body）再插入解构声明
  * 2. 无参数：() => {} → (_mybricks_props) => {}
  * 3. 具名参数：(props) => { props.name } → (_mybricks_props) => { _mybricks_props.name }
+ * 4. 带默认值的参数：({ name } = {}) => {} → (_mybricks_props = {}) => { const { name } = _mybricks_props; ... }
  */
 
 const PROPS_PARAM_NAME = '_mybricks_props';
@@ -100,13 +101,18 @@ function transformFunctionParams(funcNode: any, t: any): any {
     return 'crawl'; // signal that scope needs re-crawl
   }
 
-  const firstParam = params[0];
+  const defaultParam = params[0].type === 'AssignmentPattern' ? params[0] : null;
+  const firstParam = defaultParam ? defaultParam.left : params[0];
   const restParams = params.slice(1); // 保留除第一个参数外的其他参数
 
   if (firstParam.type === 'ObjectPattern') {
     // 情况1：解构参数 ({ name, age }) => {}
     const properties = firstParam.properties;
-    funcNode.params = [t.identifier(PROPS_PARAM_NAME), ...restParams];
+    const propsParam = t.identifier(PROPS_PARAM_NAME);
+    funcNode.params = [
+      defaultParam ? t.assignmentPattern(propsParam, defaultParam.right) : propsParam,
+      ...restParams,
+    ];
 
     // 在函数体首部插入 const { name, age } = _mybricks_props;
     let body = funcNode.body;

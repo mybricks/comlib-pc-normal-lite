@@ -26,7 +26,49 @@ import { useElementResizeObserver } from '../../../../hooks/useElementResizeObse
 import prototype from './prototype';
 import EnvConfigPanel from './env-config-panel';
 import { getCompiledCssContent } from '../../css';
-import { notifyPageStatuses, notifyCanvasStatuses } from './page-status'
+import { notifyCanvasStatuses } from './page-status'
+
+const canvasVisibilityListeners = new Map<Element, (visible: boolean) => void>()
+let canvasVisibilityObserver: IntersectionObserver | undefined
+
+function useCanvasVisibility(ref: React.RefObject<HTMLElement>, enabled: boolean, preserveHeight = false) {
+  const observe = enabled && typeof IntersectionObserver !== 'undefined'
+  const [visible, setVisible] = useState(!observe)
+  const lastHeight = useRef<number>()
+
+  useEffect(() => {
+    const element = ref.current
+    if (!observe || !element) return
+
+    canvasVisibilityObserver ??= new IntersectionObserver((entries) => {
+      for (const entry of entries) {
+        canvasVisibilityListeners.get(entry.target)?.(entry.isIntersecting)
+      }
+    })
+
+    let wasVisible = false
+    canvasVisibilityListeners.set(element, (nextVisible) => {
+      if (preserveHeight && wasVisible && !nextVisible && element.offsetHeight > 0) {
+        // offsetHeight 不包含设计器缩放，卸载内容后用它保持原有占位。
+        lastHeight.current = element.offsetHeight
+      }
+      wasVisible = nextVisible
+      setVisible(nextVisible)
+    })
+    canvasVisibilityObserver.observe(element)
+
+    return () => {
+      canvasVisibilityListeners.delete(element)
+      canvasVisibilityObserver?.unobserve(element)
+      if (canvasVisibilityListeners.size === 0) {
+        canvasVisibilityObserver?.disconnect()
+        canvasVisibilityObserver = undefined
+      }
+    }
+  }, [ref, observe, preserveHeight])
+
+  return { visible, lastHeight: lastHeight.current }
+}
 
 const useBreakpoints = (path, mixContext: RuntimeContext) => {
   const [breakpoint, setBreakpoint] = useState<any>(null)
@@ -647,11 +689,40 @@ if (frontendMode === 'prototype') {
     return variables
   }
 
-  const Page = (params: React.PropsWithChildren<{ path?: string, onMount?: (params: any) => void, defaultMount?: boolean, fallbackParams?: any }>) => {
-    const { path = '/', onMount, children, defaultMount, fallbackParams } = params;
+  const notifyMountedCanvas = () => {
+    if (['default', 'prototype'].includes(frontendMode)) {
+      notifyCanvasStatuses(mixContext)
+    }
+  }
+
+  type CanvasInfo = { filename?: string; widgetName?: string | null }
+
+  type RouteComponentType = React.ReactElement['type']
+  const pageInfoByType = new WeakMap<React.JSXElementConstructor<any>, CanvasInfo>()
+
+  const getCanvasTitle = (info?: CanvasInfo, fallbackFilename?: string): string | undefined => {
+    if (!info?.widgetName) return
+
+    const filesMap = mixContext.fileSystem?.filesMap
+    const jsDocMap = (info.filename && filesMap?.[info.filename]?.file?.jsDocMap)
+      || (fallbackFilename && filesMap?.[fallbackFilename]?.file?.jsDocMap)
+
+    if (jsDocMap) {
+      try {
+        const title = JSON.parse(decodeURIComponent(jsDocMap))?.[info.widgetName]?.title
+        if (typeof title === 'string' && title) return title
+      } catch {
+        // 不完整的 JSDoc 数据不影响画布外壳渲染。
+      }
+    }
+  }
+
+  const Page = (params: React.PropsWithChildren<{ path?: string, fallbackParams?: CanvasInfo }>) => {
+    const { path = '/', children, fallbackParams } = params;
     const theme = mixContext.resolveActiveTheme();
     const envCssVariables = useEnvCssVariables();
     const containerRef = useRef<HTMLDivElement>(null);
+    const { visible, lastHeight } = useCanvasVisibility(containerRef, isDesign(), true);
     useElementResizeObserver(containerRef);
     const [container, setContainer] = useState<PageContextValue | null>(null);
     const [style, setStyle] = useState<React.CSSProperties>({      
@@ -665,9 +736,6 @@ if (frontendMode === 'prototype') {
     const cssCleanupRef = useRef<(() => void) | null>(null);
 
     useEffect(() => {
-      if (defaultMount) {
-        onMount?.()
-      }
       return () => {
         lessRef.current?.off?.()
       }
@@ -675,9 +743,10 @@ if (frontendMode === 'prototype') {
 
     useLayoutEffect(() => {
       let exeCount = 0
-      if (fallbackParams) {
+      if (!isDesign() && fallbackParams) {
         containerRef.current?.setAttribute("data-canvas-tag", `page:${fallbackParams.filename}:${fallbackParams.widgetName}`);
-        containerRef.current?.setAttribute('data-zone-filename', fallbackParams.filename)
+        if (fallbackParams.filename) containerRef.current?.setAttribute('data-zone-filename', fallbackParams.filename)
+        if (fallbackParams.widgetName) containerRef.current?.setAttribute('data-widget-name', fallbackParams.widgetName)
       }
       setContainer({
         container: containerRef.current!.querySelector('[data-container]')!,
@@ -706,6 +775,11 @@ if (frontendMode === 'prototype') {
               //     containerRef.current.setAttribute("data-zone-title", title);
               //   }
               // }
+
+              const title = isDesign() ? getCanvasTitle({ filename: params.filename, widgetName }) : undefined
+              if (title) {
+                containerRef.current.setAttribute("data-zone-title", title)
+              }
 
               const container = containerRef.current.querySelector(`[data-widget-name="${widgetName}"]`)
               let dataLoc = container?.getAttribute('data-loc') || container?.querySelector('[data-loc]')?.getAttribute('data-loc')
@@ -753,15 +827,10 @@ if (frontendMode === 'prototype') {
                   // console.error('[@动态解析] 请重新编译jsx，支持files', containerRef.current);
                 }
 
-                if (files?.jsx && widgetName) {
-                  const fileSystem = mixContext.fileSystem
-                  const jsDocMap = fileSystem?.filesMap?.[params.filename]?.file?.jsDocMap || fileSystem?.filesMap?.[files.jsx]?.file?.jsDocMap
-                  if (jsDocMap) {
-                    const jsDoc = JSON.parse(decodeURIComponent(jsDocMap))
-                    const title = jsDoc?.[widgetName]?.title
-                    if (title) {
-                      containerRef.current.setAttribute("data-zone-title", title);
-                    }
+                if (!title && files?.jsx) {
+                  const fallbackTitle = getCanvasTitle({ filename: params.filename, widgetName }, files.jsx)
+                  if (fallbackTitle) {
+                    containerRef.current.setAttribute("data-zone-title", fallbackTitle)
                   }
                 }
               }
@@ -769,10 +838,15 @@ if (frontendMode === 'prototype') {
           } catch (e) {
             // console.error(`[@动态解析]`, e)
           }
-          onMount?.(params)
         }
       })
     }, [])
+
+    useEffect(() => {
+      if (isDesign() && visible && container && containerRef.current) {
+        notifyMountedCanvas()
+      }
+    }, [visible, container])
 
     const breakpoint = useBreakpoints(path, mixContext)
 
@@ -788,7 +862,10 @@ if (frontendMode === 'prototype') {
         data-zone-type='page'
         data-zone-kind='page'
         data-desn-page={path}
-        data-zone-title={commonLang.page}
+        data-canvas-tag={isDesign() && fallbackParams ? `page:${fallbackParams.filename}:${fallbackParams.widgetName}` : undefined}
+        data-zone-filename={isDesign() ? fallbackParams?.filename : undefined}
+        data-widget-name={isDesign() ? fallbackParams?.widgetName : undefined}
+        data-zone-title={(isDesign() && getCanvasTitle(fallbackParams)) || commonLang.page}
         {...(breakpoint ? {
           ['data-zone-show-type']: breakpoint.id,
         } : {})}
@@ -796,7 +873,7 @@ if (frontendMode === 'prototype') {
           // [TODO]
           // height: '100%',
           width: 'fit-content',
-          height: 'fit-content',
+          height: visible ? 'fit-content' : lastHeight ?? canvasHeight,
           // 设置hidden会导致引擎注入的调试工具条和宽高拖拽条被隐藏
           // overflow: isDesign() ? 'visible' : 'hidden',
           ...style,
@@ -824,7 +901,7 @@ if (frontendMode === 'prototype') {
         }}
       >
         <div data-container style={{ width: '100%', height: '100%', position: 'relative', transform: 'translate(0)' }}>
-          {container && (
+          {visible && container && (
             <Wrapper container={containerRef.current!.querySelector('[data-container]')!}>
               <PageContext.Provider value={container}>
                 {children}
@@ -865,7 +942,7 @@ if (frontendMode === 'prototype') {
 
     return (
       <div className={css.routesRuntime} style={{...debugTarget?.rootStyle}}>
-        <Page path={rawPath} defaultMount={true} fallbackParams={_appParams}>
+        <Page path={rawPath} fallbackParams={_appParams}>
           <RouterContext.Provider value={contextValue}>
             <Component {...params}/>
           </RouterContext.Provider>
@@ -1045,13 +1122,31 @@ if (frontendMode === 'prototype') {
   //   ) : null
   // }
 
-  const appRef = (Component, params?: { filename?: string }) => {
+  const appRef = (Component, params?: CanvasInfo) => {
     // const ObservedComponent = observer(Component);
     const ObservedComponent = Component;
     return (props) => {
       if (isDesign()) {
         const collectingRoutes = useRef<string[]>([]);
-        const collectingRouteTypes = useRef<Set<React.ElementType>>(new Set());
+        const collectingPageInfo = useRef(new Map<string, CanvasInfo>());
+        // FileSystem 的默认导出和命名导出都经过热更新组件包装。
+        // 在路由收集阶段建立包装类型到实际组件的映射，避免逐路由遍历文件。
+        const hotComponentImplementations = useMemo(() => {
+          const implementations = new Map<RouteComponentType, RouteComponentType>()
+          for (const entry of Object.values(mixContext.fileSystem?.filesMap || {})) {
+            if (entry.module?.default && entry.currentImpl) {
+              implementations.set(entry.module.default, entry.currentImpl)
+            }
+            for (const [name, namedEntry] of Object.entries(entry.namedEntries || {})) {
+              const wrapped = entry.module?.[name]
+              if (wrapped && namedEntry.currentImpl) {
+                implementations.set(wrapped, namedEntry.currentImpl)
+              }
+            }
+          }
+          return implementations
+        }, [])
+        const collectingRouteTypes = useRef<Set<RouteComponentType>>(new Set());
         const [, forceUpdate] = React.useReducer((x: number) => x + 1, 0);
         React.useEffect(() => {
           popupRefRegistryForceUpdate = forceUpdate;
@@ -1069,11 +1164,24 @@ if (frontendMode === 'prototype') {
               collectingRouteTypes.current.add(element.type);
             }
             collectingRoutes.current.push(path);
+            let componentType = unwrapIfCustomWrapper(element).type
+            const visitedTypes = new Set<RouteComponentType>()
+            while (!visitedTypes.has(componentType)) {
+              visitedTypes.add(componentType)
+              const pageInfo = typeof componentType === 'function'
+                ? pageInfoByType.get(componentType)
+                : undefined
+              if (pageInfo) {
+                collectingPageInfo.current.set(path, pageInfo)
+                break
+              }
+              const implementation = hotComponentImplementations.get(componentType)
+              if (!implementation) break
+              componentType = implementation
+            }
           },
           routeBase: ''
         })
-
-        const mountRef = useRef(0)
 
         useLayoutEffect(() => {
           // @ts-ignore
@@ -1099,18 +1207,12 @@ if (frontendMode === 'prototype') {
           }
         }, [])
 
-        const onMount = useCallback((params) => {
-          mountRef.current = mountRef.current + 1
-          const dialogRootsCount = Object.values(popupRefRegistry).reduce((sum, arr) => sum + arr.length, 0)
-          let totalMountCount = (collectingRoutes.current.length || 1) + dialogRootsCount
-          if (mountRef.current >= totalMountCount) {
+        useEffect(() => {
+          if (app.state === 'runtime') {
+            console.log('app.status === "runtime"')
             mixContext.component?.actions.loaded?.()
-            // notifyPageStatuses(mixContext, collectingRoutes.current.length > 0 ? collectingRoutes.current : ['/'])
-            if (['default', 'prototype'].includes(frontendMode)) {
-              notifyCanvasStatuses(mixContext)
-            }
           }
-        }, [])
+        }, [app.state])
 
         return (
           <AppContext.Provider value={app}>
@@ -1120,11 +1222,12 @@ if (frontendMode === 'prototype') {
             )}
             {app.state === 'runtime' && (
               <>
-                {collectingRoutes.current.length > 0 ? collectingRoutes.current.map((route) => {
+                {collectingRoutes.current.length > 0 ? collectingRoutes.current.map((route, index) => {
                   return (
                     <Page
+                      key={`${route}:${index}`}
                       path={route}
-                      onMount={onMount}
+                      fallbackParams={collectingPageInfo.current.get(route)}
                     >
                       <CollectingRoute
                         {...props}
@@ -1137,8 +1240,6 @@ if (frontendMode === 'prototype') {
                 }) : (
                   <Page
                     path={'/'}
-                    onMount={onMount}
-                    defaultMount={true}
                     fallbackParams={params}
                   >
                     <ObservedComponent {...props} _env={_env}/>
@@ -1150,7 +1251,7 @@ if (frontendMode === 'prototype') {
               Object.entries(popupRefRegistry).map(([filename, DialogRoots]) => {
                 return DialogRoots.map((DialogRoot) => {
                   // @ts-ignore
-                  return <DialogRoot key={(DialogRoot as any).__popupCanvasPath || filename} onMount={onMount} __mybricks_show/>
+                  return <DialogRoot key={(DialogRoot as any).__popupCanvasPath || filename} __mybricks_show/>
                 })
               })
             )}
@@ -1215,7 +1316,7 @@ if (frontendMode === 'prototype') {
     // const ObservedComponent = observer(Component);
     const ObservedComponent = Component;
 
-    return function comRef (props: any) {
+    const ReferencedComponent = function comRef (props: any) {
       const pageContext = useContext(PageContext);
 
       useLayoutEffect(() => {
@@ -1228,6 +1329,8 @@ if (frontendMode === 'prototype') {
         <ObservedComponent {...props} _env={_env} popupNode={pageContext.container}/>
       );
     };
+    if (isDesign()) pageInfoByType.set(ReferencedComponent, params)
+    return ReferencedComponent
   };
 
   const DesignPopup = () => null;
@@ -1239,17 +1342,30 @@ if (frontendMode === 'prototype') {
     const { ErrorView } = params;
     const popupCanvasPath = getPopupCanvasPath(params)
     let realProps = {}
-    let designParentElement: any = null
+    let designParentElement: HTMLElement | null = null
+    let designParentColor = ''
+    const getDesignParentColor = () => {
+      if (designParentElement) designParentColor = window.getComputedStyle(designParentElement).color
+      return designParentColor
+    }
     const DialogRoot = (props) => {
       if (isDesign() && !props.__mybricks_show) {
         realProps = props
+        const attachPlaceholder = useMemo(() => {
+          let parent: HTMLElement | null = null
+          return (element: HTMLDivElement | null) => {
+            if (element) {
+              parent = element.parentElement
+              designParentElement = parent
+            } else if (designParentElement === parent) {
+              getDesignParentColor()
+              designParentElement = null
+            }
+          }
+        }, [])
         return (
           <div
-            ref={(element) => {
-              const parentElement = element?.parentElement
-              if (!parentElement) return
-              designParentElement = parentElement
-            }}
+            ref={attachPlaceholder}
             style={{ display: 'none' }}
           />
         )
@@ -1261,6 +1377,7 @@ if (frontendMode === 'prototype') {
 
       if (isDesign()) {
         const containerRef = useRef<HTMLDivElement>(null);
+        const { visible } = useCanvasVisibility(containerRef, true);
         useElementResizeObserver(containerRef);
         const [container, setContainer] = useState<HTMLDivElement | null>(null);
         const [style, setStyle] = useState<React.CSSProperties>({
@@ -1281,7 +1398,7 @@ if (frontendMode === 'prototype') {
           const offFileWatcher = fileSystem.events.on('fileChange', ({ filename, type }) => {
             if (type === 'update' && (filename.endsWith('.less') || filename.endsWith('.tsx'))) {
               setPopupStyle({
-                color: designParentElement ? window.getComputedStyle(designParentElement).color : ''
+                color: getDesignParentColor()
               })
             }
           })
@@ -1298,12 +1415,10 @@ if (frontendMode === 'prototype') {
 
         useEffect(() => {
           setPopupStyle({
-            color: designParentElement ? window.getComputedStyle(designParentElement).color : ''
+            color: getDesignParentColor()
           })
           try {
-            if (containerRef.current && container) {
-              containerRef.current.setAttribute("data-canvas-tag", `popup:${params.filename}:${params.widgetName}`);
-              containerRef.current.setAttribute('data-zone-filename', params.filename)
+            if (visible && containerRef.current && container) {
               let widgetName = params?.widgetName
               if (!widgetName) {
                 const firstWidget = containerRef.current?.querySelector('[data-widget-name]');
@@ -1316,6 +1431,14 @@ if (frontendMode === 'prototype') {
               //     containerRef.current!.setAttribute("data-zone-title", title);
               //   }
               // }
+
+              if (widgetName) {
+                containerRef.current.setAttribute("data-widget-name", widgetName)
+              }
+              const title = getCanvasTitle({ filename: params.filename, widgetName })
+              if (title) {
+                containerRef.current.setAttribute("data-zone-title", title)
+              }
 
               const container = containerRef.current?.querySelector(`[data-widget-name="${widgetName}"]`)
               let dataLoc = container?.getAttribute('data-loc') || container?.querySelector('[data-loc]')?.getAttribute('data-loc')
@@ -1358,25 +1481,20 @@ if (frontendMode === 'prototype') {
                   // console.error('[@动态解析] 请重新编译jsx，支持files', containerRef.current);
                 }
 
-                if (files?.jsx && widgetName) {
-                  const fileSystem = mixContext.fileSystem
-                  const jsDocMap = fileSystem?.filesMap?.[params.filename]?.file?.jsDocMap || fileSystem?.filesMap?.[files.jsx]?.file?.jsDocMap
-                  if (jsDocMap) {
-                    const jsDoc = JSON.parse(decodeURIComponent(jsDocMap))
-                    const title = jsDoc?.[widgetName]?.title
-                    if (title) {
-                      containerRef.current.setAttribute("data-zone-title", title);
-                    }
+                if (!title && files?.jsx) {
+                  const fallbackTitle = getCanvasTitle({ filename: params.filename, widgetName }, files.jsx)
+                  if (fallbackTitle) {
+                    containerRef.current.setAttribute("data-zone-title", fallbackTitle)
                   }
                 }
               }
 
-              props.onMount?.(params)
+              notifyMountedCanvas()
             }
           } catch (e) {
             // console.error(`[@动态解析]`, e)
           }
-        }, [container])
+        }, [container, visible])
 
         return (
           <div
@@ -1384,7 +1502,9 @@ if (frontendMode === 'prototype') {
             data-zone-type="page"
             data-zone-kind="popup"
             data-desn-page={popupCanvasPath}
-            data-zone-title={commonLang.popup}
+            data-canvas-tag={`popup:${params.filename}:${params.widgetName}`}
+            data-zone-filename={params.filename}
+            data-zone-title={getCanvasTitle(params) || commonLang.popup}
             data-widget-name={params.widgetName}
             className={css.popupContainer}
             {...(breakpoint ? {
@@ -1416,7 +1536,7 @@ if (frontendMode === 'prototype') {
               containerType: 'inline-size',
             }}>
               <div data-container style={{ width: '100%', height: '100%', overflow: 'auto', position: 'relative', ...popupStyle }}>
-                {container && (
+                {visible && container && (
                   <Wrapper container={containerRef.current!.querySelector('[data-container]')!}>
                     <PageContext.Provider value={{ container, onPageInfo: () => {} }}>
                       <ErrorView>
