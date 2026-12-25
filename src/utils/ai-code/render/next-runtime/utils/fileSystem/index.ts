@@ -4,6 +4,7 @@ import ErrorBoundary from '../HotComponent/ErrorBoundary'
 import createHotComponent from '../HotComponent'
 import { hackProxy } from '../hackProxy'
 import { FileWatcher } from './watcher'
+import * as designStyle from './designStyle'
 import { extractMissingFiles } from '..'
 import type {
   Files,
@@ -173,7 +174,10 @@ const loadCssModule = (params: LoadCssParams) => {
       if (key === 'default') {
         return proxy
       }
-      return classMap[key] || key
+      const className = classMap[key as string]
+      // 未定义的 styles.btn 仍返回 "btn"，仅登记过的画布组件会订阅它。
+      if (!className && typeof key === 'string') designStyle.trackMissingClass(proxy, key)
+      return className || key
     }
   })
 
@@ -294,6 +298,10 @@ type FilesMap = Record<string, {
     /** 运行时错误 */
     runtime: Error | null
   }
+  /** JSX/TSX 记录实际导入的样式模块，例如 Gallery.tsx → theme.module.less。 */
+  designStyles?: Map<string, { default: any }>
+  /** 同一份 Less 的导入方共用宿主订阅，例如首次补 .btn 时写入 "css:btn"。 */
+  missingClasses?: Record<string, boolean>
   /** 命名导出组件的热更新子条目，key 为导出名 */
   namedEntries?: Record<string, NamedExportEntry>
   /** 命名导出中非函数类型（变量、对象等）的 key 集合，用于检测删除 */
@@ -524,6 +532,12 @@ class FileSystem {
         fromEntry.dependencies.add(entry.file.filename)
         // entry 被 from 依赖
         entry.dependedBy.add(from)
+
+        // 仅登记设计态的直接导入，例如 Gallery.tsx → theme.module.less。仍返回原模块，不触发更新。
+        if (entry.file.filename.endsWith('.module.less') && isJsxModule(from) &&
+          this.params.definitions['process.env.MODE'] === '"design"') {
+          designStyle.registerImport(fromEntry, entry)
+        }
       }
       return entry.module
     }
@@ -744,6 +758,7 @@ class FileSystem {
       this.refreshDependents(filename)
     } else if (isCssModule(filename)) {
       const previousClassMap = entry?.module.classMap
+      const previousImports = entry?.dependencies
       if (entry) {
         const { module } = this.rebuildDependencies(filename, entry, () => loadCssModule({ file, css: this.params.css, dependencies: this.proxyDependencies(filename), }))
         entry.file = file
@@ -779,7 +794,14 @@ class FileSystem {
 
       // 属性变化只传播到 Less；导出映射变化才需要重新执行 JS/JSX。
       const refreshScripts = !entry || wasTemporary || !sameClassMap(previousClassMap, this.filesMap[filename].module.classMap)
-      this.refreshDependents(filename, new Set(), refreshScripts)
+      // 仅设计态已有的 .module.less 首次补 .btn 等局部类时尝试保留 DOM。
+      // 只改颜色仍只传播 CSS，删类、改名或有命名导出挂载时仍按原顺序重载。
+      const refreshed = refreshScripts && entry && !wasTemporary &&
+        filename.endsWith('.module.less') &&
+        this.params.definitions['process.env.MODE'] === '"design"' &&
+        designStyle.onlyAddsLocalClasses(entry, previousClassMap, previousImports) &&
+        designStyle.tryRefreshAddedClasses(this.filesMap, entry, previousClassMap)
+      if (!refreshed) this.refreshDependents(filename, new Set(), refreshScripts)
     } else if (isMdModule(filename)) {
       if (entry) {
         entry.file = file
@@ -932,6 +954,8 @@ class FileSystem {
     const previousDependencies = entry.dependencies
     // 加载期间保留临时模块，避免仍在使用的占位模块被提前销毁。
     entry.dependencies = new Set()
+    // 例如 Gallery.tsx 热更新后改用 other.module.less，先清掉旧引用，再由本次导入重新登记。
+    if (entry.designStyles) delete entry.designStyles
     this.tempDependencies.delete(filename)
     try {
       return reload()
@@ -955,6 +979,9 @@ class FileSystem {
     const nextAncestors = new Set(ancestors).add(filename)
     const entry = this.filesMap[filename] || this.tempFilesMap[filename]
     if (!entry) return
+
+    // 撤销首次填色会删掉 .btn，重载时清掉旧订阅，重做才能再次通知。只改颜色保留订阅。
+    if (refreshScripts && entry.missingClasses) delete entry.missingClasses
 
     // 遍历所有依赖该文件的文件
     Array.from(entry.dependedBy).forEach((dependentFilename) => {
