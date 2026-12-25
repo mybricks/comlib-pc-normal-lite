@@ -119,9 +119,10 @@ test('canvas context 动态读取 load 数据源，并按组件复用实例', ()
   assert.equal(a.component.params.data.count, 5)
 })
 
-test('canvas load 只接收 data：模块内部注入占位 context，关闭任务并复用注册实例', async () => {
+test('canvas load 注入锁回调，关闭任务并复用注册实例', async () => {
   const overrides = new Map()
   const source = name => resolve(projectRoot, name)
+  overrides.set(source('canvas/default-nodes/prototype/ui/index.ts'), () => ({ default: {} }))
   const creations = [], registrations = []
   const agent = { agentId: 'canvas-agent' }
   let canvasContext
@@ -153,7 +154,21 @@ test('canvas load 只接收 data：模块内部注入占位 context，关闭任�
   agent.agentId = 'changed-after-registration'
   const replacement = {}
   const replacementFiles = [{ fileName: 'App.tsx', source: '' }]
-  await initialize({ data: { files: replacementFiles, componentCanvasIds: {}, componentDataSources: { a: replacement } } })
+  const actions = creations[0].context.component.actions
+  assert.equal(typeof actions.lock('before'), 'function')
+  assert.equal(actions.unlock('before'), undefined)
+  const focus = { id: 'component' }
+  const release = () => {}
+  const calls = []
+  const params = {
+    data: { files: replacementFiles, componentCanvasIds: {}, componentDataSources: { a: replacement } },
+    lock(...args) { calls.push(['lock', ...args]); return release },
+    unlock(...args) { calls.push(['unlock', ...args]) },
+  }
+  await initialize(params)
+  assert.equal(actions.lock('canvas', focus), release)
+  actions.unlock('canvas', focus)
+  assert.deepEqual(calls, [['lock', 'canvas', focus], ['unlock', 'canvas', focus]])
   assert.equal(creations.length, 1)
   assert.deepEqual(registrations.map(call => call.id), ['canvas-agent', 'canvas-agent'])
   assert.equal(registrations[1].data, replacement)

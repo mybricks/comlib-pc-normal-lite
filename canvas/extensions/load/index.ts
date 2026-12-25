@@ -31,6 +31,8 @@ export interface LoadParams {
       comId: string
     }) => void
   }
+  lock: (...args: any) => any
+  unlock: (...args: any) => any
 }
 
 /** 迁移旧存档，保留组件数据对象的引用；新结构优先。 */
@@ -57,13 +59,12 @@ export function migrateCanvasData(data: Partial<CanvasData>): CanvasData {
 }
 
 export default async function(params: LoadParams) {
-  console.log("@load:start", params)
-  const { data } = params;
+  console.log("@load:start")
   const lingstyleSkills = typeof window !== 'undefined'
     ? (window as Window & { LINGSTYLE_SKILLS?: ExtensionSkill[] }).LINGSTYLE_SKILLS
     : undefined;
   registerExtensionSkills(params.skills, lingstyleSkills);
-  canvasContext.setComponentDataSource(migrateCanvasData(data), params.apiSet);
+  canvasContext.setLoadParams({ ...params, data: migrateCanvasData(params.data) });
   canvasContext.createManifestComponents();
 
   const skills = getExtensionSkills();

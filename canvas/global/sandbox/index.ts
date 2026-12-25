@@ -20,7 +20,18 @@ class SandboxContext extends Context implements CanvasSandboxContext {
       params: { data: {} },
       events: new Events<any>(),
       actions: {
-        loaded() {}, lock() { return () => {}; }, unlock() {}, notifyChanged() {},
+        loaded() {},
+        lock(...args) {
+          const params = canvasContext.getLoadParams();
+          return params.lock()
+          // return params.lock ? params.lock(...args) : () => {};
+        },
+        unlock(...args) {
+          const params = canvasContext.getLoadParams();
+          return params.unlock()
+          // return canvasContext.getLoadParams().unlock?.(...args);
+        },
+        notifyChanged() {},
         updatePages() {}, updateDocs() {}, promiseComplete() {}, promiseCancel() {},
         addUserAction() {}, removeUserAction() {},
       },
@@ -131,8 +142,10 @@ export function getCanvasSandboxContext(): SandboxContext {
 let sandbox: ReturnType<typeof createContextSandbox> | undefined;
 let registrationId: string | undefined;
 
+export type CanvasSandboxOptions = Pick<SandboxDependencies, 'plugins' | 'loadingEnabled' | 'hooks'>;
+
 /** load 设置数据源后调用；context 在本模块创建并注入，任务关闭。 */
-export function registerSandbox(options: Pick<SandboxDependencies, 'plugins'> = {}): Promise<void> {
+export function registerSandbox(options: CanvasSandboxOptions = {}): Promise<void> {
   if (!sandbox) {
     registrationId = globalContext.agentId;
     sandbox = createContextSandbox({

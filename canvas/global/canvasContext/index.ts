@@ -6,12 +6,20 @@ import type { CanvasData, LoadParams } from '../../extensions/load';
 
 import { BASIC_COM_NS, getExtensionNode } from '../extension-nodes';
 
+type CanvasLoadState = Partial<Omit<LoadParams, 'data'>> & { data: CanvasData };
+
 /** 画布共享上下文，管理各组件的 context。 */
 export class CanvasContext {
   private readonly componentContexts = new Map<string, Context>();
-  private data: CanvasData = { files: [], components: {} };
+  private loadParams: CanvasLoadState = { data: { files: [], components: {} } };
 
-  private apiSet?: LoadParams['apiSet'];
+  private get data(): CanvasData {
+    return this.loadParams.data;
+  }
+
+  private get apiSet(): LoadParams['apiSet'] | undefined {
+    return this.loadParams.apiSet;
+  }
   private readonly creatingManifests = new Set<string>();
   private readonly creationErrors = new Map<string, { source: string; message: string }>();
   private readonly removingComponents = new Set<string>();
@@ -155,15 +163,21 @@ export class CanvasContext {
     }
   }
 
-  setComponentDataSource(data: CanvasData, apiSet?: LoadParams['apiSet']): void {
-    if (typeof window !== 'undefined') (window as any)._data = data
-    this.data = data;
+  getLoadParams(): CanvasLoadState {
+    return this.loadParams;
+  }
+
+  setLoadParams(params: CanvasLoadState): void {
+    this.loadParams = params;
     this.reconcileConnections();
-    this.apiSet = apiSet;
     this.creationErrors.clear();
     this.activeManifests.clear();
     this.selectManifests();
     for (const id of Object.keys(this.data.components)) this.getComponentData(id);
+  }
+
+  setComponentDataSource(data: CanvasData, apiSet?: LoadParams['apiSet']): void {
+    this.setLoadParams({ ...this.loadParams, data, apiSet });
   }
 
   /** 文件已保存后创建缺少组件的画布；重复写入或重新加载复用已有关联。 */
