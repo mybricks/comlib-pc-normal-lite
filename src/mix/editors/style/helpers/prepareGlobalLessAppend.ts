@@ -207,7 +207,7 @@ function findNestedScopeBlock(
  * 源码和 DOM 都对上后，element 指向内层 div，scopeNames 为 ["nestedScope", "innerScope"]，
  * block 指向 cssObj[".nestedScope"][".innerScope"]；后续直接在这个块内选追加位置。
  */
-function findGlobalAppendScope(
+export function findGlobalAppendScope(
   files: LessFile[],
   ele: Element,
 ): {
