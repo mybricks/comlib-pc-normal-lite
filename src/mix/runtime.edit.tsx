@@ -5,7 +5,14 @@ import context, { config } from './context';
 import { registerSandbox } from './sandbox';
 import RuntimeIframe from '../platforms/local-iframe/runtime'
 import globalContext from './global-context';
+import { createTranslateFree, type TranslateFree } from './editors/freeLayout/translateFree';
 
+// 编辑态入口加载时注册，供先于组件库初始化的应用配置按调用时读取。
+if (typeof window !== 'undefined') {
+  const appWindow = window as Window & { _forApp_?: { _translateFree_?: TranslateFree } };
+  const forApp = (appWindow._forApp_ ??= {});
+  forApp._translateFree_ = createTranslateFree(context);
+}
 
 function Component(props) {
   if (config.getFrontendMode() === 'local-iframe') {

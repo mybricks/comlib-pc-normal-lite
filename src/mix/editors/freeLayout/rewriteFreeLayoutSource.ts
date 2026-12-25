@@ -1,0 +1,550 @@
+import { parse } from '@babel/parser'
+import * as t from '@babel/types'
+import {
+  adjustFreeLayoutLength,
+  planFreeLayoutOffsets,
+  roundFreeLayoutOffset,
+  type FreeLayoutStyle,
+} from './freeLayoutOffsets'
+
+type Axis = 'x' | 'y'
+type Box = Record<Axis, number> & { width: number; height: number }
+type SourceRange = { start: number; end: number }
+
+export type FreeLayoutPosition = {
+  start: number
+  end: number
+  swappable?: boolean
+  before: Box
+  after: Box
+  parent: Element
+  transform: string
+  style?: FreeLayoutStyle
+}
+
+type LayoutChild = {
+  node: t.JSXElement
+  position: FreeLayoutPosition
+  range: SourceRange
+}
+
+const tolerance = 0.5
+
+export function hasFreeLayoutMovement({
+  before,
+  after,
+}: Pick<FreeLayoutPosition, 'before' | 'after'>) {
+  return (
+    Math.abs(after.x - before.x) > tolerance ||
+    Math.abs(after.y - before.y) > tolerance
+  )
+}
+
+function reorderChildren(children: LayoutChild[]) {
+  if (children.length < 2) return
+  const original = children.map(({ position }) => position.before)
+  const last = original[original.length - 1]
+  const findAxis = (axis: Axis) => {
+    const cross = axis === 'x' ? 'y' : 'x'
+    const size: 'width' | 'height' = axis === 'x' ? 'width' : 'height'
+    const crossSize = axis === 'x' ? 'height' : 'width'
+    const midpoint = (box: Box) => box[axis] + box[size] / 2
+    const direction = Math.sign(midpoint(last) - midpoint(original[0]))
+    if (
+      !direction ||
+      Math.min(...original.map(box => box[cross] + box[crossSize])) <=
+        Math.max(...original.map(box => box[cross]))
+    )
+      return
+
+    const leading = (box: Box) =>
+      direction * box[axis] - (direction < 0 ? box[size] : 0)
+    const gaps = original
+      .slice(1)
+      .map(
+        (box, index) =>
+          leading(box) - leading(original[index]) - original[index][size],
+      )
+    if (gaps.some(gap => gap < -tolerance)) return
+    return {
+      axis,
+      size,
+      direction,
+      leading,
+      gaps,
+    }
+  }
+  // 先从原布局识别同一行或列。居中的图标和文字宽度不同，左边缘差不能用来判断方向。
+  const track = findAxis('x') ?? findAxis('y')
+  if (!track) return
+  const { axis, size, direction, leading, gaps } = track
+
+  const sorted = [...children]
+  sorted.forEach((child, index) => {
+    const box = child.position.after
+    const middle = leading(box) + box[size] / 2
+    // 越过前一个元素超过半个自身尺寸才换序，允许两个盒子部分重叠。
+    while (index > 0 && leading(sorted[index - 1].position.after) > middle) {
+      sorted[index] = sorted[index - 1]
+      index--
+    }
+    sorted[index] = child
+  })
+  if (sorted.every((child, index) => child === children[index])) return
+
+  let start = leading(original[0])
+  return sorted.map((child, index) => {
+    const { position } = child
+    const origin = {
+      ...position.before,
+      [axis]: direction * start - (direction < 0 ? position.before[size] : 0),
+    }
+    start += position.before[size] + (gaps[index] ?? 0)
+    return { ...child, origin }
+  })
+}
+
+type SourceEdit = SourceRange & { text: string }
+
+function editSource(
+  source: string,
+  { start, end }: SourceRange,
+  edits: SourceEdit[],
+) {
+  let cursor = start
+  const parts: string[] = []
+  edits
+    .sort((a, b) => a.start - b.start)
+    .forEach(edit => {
+      parts.push(source.slice(cursor, edit.start), edit.text)
+      cursor = edit.end
+    })
+  parts.push(source.slice(cursor, end))
+  return parts.join('')
+}
+
+const leadingTranslate = /^translate([xy]?)\(/i
+
+function readLeadingTranslation(transform: string) {
+  const match = leadingTranslate.exec(transform)
+  if (!match) return
+  const start = match[0].length
+  let separator: number | undefined
+  let depth = 0
+  for (let index = start; index < transform.length; index++) {
+    const character = transform[index]
+    if (character === '(') depth++
+    else if (!depth && character === ',') {
+      if (separator !== undefined || match[1]) return
+      separator = index
+    } else if (character === ')') {
+      if (depth) depth--
+      else {
+        const first = transform.slice(start, separator ?? index).trim()
+        const second =
+          separator === undefined
+            ? '0px'
+            : transform.slice(separator + 1, index).trim()
+        return {
+          x: match[1].toLowerCase() === 'y' ? '0px' : first,
+          y: match[1].toLowerCase() === 'y' ? first : second,
+          remainder: transform.slice(index + 1).trimStart(),
+        }
+      }
+    }
+  }
+}
+
+function pixelOffset(value: string) {
+  const match = /^([+-]?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?)(px)?$/i.exec(
+    value.trim(),
+  )
+  if (!match) return
+  const offset = Number(match[1])
+  if (Number.isFinite(offset) && (match[2] || offset === 0)) return offset
+}
+
+function mergeTranslation(x: number, y: number, transform = '') {
+  let remainder = transform.trim()
+  if (remainder.toLowerCase() === 'none') remainder = ''
+  // 只合并前置位移，避免跨过旋转、缩放改变变换顺序。
+  for (
+    let leading = readLeadingTranslation(remainder);
+    leading;
+    leading = readLeadingTranslation(remainder)
+  ) {
+    const dx = pixelOffset(leading.x)
+    const dy = pixelOffset(leading.y)
+    if (dx === undefined || dy === undefined) {
+      const nextX = adjustFreeLayoutLength(leading.x, x)
+      const nextY = adjustFreeLayoutLength(leading.y, y)
+      if (nextX === undefined || nextY === undefined) break
+      return [`translate(${nextX}, ${nextY})`, leading.remainder]
+        .filter(Boolean)
+        .join(' ')
+    }
+    x += dx
+    y += dy
+    remainder = leading.remainder
+  }
+  const translation = `translate(${roundFreeLayoutOffset(x)}px, ${roundFreeLayoutOffset(y)}px)`
+  return remainder ? `${translation} ${remainder}` : translation
+}
+
+function joinedTranslation(style: t.Expression) {
+  if (
+    !t.isCallExpression(style) ||
+    !t.isArrowFunctionExpression(style.callee) ||
+    !t.isObjectExpression(style.callee.body)
+  )
+    return
+  const properties = style.callee.body.properties
+  const transform = properties[properties.length - 1]
+  if (
+    !t.isObjectProperty(transform) ||
+    transform.computed ||
+    !t.isIdentifier(transform.key, { name: 'transform' }) ||
+    !t.isCallExpression(transform.value)
+  )
+    return
+  const { callee, arguments: args } = transform.value
+  if (
+    !t.isMemberExpression(callee) ||
+    callee.computed ||
+    !t.isIdentifier(callee.property, { name: 'join' }) ||
+    !t.isArrayExpression(callee.object) ||
+    !t.isStringLiteral(args[0], { value: ' ' })
+  )
+    return
+  const first = callee.object.elements[0]
+  if (t.isStringLiteral(first) && leadingTranslate.test(first.value))
+    return first
+}
+
+function positionEdits(
+  source: string,
+  node: t.JSXElement,
+  x: number,
+  y: number,
+  position: FreeLayoutPosition,
+): SourceEdit[] | undefined {
+  const { attributes, name, typeArguments } = node.openingElement
+  const index = attributes.findIndex(
+    attr =>
+      t.isJSXAttribute(attr) && t.isJSXIdentifier(attr.name, { name: 'style' }),
+  )
+  // 后置 props spread 可能提供当前 style，不能安全地替换它。
+  if (attributes.slice(index + 1).some(attr => t.isJSXSpreadAttribute(attr)))
+    return
+  const attr = attributes[index]
+  const original =
+    t.isJSXAttribute(attr) && t.isJSXExpressionContainer(attr.value)
+      ? attr.value.expression
+      : undefined
+  if (
+    attr &&
+    (!t.isExpression(original) ||
+      original.start == null ||
+      original.end == null)
+  )
+    return
+
+  const propertyName = (key: t.Node) =>
+    t.isIdentifier(key)
+      ? key.name
+      : t.isStringLiteral(key)
+        ? key.value
+        : undefined
+  const properties = new Map<string, t.ObjectProperty>()
+  if (t.isObjectExpression(original)) {
+    for (const property of original.properties) {
+      const key =
+        t.isObjectProperty(property) &&
+        !property.computed &&
+        propertyName(property.key)
+      if (!key || properties.has(key) || !t.isObjectProperty(property)) {
+        properties.clear()
+        break
+      }
+      properties.set(key, property)
+    }
+  }
+
+  const literal = (value: t.Node) => {
+    if (t.isStringLiteral(value) || t.isNumericLiteral(value))
+      return value.value
+    if (
+      t.isUnaryExpression(value, { operator: '-' }) &&
+      t.isNumericLiteral(value.argument)
+    )
+      return -value.argument.value
+  }
+  const added = new Map<string, string | number>()
+  const edits: SourceEdit[] = []
+  if (
+    !original ||
+    (t.isObjectExpression(original) &&
+      properties.size === original.properties.length)
+  ) {
+    const inline = new Map(
+      Array.from(properties, ([key, property]) => [
+        key,
+        literal(property.value),
+      ]),
+    )
+    const plan = planFreeLayoutOffsets(inline, position.style, x, y)
+    x = plan.x
+    y = plan.y
+    plan.changes.forEach((value, key) => {
+      const previous = properties.get(key)?.value
+      if (previous?.start != null && previous.end != null) {
+        edits.push({
+          start: previous.start,
+          end: previous.end,
+          text: JSON.stringify(value),
+        })
+      } else {
+        added.set(key, value)
+      }
+    })
+  }
+
+  const needsTranslation = Math.abs(x) > tolerance || Math.abs(y) > tolerance
+  const existing = position.transform === 'none' ? '' : position.transform
+  const declarations = () =>
+    Array.from(added, ([key, value]) => `${key}: ${JSON.stringify(value)}`)
+  if (!original) {
+    if (needsTranslation)
+      added.set('transform', mergeTranslation(x, y, existing))
+    if (!added.size) return edits
+    const lastAttribute = attributes[attributes.length - 1]
+    const at = (lastAttribute ?? typeArguments ?? name).end
+    if (at == null) return
+    const last = lastAttribute?.start
+    const lineStart = last == null ? -1 : source.lastIndexOf('\n', last)
+    const indent =
+      last == null || lineStart < 0 ? '' : source.slice(lineStart + 1, last)
+    const newline = source[lineStart - 1] === '\r' ? '\r\n' : '\n'
+    const separator = indent && !indent.trim() ? newline + indent : ' '
+    return [
+      {
+        start: at,
+        end: at,
+        text: `${separator}style={{ ${declarations().join(', ')} }}`,
+      },
+    ]
+  }
+
+  let wrapStyle = needsTranslation
+  if (needsTranslation && t.isExpression(original)) {
+    const previousOffset = joinedTranslation(original)
+    if (previousOffset?.start != null && previousOffset.end != null) {
+      const { start, end, value } = previousOffset
+      return [
+        { start, end, text: JSON.stringify(mergeTranslation(x, y, value)) },
+      ]
+    }
+    if (t.isObjectExpression(original)) {
+      const lastTransform = [...original.properties]
+        .reverse()
+        .find(
+          prop =>
+            t.isSpreadElement(prop) ||
+            prop.computed ||
+            propertyName(prop.key) === 'transform',
+        )
+      if (!lastTransform) {
+        added.set('transform', mergeTranslation(x, y, existing))
+        wrapStyle = false
+      } else if (
+        t.isObjectProperty(lastTransform) &&
+        !lastTransform.computed &&
+        t.isStringLiteral(lastTransform.value) &&
+        lastTransform.value.start != null &&
+        lastTransform.value.end != null
+      ) {
+        const { start, end, value } = lastTransform.value
+        edits.push({
+          start,
+          end,
+          text: JSON.stringify(mergeTranslation(x, y, value)),
+        })
+        wrapStyle = false
+      }
+    }
+  }
+
+  if (original.start == null || original.end == null) return
+  if (added.size && t.isObjectExpression(original)) {
+    const at = original.start + 1
+    const spacing = source.slice(at, original.end - 1).match(/^\s*/)?.[0] || ' '
+    const remainder = /^\s/.test(source[at]) ? '' : ' '
+    edits.push({
+      start: at,
+      end: at,
+      text: `${spacing}${declarations().join(`,${spacing}`)}${original.properties.length ? ',' : ''}${remainder}`,
+    })
+  }
+  if (!wrapStyle) return edits
+
+  // 表达式、动态 transform 和对象 spread 只求值一次，保留其余 style 属性。
+  const originalText = editSource(
+    source,
+    { start: original.start, end: original.end },
+    edits,
+  )
+  const argument = t.isSequenceExpression(original)
+    ? `(${originalText})`
+    : originalText
+  return [
+    {
+      start: original.start,
+      end: original.end,
+      text: `((style) => ({ ...style, transform: [${JSON.stringify(mergeTranslation(x, y))}, style?.transform === 'none' ? '' : style?.transform || ${JSON.stringify(existing)}].join(' ') }))(${argument})`,
+    },
+  ]
+}
+
+const parseSource = (code: string) =>
+  parse(code, {
+    sourceType: 'unambiguous',
+    plugins: ['jsx', 'typescript'],
+  })
+
+const rangeKey = (
+  start: number | null | undefined,
+  end: number | null | undefined,
+) => `${start}:${end}`
+
+export function getFreeLayoutJSXRanges(source: string) {
+  const ranges = new Set<string>()
+  t.traverseFast(parseSource(source), node => {
+    if (t.isJSXElement(node)) ranges.add(rangeKey(node.start, node.end))
+  })
+  return ranges
+}
+
+export function rewriteFreeLayoutSource(
+  source: string,
+  positions: FreeLayoutPosition[],
+) {
+  const ast = parseSource(source)
+  const pending = new Set(positions.filter(hasFreeLayoutMovement))
+  const locations = new Map<string, FreeLayoutPosition | null>()
+  positions.forEach(position => {
+    const range = rangeKey(position.start, position.end)
+    // 同一 JSX 可能由 map 渲染成多个实例，改源码会同时影响所有实例。
+    locations.set(range, locations.has(range) ? null : position)
+  })
+  const reorderings: Array<{
+    before: SourceRange[]
+    after: SourceRange[]
+  }> = []
+  let edits: SourceEdit[] = []
+
+  t.traverseFast(ast, node => {
+    if (t.isJSXElement(node) || t.isJSXFragment(node)) {
+      let group: LayoutChild[] = []
+      const reorder = () => {
+        const result =
+          group.some(({ position }) => pending.has(position)) &&
+          reorderChildren(group)
+        const offsets: SourceEdit[] = []
+        const canReorder =
+          result &&
+          result.every(({ node, position, origin }) => {
+            const { after } = position
+            if (!hasFreeLayoutMovement({ before: origin, after })) return true
+            const adjusted = positionEdits(
+              source,
+              node,
+              after.x - origin.x,
+              after.y - origin.y,
+              position,
+            )
+            if (!adjusted) return false
+            offsets.push(...adjusted)
+            return true
+          })
+        if (result && canReorder) {
+          reorderings.push({
+            before: group.map(({ range }) => range),
+            after: result.map(({ range }) => range),
+          })
+          edits.push(...offsets)
+          result.forEach(({ position }) => pending.delete(position))
+        }
+        group = []
+      }
+      node.children.forEach(child => {
+        if (t.isJSXText(child) && !child.value.trim()) return
+        // 条件表达式和里面的元素是整体，换序时要一起移动外面的花括号。
+        const conditional =
+          t.isJSXExpressionContainer(child) &&
+          t.isLogicalExpression(child.expression, { operator: '&&' })
+            ? child.expression.right
+            : undefined
+        const element = t.isJSXElement(child) ? child : conditional
+        const position = t.isJSXElement(element)
+          ? locations.get(rangeKey(element.start, element.end))
+          : undefined
+        if (
+          !t.isJSXElement(element) ||
+          !position ||
+          child.start == null ||
+          child.end == null ||
+          (!conditional && position.swappable === false)
+        ) {
+          reorder()
+          return
+        }
+        if (group.length && group[0].position.parent !== position.parent) {
+          reorder()
+        }
+        group.push({
+          node: element,
+          position,
+          range: { start: child.start, end: child.end },
+        })
+      })
+      reorder()
+    }
+    if (!t.isJSXElement(node)) return
+    const position = locations.get(rangeKey(node.start, node.end))
+    if (!position || !pending.has(position)) return
+    const x = position.after.x - position.before.x
+    const y = position.after.y - position.before.y
+    if (Math.abs(x) > tolerance || Math.abs(y) > tolerance) {
+      const adjusted = positionEdits(source, node, x, y, position)
+      if (!adjusted) return
+      edits.push(...adjusted)
+    }
+    pending.delete(position)
+  })
+
+  // 内层 JSX 的重排和样式修改先合并进原片段，再把片段放到新位置。
+  reorderings.reverse().forEach(({ before, after }) => {
+    const snippets = after.map(position =>
+      editSource(
+        source,
+        position,
+        edits.filter(
+          edit => position.start <= edit.start && edit.end <= position.end,
+        ),
+      ),
+    )
+    edits = edits.filter(
+      edit =>
+        !before.some(
+          position => position.start <= edit.start && edit.end <= position.end,
+        ),
+    )
+    before.forEach(({ start, end }, index) => {
+      edits.push({ start, end, text: snippets[index] })
+    })
+  })
+
+  const updated = editSource(source, { start: 0, end: source.length }, edits)
+  if (updated !== source) parseSource(updated)
+  return { source: updated, skipped: pending.size }
+}

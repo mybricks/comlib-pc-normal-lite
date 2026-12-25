@@ -1,7 +1,7 @@
 import globalContext from '../global-context'
 import type { VisualStyleOverlay } from './visualEditSession'
 
-let isVibing = false
+export let isVibing = false
 globalContext.events.on('vibing', (value) => {
   isVibing = value
 })

@@ -5,6 +5,7 @@ import type { Context } from '../../context/next'
 import globalContext from '../../global-context'
 import { undoRedoManager } from '../undoRedo'
 import { getChangedFileNames } from '../visualEditSession'
+import commitFreeEdit from './freeEdit'
 import insert from './insert'
 import duplicate from './duplicate'
 import wireframe from './wireframe.md'
@@ -50,9 +51,15 @@ export default function ({ context }: SetSegmentProps) {
       }
 
       if (update?.mode === 'freeEdit') {
-        // [TODO]
-        console.log("freeEdit:todo")
-        return true
+        try {
+          await commitFreeEdit(context, update.freeEditChanges)
+          return true
+        } catch (error) {
+          globalContext.connectToAIRef.disabledHandler?.message(
+            error instanceof Error ? error.message : '提交自由编辑失败',
+          )
+          return false
+        }
       }
 
       if (update) {
