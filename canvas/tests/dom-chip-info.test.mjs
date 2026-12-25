@@ -60,9 +60,11 @@ test('sandToAgent 发送触发节点和目标节点的当前清单标题', async
   const { renderToStaticMarkup } = await import('react-dom/server')
   const source = name => resolve(projectRoot, name)
   let sdk, sent
+  const Markdown = () => null
   const load = createSourceLoader(new Map([
     [source('canvas/basic/context.ts'), () => ({ getBasicContext: () => ({}), getBasicProps: () => ({}) })],
     [source('canvas/basic/runtime/index.less'), () => ({ default: {} })],
+    [source('canvas/components/markdown/index.tsx'), () => ({ default: Markdown })],
     [source('canvas/global/extension-nodes.ts'), () => ({
       getExtensionNode: () => ({ runtime: props => { sdk = props.sdk; return null } }),
     })],
@@ -91,6 +93,7 @@ test('sandToAgent 发送触发节点和目标节点的当前清单标题', async
     shadow.innerHTML = '<div id="trigger"></div><div id="target"></div>'
     const Runtime = load(source('canvas/basic/runtime/index.tsx')).default
     renderToStaticMarkup(React.createElement(Runtime, { id: 'trigger', env: { slot: { type: 'test' } } }))
+    assert.equal(sdk.components.Markdown, Markdown)
     sdk.sandToAgent({ message: '执行任务' })
     assert.deepEqual(sent.meta.chips.map(chip => chip.label), ['触发画布', '目标画布'])
     for (const chip of sent.meta.chips) assert.ok(sent.message.includes(`[[chip:${chip.id}]]`))

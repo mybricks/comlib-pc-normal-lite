@@ -6,12 +6,16 @@ import globalContext from '../../../src/mix/global-context'
 import { isCanvasManifest } from '../../global/source-path'
 import { randomUUID } from '../../../src/mix/utils/uuid'
 import { getCanvasDomChipTitle } from '../../global/sandbox/dom-chip-info'
+import Markdown from '../../components/markdown'
 import styles from './index.less'
+
+const components = { Markdown }
 
 export default function BasicRuntime(props: any) {
   const context = getBasicContext(props)
   const Runtime = getExtensionNode(props.env.slot.type)?.runtime
   const sdk = useMemo(() => ({
+    components,
     files: {
       read(path: string) {
         const files = canvasContext.getComponentData(props.id)?.files ?? []
