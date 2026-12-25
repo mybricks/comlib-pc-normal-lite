@@ -3,9 +3,9 @@ import skillMd from './SKILL.md'
 import ui from './ui'
 
 export default {
-  name: 'prototype',
-  displayName: '原型页面',
-  description: '创建、编辑和预览原型页面。',
+  name: 'app.prototype',
+  displayName: '绘制原型',
+  description: '绘制原型',
   files: [{ path: 'SKILL.md', content: skillMd }],
   ui,
 } satisfies ExtensionSkill

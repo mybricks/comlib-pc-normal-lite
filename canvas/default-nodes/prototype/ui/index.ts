@@ -1,10 +1,7 @@
 import runtime from './runtime'
 
 export default {
-  title: '原型页面',
+  title: '绘制原型',
   type: 'app.prototype',
   runtime,
-  inputs: [{ id: 'PRD', title: 'PRD文档' }],
-  outputs: [{ id: 'sourceCode', title: '源代码' }],
-  designer: {},
 }

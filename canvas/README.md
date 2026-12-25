@@ -35,7 +35,7 @@ type: 画布类型
 
 创建清单文件后，按清单 `type` 调用 `load` 注入的 `apiSet.createSlot`：
 
-- `app.prototype` → `type: app.prototype`、`comNS: basic`（原型页面，内置节点位于 `canvas/default-nodes/prototype`）
+- `app.prototype` → `type: app.prototype`、`comNS: basic`（绘制原型，内置节点位于 `canvas/default-nodes/prototype`）
 - `markdown.status-quo-analysis` → `type: markdown`、`comNS: markdown.status-quo-analysis`
 - `publish` → `type: publish`、`comNS: publish`（发布，扩展节点位于 `canvas/publish`）
 
