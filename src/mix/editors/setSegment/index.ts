@@ -49,6 +49,12 @@ export default function ({ context }: SetSegmentProps) {
         return false
       }
 
+      if (update?.mode === 'freeEdit') {
+        // [TODO]
+        console.log("freeEdit:todo")
+        return true
+      }
+
       if (update) {
         console.log('@commitUserActions:update', update)
         // console.log('aiRequests', aiRequests)
