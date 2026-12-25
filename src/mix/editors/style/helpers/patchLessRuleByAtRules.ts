@@ -12,8 +12,9 @@ function interactionMediaKey(query: string): string | undefined {
   if (isInteractionMediaQuery(prelude)) return generate(prelude).toLowerCase();
 }
 
-// 编辑器已按 CSS 优先级逐个确定属性的生效来源。这里只按完整 selector 和单层 @media 定位，
-// 不重新比较优先级，也不使用普通写入时的短选择器匹配。
+// 编辑器已按属性确定生效来源，这里按完整 selector 和 atRules 定位，不回退到短选择器。
+// 空数组：取消「应用至全部」改单格，只写条件块外的 .dataTable :global(.ant-table-tbody) > tr:nth-child(2) > td:nth-child(4)。
+// 非空数组按规则名和层级定位，目前只支持单层交互 @media。例如下面两条规则都命中 .btn 时，
 // .btn { opacity: 0.9; }
 // @media (hover: hover) { .btn { opacity: 0.7; } }
 //
@@ -21,7 +22,7 @@ function interactionMediaKey(query: string): string | undefined {
 // 编辑器传入 { selector: '.btn', atRules: [{ name: 'media', condition: '(hover: hover)' }] }，
 // 这里只把媒体块中的 0.7 改为 0.5。找不到唯一匹配时跳过写入，不新建规则或改写普通规则。
 // 如果普通规则写的是 opacity: 0.9 !important，编辑器就会传字符串 '.btn'，走普通写入流程。
-export function patchInteractionMediaRule(
+export function patchLessRuleByAtRules(
   cssObj: LessObject,
   path: {
     selector: string;
@@ -29,12 +30,14 @@ export function patchInteractionMediaRule(
   },
   value: Record<string, any>,
   {
+    isLibrarySolo,
     parseGlobalSelectorForMatch,
     splitTopLevelCommaKeys,
     expandNestedSelector,
     deleteLessProperties,
     preserveExistingImportant,
   }: {
+    isLibrarySolo: boolean;
     parseGlobalSelectorForMatch(selector: string): { selector: string } | null;
     splitTopLevelCommaKeys(key: string): string[];
     expandNestedSelector(parentSelector: string, nestedSelector: string): string;
@@ -43,28 +46,39 @@ export function patchInteractionMediaRule(
   },
 ): boolean {
   const { selector, atRules } = path;
-  if (atRules.length !== 1 || atRules[0].name !== 'media') return false;
-  const condition = interactionMediaKey(`@media ${atRules[0].condition}`);
-  // 编辑器已还原源码类名，直接匹配 .user_info-btn:hover，避免再次截短后误改 .btn:hover。
-  const full = parseGlobalSelectorForMatch(selector)?.selector;
-  if (!condition || !full) return false;
+  // atRules: [] 只改外层规则。例如 td:nth-child(4) 从红色改成绿色，保留 @media 内的蓝色。
+  const hasAtRules = atRules.length > 0;
+  let condition: string | undefined;
+  let matchesSelector: (expanded: string) => boolean;
+  if (!hasAtRules) {
+    // 保留 :global(.ant-table-tbody) 以区分同名模块类。
+    matchesSelector = expanded => expanded === selector;
+  } else {
+    // 例如传入 @supports 或多层嵌套时跳过写入，避免误改外层同名规则。
+    if (atRules.length !== 1 || atRules[0].name !== 'media') return false;
+    condition = interactionMediaKey(`@media ${atRules[0].condition}`);
+    // 编辑器已还原源码类名，直接匹配 .user_info-btn:hover，避免再次截短后误改 .btn:hover。
+    const full = parseGlobalSelectorForMatch(selector)?.selector;
+    if (!condition || !full) return false;
+    matchesSelector = expanded => parseGlobalSelectorForMatch(expanded)?.selector === full;
+  }
 
   type RuleLocation = { container: LessObject; key: string; parent?: RuleLocation };
   const matches: (RuleLocation & { branch: string })[] = [];
   const visit = (
     container: LessObject,
     parent: string,
-    inMedia: boolean,
+    inScope: boolean,
     parentRule?: RuleLocation,
   ) => {
     Object.entries(container).forEach(([key, child]) => {
       if (!child || typeof child !== 'object' || Array.isArray(child)) return;
       const rule = { container, key, parent: parentRule };
       if (key.startsWith('@')) {
-        if (inMedia || interactionMediaKey(key) !== condition) return;
+        if (inScope || interactionMediaKey(key) !== condition) return;
         // Less 允许 .btn:hover { @media (hover: hover) { opacity: .7 } }。
         // 此时父级已是目标 selector，直接改媒体块内的 opacity，外层的声明保留。
-        if (parent && parseGlobalSelectorForMatch(parent)?.selector === full) {
+        if (parent && matchesSelector(parent)) {
           matches.push({ ...rule, branch: key });
         }
         visit(child, parent, true, rule);
@@ -73,16 +87,25 @@ export function patchInteractionMediaRule(
       const branches = splitTopLevelCommaKeys(key);
       branches.forEach(branch => {
         const expanded = expandNestedSelector(parent, branch);
-        if (inMedia && parseGlobalSelectorForMatch(expanded)?.selector === full) {
+        if (inScope && matchesSelector(expanded)) {
           matches.push({ ...rule, branch });
         }
         // .card { .btn { &:hover { ... } } } 展开后按 ".card .btn:hover" 完整匹配。
         // .card, .dialog { .btn { ... } } 的子规则由两个祖先共用，继续下钻会同时改到 .dialog。
-        if (branches.length === 1) visit(child, expanded, inMedia, rule);
+        if (branches.length === 1) visit(child, expanded, inScope, rule);
       });
     });
   };
-  visit(cssObj, '', false);
+  // 空数组从根部开始匹配，非空数组进入指定规则块后才开始匹配。
+  visit(cssObj, '', !hasAtRules);
+
+  // 首次单改 td:nth-child(4) 时仅在外层追加覆盖，清除属性或指定规则块时不新建。
+  if (!hasAtRules && !matches.length && isLibrarySolo) {
+    const writes = Object.entries(value).filter(([, next]) => next !== null);
+    if (!writes.length) return false;
+    cssObj[selector] = Object.fromEntries(writes);
+    return true;
+  }
   // 只有一个位置匹配才动源码。若媒体块中是 .btn, .link { opacity: .7 }，
   // 先拆开末级选择器，再把 .btn 改为 .5，.link 仍为 .7。不能安全拆分时跳过。
   if (matches.length !== 1) return false;
