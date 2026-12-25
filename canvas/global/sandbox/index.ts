@@ -21,15 +21,32 @@ class SandboxContext extends Context implements CanvasSandboxContext {
       events: new Events<any>(),
       actions: {
         loaded() {},
-        lock(...args) {
+        // comId, lockId, focusArea
+        lock(lockId, focusArea, _ai_focus_params_) {
           const params = canvasContext.getLoadParams();
-          return params.lock()
-          // return params.lock ? params.lock(...args) : () => {};
+          if (!focusArea) {
+            // 全局 
+            return params.lock()
+          } else {
+            if (_ai_focus_params_.type === 'slot') {
+              console.log('lock', _ai_focus_params_.comId, lockId)
+              return params.lock(_ai_focus_params_.comId, lockId)
+            }
+            console.log('lock:focusArea', _ai_focus_params_.comId, lockId, focusArea)
+            return params.lock(_ai_focus_params_.comId, lockId, focusArea)
+          }
         },
-        unlock(...args) {
+        unlock(lockId, focusArea, _ai_focus_params_) {
           const params = canvasContext.getLoadParams();
-          return params.unlock()
-          // return canvasContext.getLoadParams().unlock?.(...args);
+          if (!focusArea) {
+            // 全局 
+            return params.unlock()
+          } else {
+            if (_ai_focus_params_.type === 'slot') {
+              return params.unlock(_ai_focus_params_.comId, lockId)
+            }
+            return params.unlock(_ai_focus_params_.comId, lockId, focusArea)
+          }
         },
         notifyChanged() {},
         updatePages() {}, updateDocs() {}, promiseComplete() {}, promiseCancel() {},

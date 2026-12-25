@@ -755,10 +755,14 @@ export function createContextSandbox(dependencies: SandboxDependencies) {
   function createDesignerLoading(
     comId: string,
     focusArea: any,
-    options?: DesignerLoadingOptions
+    options?: DesignerLoadingOptions,
+    focusParams?: any
   ) {
     const lockId = uuid();
-    sandboxLogger.log(comId, 'createDesignerLoading', { lockId, comId, focusArea, options });
+    const cachedFocusParams = focusParams;
+    sandboxLogger.log(comId, 'createDesignerLoading', {
+      lockId, comId, focusArea, focusParams: cachedFocusParams, options,
+    });
     let compileError: any = null;
     let runtimeError: any = null;
     // [TODO] 临时加一个字段，只要报错过就只能 整页模式，目前报错后focusArea已经丢失
@@ -782,6 +786,8 @@ export function createContextSandbox(dependencies: SandboxDependencies) {
     });
 
     const { actions } = context.component!;
+    const lockAction = actions.lock as (...args: any[]) => any;
+    const unlockAction = actions.unlock as (...args: any[]) => any;
 
     // 当前生效的锁模式：progress = actions.lock 整页锁；component = actions.lock 组件锁；null = 未上锁
     let currentMode: 'progress' | 'component' | null = null;
@@ -847,23 +853,24 @@ export function createContextSandbox(dependencies: SandboxDependencies) {
 
     const applyLock = (mode: 'progress' | 'component') => {
       sandboxLogger.log(comId, 'createDesignerLoading.applyLock', { lockId, comId, focusArea, mode });
+      console.log('applyLock:mode', mode)
       if (mode === 'progress') {
-        callAPI('actions.lock', [lockId], () => actions.lock(lockId));
+        callAPI('actions.lock', [lockId, cachedFocusParams], () => lockAction(lockId));
         releaseLock = () => {
-          callAPI('actions.unlock', [lockId], () => actions.unlock(lockId));
+          callAPI('actions.unlock', [lockId, cachedFocusParams], () => unlockAction(lockId));
         };
       } else {
-        const lockResult = callAPI('actions.lock', [lockId, focusArea], () => {
+        const lockResult = callAPI('actions.lock', [lockId, focusArea, cachedFocusParams], () => {
           // console.log('actions.lock')
-          actions.lock(lockId, focusArea)
+          return lockAction(lockId, focusArea, cachedFocusParams)
         });
         releaseLock = () => {
           if (typeof lockResult === 'function') {
             callAPI('lockResult.release', [], () => lockResult());
           } else {
-            callAPI('actions.unlock', [lockId, focusArea], () => {
+            callAPI('actions.unlock', [lockId, focusArea, cachedFocusParams], () => {
               // console.log('actions.unlock')
-              actions.unlock(lockId, focusArea)
+              unlockAction(lockId, focusArea, cachedFocusParams)
             });
           }
         }
@@ -1065,7 +1072,8 @@ export function createContextSandbox(dependencies: SandboxDependencies) {
             taskIdsBeforeTurn = new Set(parseTasksForNotify(taskHelpers.getTaskFileContent() ?? '').map(task => task.id));
           }
           agentTurnLifecycle.onStart(globalContext.agentId);
-          const focusArea = (window as any)?._ai_focus_params_?.focusArea;
+          const focusParams = (window as any)?._ai_focus_params_;
+          const focusArea = focusParams?.focusArea;
           // 先销毁上一实例，避免泄漏的 fileChange 监听在 turn 结束后继续响应并重新上锁（loading 卡住）
           loadingRef.current?.dispose();
           loadingRef.current = null;
@@ -1074,7 +1082,7 @@ export function createContextSandbox(dependencies: SandboxDependencies) {
               const files = context.getSourceFiles();
               return Array.isArray(files) && files.some(isRuntimeFile);
             },
-          });
+          }, focusParams);
           context.refreshDesigner(comId);
           await captureSourceBaseline(comId);
           latestVersionIdBeforeTurn = undefined;
