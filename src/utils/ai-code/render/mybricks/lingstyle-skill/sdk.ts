@@ -1,7 +1,11 @@
 import globalContext from '../../../../../mix/global-context'
+import Markdown from '../../../../../../canvas/components/markdown'
 import type { CreateMyBricksProps } from '../type'
 
+const components = { Markdown }
+
 export interface SkillSDK {
+  components: typeof components
   files: {
     read(path: string): string | undefined
     watch(path: string, update: () => void): () => void
@@ -12,6 +16,7 @@ export interface SkillSDK {
 /** 设计器预览使用当前项目文件，正式画布节点可由宿主提供 SDK。 */
 export function createSDK({ context }: CreateMyBricksProps): SkillSDK {
   return {
+    components,
     files: {
       read(path) {
         const file = context.fileSystem?.filesMap[path]?.file
