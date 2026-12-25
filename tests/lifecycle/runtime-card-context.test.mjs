@@ -5,6 +5,11 @@ import React from 'react'
 import { createRoot } from 'react-dom/client'
 import { JSDOM } from 'jsdom'
 import ts from 'typescript'
+import { resolve } from 'node:path'
+import { createSourceLoader, projectRoot } from './helpers/source-loader.mjs'
+const load = createSourceLoader(new Map())
+const runtimeDataModule = load(resolve(projectRoot, 'src/utils/ai-code/render/runtime-data.ts'))
+const runtimeModeModule = load(resolve(projectRoot, 'src/utils/ai-code/runtimeMode.ts'))
 
 // 执行完整 runtime-card 模块，以宿主替身隔离 UI 库与下层渲染器。
 test('runtime-card 使用各自注入的 context 和入口配置，宿主通知由 mix 运行时负责', () => {
@@ -24,13 +29,13 @@ test('runtime-card 使用各自注入的 context 和入口配置，宿主通知�
     React.useLayoutEffect(() => {
       const fileSystem = { init(files) { this.files = files } }
       mounted.set(props.entryFile, { props, fileSystem })
-      props.onMount({ fileSystem })
+      return props.onMount({ fileSystem })
     }, [])
     return null
   }
   const mocks = {
     '../../../mix/global-context': { default: { events: { on: () => { throw new Error('runtime-card 不应订阅全局事件') } }, renderStartView: () => { throw new Error('runtime-card 不应渲染启动视图') } } },
-    './runtime-card.i18n': { runtimeCardI18n: {} },
+    './runtime-card.i18n': { runtimeCardI18n: { error: () => 'error' } },
     react: { default: React, ...React },
     'react-dom': { default: {} }, antd: {}, '@ant-design/icons': {},
     '@ant-design/cssinjs': { StyleProvider: ({ children }) => children },
@@ -41,6 +46,7 @@ test('runtime-card 使用各自注入的 context 和入口配置，宿主通知�
       dependencyContexts.push(context)
       return { _css: {} }
     } },
+    './runtime-data': runtimeDataModule, '../runtimeMode': runtimeModeModule,
     '../runtime-files': { isRuntimeFile: file => file.fileName.endsWith('.tsx'), isAgentFile: () => false },
     '../../../helpers/i18n/common': { default: {} },
   }
@@ -57,10 +63,26 @@ test('runtime-card 使用各自注入的 context 和入口配置，宿主通知�
   const Runtime = module.exports.genAIRuntime({ logger: {} })
   const makeHost = () => {
     const calls = []
-    return { calls, context: { component: { actions: {
+    const fileSystems = new Set()
+    const runtimeErrors = new Map()
+    const listeners = new Set()
+    return { calls, fileSystems, runtimeErrors, listeners, context: {
+      reportRuntimeError(key, error) {
+        if (error) runtimeErrors.set(key, error)
+        else runtimeErrors.delete(key)
+      },
+      get fileSystem() { return Array.from(fileSystems)[0] },
+      registerRuntimeFileSystem(fileSystem) {
+        fileSystems.add(fileSystem)
+        return () => fileSystems.delete(fileSystem)
+      },
+      component: { params: {}, actions: {
       notifyFilesInfo: () => { throw new Error('runtime-card 不应通知文件信息') },
       loaded: () => { throw new Error('runtime-card 不应通知加载完成') },
-    }, events: { emit: (...args) => calls.push(['event', ...args]) } } } }
+    }, events: {
+      on(event, listener) { listeners.add(listener); return () => listeners.delete(listener) },
+      emit: (...args) => calls.push(['event', ...args]),
+    } } } }
   }
   const a = makeHost(), b = makeHost(), empty = makeHost(), customEmpty = makeHost()
   const root = createRoot(document.getElementById('root'))
@@ -73,7 +95,10 @@ test('runtime-card 使用各自注入的 context 和入口配置，宿主通知�
       element(a, 'a', [{ fileName: 'a.tsx' }], () => { throw new Error('有文件时不应渲染空状态') }),
       element(b, 'b', [{ fileName: 'b.tsx' }]), element(empty, 'empty', []),
       element(customEmpty, 'custom-empty', [], () => React.createElement('span', null, '自定义空状态')))))
-    assert.deepEqual(dependencyContexts, [a.context, b.context, empty.context, customEmpty.context])
+    assert.deepEqual(dependencyContexts.map(context => context.component),
+      [a.context, b.context, empty.context, customEmpty.context].map(context => context.component))
+    assert.equal(dependencyContexts[0].fileSystem, a.context.fileSystem)
+    assert.equal(dependencyContexts[1].fileSystem, b.context.fileSystem)
     assert.equal(document.getElementById('root').textContent, '自定义空状态')
     assert.equal(a.context.fileSystem, mounted.get('a.tsx').fileSystem)
     assert.equal(b.context.fileSystem, mounted.get('b.tsx').fileSystem)
@@ -86,6 +111,75 @@ test('runtime-card 使用各自注入的 context 和入口配置，宿主通知�
     mounted.get('a.tsx').props.onRuntimeError(error)
     assert.deepEqual(a.calls.at(-1), ['event', 'runtimeError', error])
     assert.deepEqual(b.calls, [])
+
+    // 同一个宿主下两个页面各自读取自己的文件系统，卸载只释放对应实例。
+    const shared = makeHost()
+    const renderShared = (second = true) => React.act(() => root.render(React.createElement(React.Fragment, null,
+      element(shared, 'first', [{ fileName: 'first.tsx' }]),
+      second ? element(shared, 'second', [{ fileName: 'second.tsx' }]) : null)))
+    renderShared()
+    const [firstContext, secondContext] = dependencyContexts.slice(-2)
+    assert.notEqual(firstContext, secondContext)
+    assert.equal(firstContext.fileSystem, mounted.get('first.tsx').fileSystem)
+    assert.equal(secondContext.fileSystem, mounted.get('second.tsx').fileSystem)
+    assert.equal(shared.fileSystems.size, 2)
+    renderShared(false)
+    assert.equal(shared.fileSystems.size, 1)
+    assert.equal(secondContext.fileSystem, undefined)
+    assert.equal(shared.context.fileSystem, firstContext.fileSystem)
+
+    // 同节点内使用稳定 runtimeKey 持久化各自状态，公共文件只保存一次。
+    const node = makeHost()
+    const file = (fileName, source = '') => ({ fileName, source: encodeURIComponent(source) })
+    const data = { files: [
+      file('preview.tsx', "import './shared'"), file('settings.tsx', "import './shared'"),
+      file('shared.tsx'), file('unrelated.tsx'),
+    ], _errors: [] }
+    const renderKeyed = () => React.act(() => root.render(React.createElement(React.Fragment, null,
+      React.createElement(Runtime, { key: 'preview', id: 'node', runtimeKey: 'preview', entryFile: 'preview.tsx', context: node.context, data, env: { edit: true } }),
+      React.createElement(Runtime, { key: 'settings', id: 'node', runtimeKey: 'settings', entryFile: 'settings.tsx', context: node.context, data, env: { edit: true } }))))
+    renderKeyed()
+    const [preview, settings] = dependencyContexts.slice(-2)
+    assert.equal(preview.component.params.data._canvas, data.runtimes.preview._canvas)
+    assert.equal(settings.component.params.data._canvas, data.runtimes.settings._canvas)
+    preview.component.params.data._canvas.page = { viewportId: 'desktop' }
+    preview.component.params.data._debugEnvs = ['mock']
+    assert.deepEqual(settings.component.params.data._canvas, {})
+    assert.equal(settings.component.params.data._debugEnvs, undefined)
+    assert.deepEqual(mounted.get('preview.tsx').fileSystem.files.map(file => file.filename), ['preview.tsx', 'shared.tsx'])
+    assert.deepEqual(mounted.get('settings.tsx').fileSystem.files.map(file => file.filename), ['settings.tsx', 'shared.tsx'])
+    assert.equal(JSON.parse(JSON.stringify(data)).runtimes.preview.files, undefined)
+    const previewError = new Error('preview failure')
+    mounted.get('preview.tsx').props.onRuntimeError(previewError)
+    assert.equal(data.runtimes.preview._errors[0].message, 'preview failure')
+    assert.deepEqual(data.runtimes.settings._errors, [])
+    assert.equal(node.runtimeErrors.get('preview'), previewError)
+    assert.deepEqual(node.calls, [])
+    const settingsFileSystem = settings.fileSystem
+    data._errors = [{ file: 'preview.tsx', message: 'compile failure', type: 'compile' }]
+    React.act(() => node.listeners.forEach(listener => listener()))
+    assert.equal(preview.fileSystem, undefined)
+    assert.equal(settings.fileSystem, settingsFileSystem)
+    assert.match(document.getElementById('root').textContent, /compile failure/)
+    data._errors = []
+    React.act(() => node.listeners.forEach(listener => listener()))
+    assert.ok(preview.fileSystem)
+    assert.equal(settings.fileSystem, settingsFileSystem)
+    assert.deepEqual(data.runtimes.preview._canvas.page, { viewportId: 'desktop' })
+
+    const previewFileSystem = preview.fileSystem
+    mounted.get('preview.tsx').props.onBoundaryError(new Error('boundary error'))
+    data.files.find(file => file.fileName === 'unrelated.tsx').source = encodeURIComponent('unrelated change')
+    React.act(() => node.listeners.forEach(listener => listener()))
+    assert.equal(preview.fileSystem, previewFileSystem)
+    data.files.find(file => file.fileName === 'preview.tsx').source = encodeURIComponent("import './shared'\n// fix")
+    React.act(() => node.listeners.forEach(listener => listener()))
+    assert.notEqual(preview.fileSystem, previewFileSystem)
+    assert.equal(settings.fileSystem, settingsFileSystem)
+    assert.deepEqual(data.runtimes.preview._errors, [])
+    const restored = JSON.parse(JSON.stringify(data))
+    assert.deepEqual(runtimeDataModule.getRuntimeState(restored, 'preview')._canvas.page, { viewportId: 'desktop' })
+    assert.deepEqual(runtimeDataModule.getRuntimeState(restored, 'settings')._canvas, {})
 
     const hostCalls = []
     const clearedModes = []
@@ -111,6 +205,7 @@ test('runtime-card 使用各自注入的 context 和入口配置，宿主通知�
       './context': { config: { getAllDependencies: () => ({}) } },
       './context/debugLogs': { debugLogs: { clearByMode: (...args) => clearedModes.push(args) } },
       '../utils/ai-code/runtime-files': mocks['../runtime-files'],
+      '../utils/ai-code/render/runtime-data': runtimeDataModule,
       '../utils/ai-code/runtimeMode': {
         createRuntimeMode: (id, edit, activeEnv) => edit ? `${id}_edit` : `${id}_runtime_${activeEnv}`,
       },
@@ -182,4 +277,20 @@ test('runtime-card 使用各自注入的 context 和入口配置，宿主通知�
       else delete globalThis[key]
     }
   }
+})
+
+test('文件范围解析覆盖多行导入、循环依赖、样式及额外入口', () => {
+  const file = (fileName, source = '') => ({ fileName, source: encodeURIComponent(source) })
+  const files = [
+    file('node/preview/index.tsx', "import {\n value\n} from '../shared'\nimport './index.less'"),
+    file('node/shared.ts', "export { other } from './other'"),
+    file('node/other.ts', "import './shared'"),
+    file('node/preview/index.less', '@import (reference) "../vars.less";'),
+    file('node/vars.less'),
+    file('node/setup.ts', "require('./data.json')"),
+    file('node/data.json'),
+    file('node/settings/index.tsx'),
+  ]
+  assert.deepEqual(runtimeDataModule.selectRuntimeFiles(files, 'node/preview', ['node/setup.ts']).map(file => file.fileName),
+    files.slice(0, 7).map(file => file.fileName))
 })

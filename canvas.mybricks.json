@@ -1,7 +1,5 @@
 {
   "comAry": [
-    "./canvas/mix/com.json",
-    "./canvas/markdown/com.json",
     "./canvas/basic/com.json",
     "./src/mix/com.json"
   ],

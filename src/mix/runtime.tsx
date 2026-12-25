@@ -10,6 +10,7 @@ import { config } from './context'
 import { debugLogs } from './context/debugLogs'
 import { isRuntimeFile } from '../utils/ai-code/runtime-files'
 import { createRuntimeMode } from '../utils/ai-code/runtimeMode'
+import { getRuntimeState } from '../utils/ai-code/render/runtime-data'
 import {
   isLoggerMethod,
   mergeLoggerBindings,
@@ -58,9 +59,10 @@ export const RuntimeCard = genAIRuntime({
 export default function Runtime({ startViewType = 'chat', ...props }: Omit<React.ComponentProps<typeof RuntimeCard>, 'activeEnv' | 'runtimeMode' | 'vibing' | 'reload' | 'onFileChange'> & {
   startViewType?: 'chat' | 'canvas';
 }) {
-  const { data, context, id, env } = props;
-  const activeEnv = env.edit ? 'mock' : (data._activeDebugEnv ?? 'prod');
-  const runtimeMode = createRuntimeMode(id, env.edit, activeEnv);
+  const { data, context, id, env, runtimeKey } = props;
+  const state = getRuntimeState(data, runtimeKey);
+  const activeEnv = env.edit ? 'mock' : (state._activeDebugEnv ?? 'prod');
+  const runtimeMode = createRuntimeMode(runtimeKey === undefined ? id : `${id}:${runtimeKey}`, env.edit, activeEnv);
   const runtimeFileCount = Array.isArray(data.files) ? data.files.filter(isRuntimeFile).length : 0;
   const hasRuntimeFiles = runtimeFileCount > 0;
   const hadRuntimeFiles = useRef(hasRuntimeFiles);
@@ -81,7 +83,7 @@ export default function Runtime({ startViewType = 'chat', ...props }: Omit<React
   }, []);
 
   useEffect(() => {
-    data.runtimeMode = runtimeMode;
+    state.runtimeMode = runtimeMode;
     debugLogs.clearByMode(id, runtimeMode);
   }, [runtimeMode]);
 

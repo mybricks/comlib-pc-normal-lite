@@ -77,7 +77,11 @@ export default function BasicRuntime(props: any) {
   }), [context, props.id])
 
   return Runtime ? (
-    <div className={styles.container}>
+    <div className={styles.container} style={props.env.slot.type === 'app.prototype' ? {
+      minWidth: 320,
+      width: '100%',
+      maxHeight: 'unset'
+    } : {}}>
       <div className={styles.content}>
         <Runtime sdk={sdk} runtimeProps={getBasicProps(props)} context={context} />
       </div>

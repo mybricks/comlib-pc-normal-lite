@@ -52,7 +52,7 @@ test('canvas context 动态读取 load 数据源，并按组件复用实例', ()
   }))
   const load = createSourceLoader(overrides)
   const initialize = load(resolve(projectRoot, 'canvas/extensions/load/index.ts')).default
-  const getEditors = load(resolve(projectRoot, 'canvas/mix/editors/index.ts')).default
+  const getEditors = load(resolve(projectRoot, 'canvas/basic/editors/index.ts')).default
   const reads = []
   const components = new Proxy({
     a: { canvasId: 'canvas-a', data: { count: 1 }, inputs: {}, outputs: {} },
@@ -62,14 +62,16 @@ test('canvas context 动态读取 load 数据源，并按组件复用实例', ()
   })
   const sourceData = { components }
   initialize({ data: sourceData })
-  const { getMixContext, getMixProps } = load(resolve(projectRoot, 'canvas/mix/context.ts'))
-  const props = { id: 'a', data: { count: -1 } }
-  const runtimeContext = getMixContext(props)
-  const runtimeProps = getMixProps(props)
+  const { getBasicContext, getBasicProps } = load(resolve(projectRoot, 'canvas/basic/context.ts'))
+  const env = { slot: { type: 'app.prototype' } }
+  const getEditor = (props, actions) => getEditors(props, actions)['[data-docs-type="web-page"]']
+  const props = { id: 'a', env, data: { count: -1 } }
+  const runtimeContext = getBasicContext(props)
+  const runtimeProps = getBasicProps(props)
   const actions = {}
-  const a = getEditors(props, actions)
+  const a = getEditor(props, actions)
   assert.equal(a, runtimeContext)
-  const b = getEditors({ id: 'b' }, {})
+  const b = getEditor({ id: 'b', env }, {})
   assert.notEqual(a, b)
   assert.equal(a.component.params.data, components.a.data)
   assert.equal(b.component.params.data, components.b.data)
@@ -85,27 +87,27 @@ test('canvas context 动态读取 load 数据源，并按组件复用实例', ()
   params.data.count = 4
   assert.equal(components.a.data.count, 4)
   assert.equal(b.component.params.data.count, 2)
-  assert.equal(getEditors(props, actions), a)
+  assert.equal(getEditor(props, actions), a)
 
   const defaults = { count: 10 }
-  const c = getEditors({ id: 'c', data: defaults }, {})
+  const c = getEditor({ id: 'c', env, data: defaults }, {})
   assert.equal(components.c.data, defaults)
   assert.equal(c.component.params.data, defaults)
-  getEditors({ id: 'c', data: { count: 20 } }, {})
+  getEditor({ id: 'c', env, data: { count: 20 } }, {})
   assert.equal(components.c.data, defaults)
   components.d = { data: null, inputs: {}, outputs: {} }
-  getEditors({ id: 'd', data: defaults }, {})
+  getEditor({ id: 'd', env, data: defaults }, {})
   assert.equal(components.d.data, defaults)
   components.empty = { data: {}, inputs: {}, outputs: {} }
   const empty = components.empty.data
-  getEditors({ id: 'empty', data: defaults }, {})
+  getEditor({ id: 'empty', env, data: defaults }, {})
   assert.equal(components.empty.data, empty)
 
   sourceData.components = { ...components, a: { ...components.a, data: { count: 5 } } }
   assert.equal(params.data.count, 5)
   sourceData.components.a.data = { count: 6 }
   assert.equal(params.data.count, 6)
-  const e = getEditors({ id: 'e', data: defaults }, {})
+  const e = getEditor({ id: 'e', env, data: defaults }, {})
   assert.equal(sourceData.components.e.data, defaults)
   assert.equal(e.component.params.data, defaults)
   assert.deepEqual(Object.fromEntries(Object.entries(sourceData.components).map(([id, component]) => [id, component.canvasId])), {
@@ -141,7 +143,7 @@ test('canvas load 只接收 data：模块内部注入占位 context，关闭任�
   const initialize = load(source('canvas/extensions/load/index.ts')).default
   const first = {}
   assert.equal(creations.length, 0)
-  assert.equal(initialize({ data: { componentCanvasIds: {}, componentDataSources: { a: first } } }), ready)
+  await initialize({ data: { componentCanvasIds: {}, componentDataSources: { a: first } } })
   assert.equal(creations.length, 1)
   assert.equal(creations[0].tasksEnabled, false)
   assert.deepEqual(creations[0].context.getSourceFiles(), [])
@@ -293,49 +295,6 @@ test('canvas 清单识别仅匹配第一层目录，入口查找跳过嵌套同�
   }
 })
 
-test('markdown 编辑器注册共享 context，sandbox 按画布分发 Markdown 文件', () => {
-  const source = name => resolve(projectRoot, name)
-  class Context {
-    events = new Events()
-    setComponent(component) { this.component = component }
-    getSourceFiles() { return this.component.params.data.files }
-    updateFile() {}
-  }
-  const load = createSourceLoader(new Map([
-    [source('src/mix/context/next.ts'), () => ({ Context })],
-  ]))
-  const registry = load(source('canvas/global/canvasContext/index.ts')).default
-  registry.setComponentDataSource({ files: [], components: { markdown: { canvasId: 'u_md123', inputs: {}, outputs: {} } } })
-  const getEditors = load(source('canvas/markdown/editors/index.ts')).default
-  const { getMarkdownContext } = load(source('canvas/markdown/context.ts'))
-  const props = { id: 'markdown', data: {} }
-  const actions = { notifyChanged() {} }
-  getEditors(props, actions)
-  const context = getMarkdownContext(props)
-  assert.equal(context.component.actions, actions)
-  assert.deepEqual(context.getSourceFiles(), [])
-  assert.deepEqual(props.data._errors, [])
-  getEditors({ id: 'markdown', data: {} }, actions)
-  assert.equal(getMarkdownContext(props), context)
-  const { CanvasSourceFiles } = load(source('canvas/global/sandbox/source-files.ts'))
-  const router = new CanvasSourceFiles()
-  assert.equal(router.updateSourceFiles([
-    { fileName: 'docs/canvas.yaml', content: 'id: u_md123', language: 'write' },
-    { fileName: 'docs/index.md', content: '# 文档', language: 'write' },
-  ]).success, true)
-  assert.equal(decodeURIComponent(context.getSourceFiles()[1].source), '# 文档')
-  assert.equal(router.getSourceFiles()[1].fileName, 'docs/index.md')
-  assert.deepEqual(registry.getSourceFiles().map(file => file.fileName), ['docs/canvas.yaml', 'docs/index.md'])
-  assert.equal(context.getSourceFiles()[1].fileName, 'docs/index.md')
-  const restoredRouter = new CanvasSourceFiles()
-  assert.deepEqual(restoredRouter.getSourceFiles(), router.getSourceFiles())
-  restoredRouter.updateFile({ fileName: 'docs/canvas.yaml', type: 'update', content: 'id: u_md123\ntitle: 新标题' })
-  assert.equal(decodeURIComponent(registry.getSourceFiles()[0].source), 'id: u_md123\ntitle: 新标题')
-  registry.setComponentData('markdown', { _errors: [] })
-  assert.equal(context.getSourceFiles().length, 2)
-})
-
-
 test('canvas 子组件就绪后初始化 designer，聚合刷新覆盖已有和晚创建组件', () => {
   const source = name => resolve(projectRoot, name)
   const refreshes = []
@@ -351,10 +310,9 @@ test('canvas 子组件就绪后初始化 designer，聚合刷新覆盖已有和�
   ]))
   const sandbox = load(source('canvas/global/sandbox/index.ts')).getCanvasSandboxContext()
   sandbox.refreshDesigner('canvas-agent')
-  const { getMixContext } = load(source('canvas/mix/context.ts'))
-  const { getMarkdownContext } = load(source('canvas/markdown/context.ts'))
-  const mix = getMixContext({ id: 'app' })
-  const markdown = getMarkdownContext({ id: 'docs' })
+  const { getBasicContext } = load(source('canvas/basic/context.ts'))
+  const env = { slot: { type: 'app.prototype' } }
+  const mix = getBasicContext({ id: 'app', env })
   sandbox.refreshDesigner('canvas-agent')
   assert.deepEqual(refreshes, [])
   mix.events.emit('componentReady', false)
@@ -364,13 +322,9 @@ test('canvas 子组件就绪后初始化 designer，聚合刷新覆盖已有和�
   assert.deepEqual(refreshes, ['app'])
   sandbox.refreshDesigner('canvas-agent')
   assert.deepEqual(refreshes, ['app', 'app'])
-  markdown.component = {}
-  markdown.events.emit('componentReady', true)
-  assert.deepEqual(refreshes, ['app', 'app', 'docs'])
-  assert.equal(getMixContext({ id: 'app' }), mix)
-  assert.equal(getMarkdownContext({ id: 'docs' }), markdown)
+  assert.equal(getBasicContext({ id: 'app', env }), mix)
   sandbox.refreshDesigner('canvas-agent')
-  assert.deepEqual(refreshes, ['app', 'app', 'docs', 'app', 'docs'])
+  assert.deepEqual(refreshes, ['app', 'app', 'app'])
 })
 
 test('统一文件系统独立写入、组件视图回写、序列化和清单删除', () => {
@@ -436,22 +390,18 @@ test('load 注入 createSlot，清单创建后关联组件并分发，同批文�
   const result = router.updateSourceFiles([
     { fileName: 'home/index.tsx', content: 'home', language: 'write' },
     { fileName: 'home/canvas.yaml', content: 'id: u_abc12\ntitle: 首页\ntype: app.prototype', language: 'write' },
-    { fileName: 'docs/canvas.yaml', content: 'id: u_def34\ntitle: 现状分析\ntype: markdown.status-quo-analysis', language: 'write' },
-    { fileName: 'docs/index.md', content: '# 文档', language: 'write' },
     { fileName: 'home/nested/canvas.yaml', content: 'ordinary', language: 'write' },
   ])
   assert.equal(result.success, true)
   assert.deepEqual(creations, [
-    { type: 'page', comNS: 'app.prototype', title: '首页' },
-    { type: 'markdown', comNS: 'markdown.status-quo-analysis', title: '现状分析' },
+    { type: 'app.prototype', comNS: 'basic', title: '首页' },
   ])
-  assert.deepEqual(Object.fromEntries(Object.entries(data.components).map(([id, component]) => [id, component.canvasId])), { 'component-1': 'u_abc12', 'component-2': 'u_def34' })
+  assert.deepEqual(Object.fromEntries(Object.entries(data.components).map(([id, component]) => [id, component.canvasId])), { 'component-1': 'u_abc12' })
   assert.equal(registry.getComponentData('component-1').initialized, true)
-  assert.deepEqual(registry.getComponentData('component-2').files.map(f => f.fileName), ['docs/canvas.yaml', 'docs/index.md'])
   assert.equal(writes.find(write => write.file.fileName === 'home/index.tsx').comId, 'component-1')
   router.updateFile({ fileName: 'home/canvas.yaml', content: 'id: u_abc12\ntitle: 新标题\ntype: app.prototype' })
   initialize({ data: JSON.parse(JSON.stringify(data)), apiSet })
-  assert.equal(creations.length, 2)
+  assert.equal(creations.length, 1)
 })
 
 test('无效清单和创建失败保留文件，修正或重试后创建；失败事务不创建组件', () => {

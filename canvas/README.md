@@ -4,9 +4,9 @@
 
 画布专用描述通过 `extensions/load/index.ts → global/sandbox/index.ts → createContextSandbox({ buildDomChipInfo })` 按 sandbox 实例注入，实现位于 `global/sandbox/dom-chip-info.ts`。不注册全局 DOM 扩展；未使用该注入的非 canvas 场景保留原有行为。
 
-宿主 slot 通过 chip 的 `comId` 查询当前画布 ID 和生效的 `canvas.yaml` 路径，描述整个画布并提供实际项目目录。Markdown runtime 在正文容器记录 `data-canvas-markdown-component-id` 和 `data-canvas-markdown-file`；内部 DOM 选区通过最近的容器解析归属，并校验文件仍在组件的当前文件视图内。描述首先说明画布 ID 对应项目中 `<一级目录>/canvas.yaml` 的 `id` 字段，与 mix 宿主的说明一致；随后提供 Markdown 文件路径、源码行列起止位置（结束位置不包含）和 UTF-16 字符范围（结束位置不包含），不输出原始 Markdown、渲染 HTML、内容摘要、JSX、LESS 或循环实例信息。渲染节点通过 `data-markdown-position` 保存逗号分隔的数字，顺序为字符起、字符止、行起、行止、列起、列止、全文标记（0/1）；正文根节点的范围仅在内容变更时计算，选区描述直接读取位置，当前 canvas 未提供 citations，直接解析原始 Markdown，不执行引用标记替换，也无需偏移映射；Mermaid 图片关联完整围栏代码块。选区从最近的带位置节点解析，没有位置时明确回退到整个文档。空态不设置这些标记。
+宿主 slot 通过 chip 的 `comId` 查询当前画布 ID 和生效的 `canvas.yaml` 路径，描述整个画布并提供实际项目目录。Markdown runtime 在正文容器记录 `data-canvas-markdown-component-id` 和 `data-canvas-markdown-file`；内部 DOM 选区通过最近的容器解析归属，并校验文件仍在组件的当前文件视图内。描述首先说明画布 ID 对应项目中 `<一级目录>/canvas.yaml` 的 `id` 字段，与原型节点的说明一致；随后提供 Markdown 文件路径、源码行列起止位置（结束位置不包含）和 UTF-16 字符范围（结束位置不包含），不输出原始 Markdown、渲染 HTML、内容摘要、JSX、LESS 或循环实例信息。渲染节点通过 `data-markdown-position` 保存逗号分隔的数字，顺序为字符起、字符止、行起、行止、列起、列止、全文标记（0/1）；正文根节点的范围仅在内容变更时计算，选区描述直接读取位置，当前 canvas 未提供 citations，直接解析原始 Markdown，不执行引用标记替换，也无需偏移映射；Mermaid 图片关联完整围栏代码块。选区从最近的带位置节点解析，没有位置时明确回退到整个文档。空态不设置这些标记。
 
-mix 内部 DOM、未识别的节点及归属失效的节点返回 `undefined`，继续使用共享 DOM 描述及现有扩展。
+原型节点内部 DOM、未识别的节点及归属失效的节点返回 `undefined`，继续使用共享 DOM 描述及现有扩展。
 
 ## 文件与组件关联
 
@@ -35,7 +35,7 @@ type: 画布类型
 
 创建清单文件后，按清单 `type` 调用 `load` 注入的 `apiSet.createSlot`：
 
-- `app.prototype` → `type: page`、`comNS: app.prototype`
+- `app.prototype` → `type: app.prototype`、`comNS: basic`（原型页面，内置节点位于 `canvas/default-nodes/prototype`）
 - `markdown.status-quo-analysis` → `type: markdown`、`comNS: markdown.status-quo-analysis`
 - `publish` → `type: publish`、`comNS: publish`（发布，扩展节点位于 `canvas/publish`）
 

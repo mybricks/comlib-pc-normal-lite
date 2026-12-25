@@ -21,10 +21,11 @@ const IS_STRANGE_ENV = () => {
 }
 
 interface RenderProps {
+  sourceNamespace?: string
   dependencies: Dependencies
   css: Css
   vibing: Vibing
-  onMount: (params: { fileSystem: FileSystem }) => void
+  onMount: (params: { fileSystem: FileSystem }) => void | (() => void)
   onRuntimeError: OnRuntimeError
   entryFile: string
   // [TODO]
@@ -39,6 +40,7 @@ interface RenderRef {
 
 const Render = ((props) => {
   const fileSystem = useRef(new FileSystem({
+    sourceNamespace: props.sourceNamespace,
     dependencies: props.dependencies,
     css: props.css,
     entryFile: props.entryFile,
@@ -80,12 +82,13 @@ const Render = ((props) => {
     })
     // 注册错误监听
     fileSystem.current.setupErrorListeners()
-    props.onMount({ fileSystem: fileSystem.current })
+    const release = props.onMount({ fileSystem: fileSystem.current })
     return () => {
       // 取消事件监听
       fileSystem.current.events.offAll()
       // 卸载错误监听
       fileSystem.current.teardownErrorListeners()
+      if (typeof release === 'function') release()
     }
   }, [])
 

@@ -2,6 +2,9 @@ import type MixContext from '../../../../mix/context'
 
 /** 由宿主注入的组件实例能力；类型引用不会加载 context 单例。 */
 export type RuntimeContext = Pick<typeof MixContext, 'fileSystem' | 'resolveActiveTheme' | 'updateFile'> & {
+  runtimeKey?: string
+  registerRuntimeFileSystem?: typeof MixContext.registerRuntimeFileSystem
+  reportRuntimeError?: typeof MixContext.reportRuntimeError
   component: (NonNullable<typeof MixContext.component> & {
     actions: { notifyFilesInfo?: (info?: Record<string, any>) => void }
   }) | null

@@ -94,7 +94,7 @@ test('designer.verify 与 project lint 保留各自宿主调用、规则和返�
   } finally { globalThis.window = previousWindow }
 })
 
-test('Mix 与 Markdown 通过各自入口注入 Context 策略，实例缓存和刷新后继续读取实时文件', async t => {
+test('原型节点通过入口注入 Context 策略，实例缓存和刷新后继续读取实时文件', async t => {
   const { context } = await createLifecycle(t)
   const { resolve } = await import('node:path')
   const { createSourceLoader, projectRoot } = await import('./helpers/source-loader.mjs')
@@ -103,33 +103,15 @@ test('Mix 与 Markdown 通过各自入口注入 Context 策略，实例缓存和
     [path('src/mix/context/next.ts'), () => ({ Context: context.constructor })],
   ]))
   const registry = load(path('canvas/global/canvasContext/index.ts')).default
-  registry.setComponentDataSource({ files: [
-    { fileName: 'markdown/canvas.yaml', source: encodeURIComponent('id: markdown\ntype: markdown.status-quo-analysis') },
-  ], components: { markdown: { canvasId: 'markdown', data: {}, inputs: {}, outputs: {} } } })
-  const { getMixContext } = load(path('canvas/mix/context.ts'))
-  const { getMarkdownContext, getMarkdownProps } = load(path('canvas/markdown/context.ts'))
-  const mix = getMixContext({ id: 'mix', data: { files: [] } })
-  const markdown = getMarkdownContext({ id: 'markdown', data: { files: [] } })
+  registry.setComponentDataSource({ files: [], components: {} })
+  const { getBasicContext } = load(path('canvas/basic/context.ts'))
+  const mix = getBasicContext({ id: 'mix', env: { slot: { type: 'app.prototype' } }, data: { files: [] } })
   const actions = { notifyChanged() {}, addUserAction() {}, removeUserAction() {} }
   mix.setComponent({ params: { data: { files: [] } }, actions })
-  markdown.setComponent({ params: getMarkdownProps({ id: 'markdown' }), actions })
-  const designer = markdown.getDesigner()
-  assert.notEqual(mix, markdown)
-  assert.equal(getMarkdownContext({ id: 'markdown' }), markdown)
-  assert.match(await designer.exportDesignerToMessage(), /暂无 Markdown 文档/)
-  registry.getComponentData('markdown').files.push(
-    { fileName: 'markdown/notes.txt', source: '' },
-    { fileName: 'markdown/report.MD', source: '' },
-  )
-  markdown.refreshDesigner('markdown')
-  assert.equal(markdown.getDesigner(), designer)
-  const message = await designer.exportDesignerToMessage()
-  assert.match(message, /report\.MD/)
-  assert.doesNotMatch(message, /页面渲染|数据环境|notes\.txt/)
   assert.match(await mix.getDesigner().exportDesignerToMessage(), /页面渲染/)
 })
 
-test('Canvas Mix 按宿主组件 ID 查询页面，普通 Context 保留全局查询', async t => {
+test('原型节点按宿主组件 ID 查询页面，普通 Context 保留全局查询', async t => {
   const { context } = await createLifecycle(t)
   const { resolve } = await import('node:path')
   const { createSourceLoader, projectRoot } = await import('./helpers/source-loader.mjs')
@@ -140,9 +122,10 @@ test('Canvas Mix 按宿主组件 ID 查询页面，普通 Context 保留全局�
   ]))
   const registry = load(path('canvas/global/canvasContext/index.ts')).default
   registry.setComponentDataSource({ files: [], components: {} })
-  const { getMixContext } = load(path('canvas/mix/context.ts'))
-  const a = getMixContext({ id: 'mix:a', data: {} })
-  const b = getMixContext({ id: 'mix:b', data: {} })
+  const { getBasicContext } = load(path('canvas/basic/context.ts'))
+  const env = { slot: { type: 'app.prototype' } }
+  const a = getBasicContext({ id: 'mix:a', env, data: {} })
+  const b = getBasicContext({ id: 'mix:b', env, data: {} })
   const standalone = new Context()
   const names = instance => Array.from(instance.getCanvasList(), element => element.getAttribute('data-widget-name'))
   assert.deepEqual(names(a), [])
@@ -182,5 +165,103 @@ test('Canvas Mix 按宿主组件 ID 查询页面，普通 Context 保留全局�
   replacement.innerHTML = '<div data-desn-page="new.tsx" data-widget-name="新页面"></div>'
   root.append(replacement)
   assert.deepEqual(names(a), ['新页面'])
-  assert.equal(getMixContext({ id: 'mix:a' }), a)
+  assert.equal(getBasicContext({ id: 'mix:a', env }), a)
+})
+
+test('同一 Context 注册多个运行时，源码更新、删除及撤销策略按实例分发', async t => {
+  const { context: original } = await createLifecycle(t)
+  const context = new original.constructor()
+  const data = { files: [], _errors: [] }
+  context.setComponent({ params: { data }, actions: {
+    notifyChanged() {}, addUserAction() {}, removeUserAction() {},
+  } })
+  const makeFileSystem = () => {
+    const calls = []
+    return { calls, update(name) { calls.push(['update', name]) }, delete(name) { calls.push(['delete', name]) } }
+  }
+  const a = makeFileSystem(), b = makeFileSystem()
+  const releaseA = context.registerRuntimeFileSystem(a)
+  const releaseB = context.registerRuntimeFileSystem(b)
+  const write = (fileName, content, options = {}) => context.updateFile({ fileName, content, ...options })
+  write('one.tsx', 'export default function One() { return <div>one</div> }')
+  write('shared.ts', 'export const value = 1')
+  write('notes.txt', 'shared')
+  assert.deepEqual(data._errors, [])
+  assert.deepEqual(a.calls, [['update', 'one.tsx'], ['update', 'shared.ts'], ['update', 'notes.txt']])
+  assert.deepEqual(b.calls, a.calls)
+
+  write('one.tsx', 'export default function One() { return <div>two</div> }', { noUpdateFileSystem: true })
+  assert.equal(a.calls.length, 3)
+  assert.equal(b.calls.length, 3)
+  write('one.tsx', 'export default function One() { return <div>one</div> }', { noUpdateFileSystem: true, updateSource: 'undo' })
+  assert.equal(a.calls.length, 3)
+  assert.equal(b.calls.length, 3)
+
+  releaseA()
+  assert.equal(context.fileSystem, b)
+  context.updateFile({ fileName: 'shared.ts', type: 'delete' })
+  assert.equal(a.calls.length, 3)
+  assert.deepEqual(b.calls.at(-1), ['delete', 'shared.ts'])
+  releaseB()
+  assert.equal(context.fileSystem, undefined)
+  assert.deepEqual(context.getRuntimeFileSystems(), [])
+})
+
+test('按文件范围分发更新、清理实例错误并聚合设计器诊断', async t => {
+  const { context: original } = await createLifecycle(t)
+  const context = new original.constructor()
+  context.setComponent({ params: { data: { files: [], _errors: [] } }, actions: {
+    notifyChanged() {}, addUserAction() {}, removeUserAction() {},
+  } })
+  const makeFileSystem = () => ({
+    calls: [], update(name) { this.calls.push(name) }, delete(name) { this.calls.push(name) },
+    getErrors() { return [] },
+  })
+  const preview = makeFileSystem(), settings = makeFileSystem()
+  const releasePreview = context.registerRuntimeFileSystem(preview,
+    name => ['preview.tsx', 'shared.ts'].includes(name), () => context.reportRuntimeError('preview', null))
+  const releaseSettings = context.registerRuntimeFileSystem(settings,
+    name => ['settings.tsx', 'shared.ts'].includes(name), () => context.reportRuntimeError('settings', null))
+  context.refreshDesigner('node')
+  context.reportRuntimeError('preview', new Error('preview error'))
+  context.reportRuntimeError('settings', new Error('settings error'))
+  const write = (fileName, content) => context.updateFile({ fileName, content })
+  write('preview.tsx', 'export default () => <div />')
+  assert.deepEqual(preview.calls, ['preview.tsx'])
+  assert.deepEqual(settings.calls, [])
+  assert.deepEqual(context.getRuntimeErrors().map(error => error.message), ['settings error'])
+  const diagnostic = await context.getDesigner().exportDesignerToMessage()
+  assert.match(diagnostic, /settings error/)
+  assert.doesNotMatch(diagnostic, /preview error/)
+  write('shared.ts', 'export const value = 1')
+  assert.deepEqual(preview.calls, ['preview.tsx', 'shared.ts'])
+  assert.deepEqual(settings.calls, ['shared.ts'])
+  assert.deepEqual(context.getRuntimeErrors(), [])
+  releasePreview()
+  releaseSettings()
+})
+
+test('共享文件的异步异常通过 sourceNamespace 定位到对应 FileSystem', async t => {
+  const { context } = await createLifecycle(t)
+  const original = context.fileSystem
+  const errors = []
+  const create = key => new original.constructor({
+    ...original.params,
+    sourceNamespace: key,
+    onRuntimeError: error => errors.push([key, error.message]),
+  })
+  const a = create('preview'), b = create('settings')
+  a.filesMap['shared.ts'] = {}
+  b.filesMap['shared.ts'] = {}
+  a.setupErrorListeners()
+  b.setupErrorListeners()
+  try {
+    const error = new Error('only settings')
+    error.stack = 'Error: only settings\n at _mybricks_ai/settings/shared.ts:1:1'
+    window.dispatchEvent(new window.ErrorEvent('error', { error }))
+    assert.deepEqual(errors, [['settings', 'only settings']])
+  } finally {
+    a.teardownErrorListeners()
+    b.teardownErrorListeners()
+  }
 })

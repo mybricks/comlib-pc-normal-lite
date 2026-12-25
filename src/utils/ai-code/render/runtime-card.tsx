@@ -1,6 +1,6 @@
 import globalContext from '../../../mix/global-context'
 import { runtimeCardI18n as copy } from './runtime-card.i18n'
-import React, {FunctionComponent, ReactElement, useCallback, useMemo} from 'react'
+import React, {FunctionComponent, ReactElement, useCallback, useLayoutEffect, useMemo, useReducer, useRef} from 'react'
 import ReactDom from 'react-dom';
 import * as icons from "@ant-design/icons"
 import { StyleProvider } from '@ant-design/cssinjs'
@@ -13,6 +13,8 @@ import { DataSource } from './mybricks/data-source'
 import { useDependencies } from './useDependencies'
 import { isAgentFile, isRuntimeFile } from '../runtime-files'
 import commonLang from '../../../helpers/i18n/common'
+import { createRuntimeData, getRuntimeState, selectRuntimeFiles } from './runtime-data'
+import { createRuntimeMode } from '../runtimeMode'
 
 /** 运行时错误面板，由 @error 捕获 */
 export const ErrorView = ({ error }) => {
@@ -88,9 +90,14 @@ interface RuntimeCardProps {
   data: any;
   id: string;
   context: RuntimeCardContext;
-  config: { getEntryFile: () => string };
-  activeEnv: string;
-  runtimeMode: string;
+  config?: { getEntryFile: () => string };
+  /** 同一节点中稳定且唯一的实例标识，省略时沿用组件 data。 */
+  runtimeKey?: string;
+  entryFile?: string;
+  /** 附加的入口和动态读取的文件，路径相对于项目根目录。 */
+  fileNames?: readonly string[];
+  activeEnv?: string;
+  runtimeMode?: string;
   renderEmpty?: () => ReactElement | null;
   vibing?: boolean;
   reload?: number;
@@ -98,31 +105,55 @@ interface RuntimeCardProps {
 }
 
 export const genAIRuntime = ({getDependencies, wrapper, logger}: AIRuntimeProps) =>
-  ({env, data, id, context, config, activeEnv, runtimeMode, renderEmpty, vibing = false, reload = 0, onFileChange = noop}: RuntimeCardProps) => {
+  ({env, data, id, context, config, runtimeKey, entryFile: requestedEntry, fileNames, activeEnv: requestedEnv, runtimeMode: requestedMode, renderEmpty, vibing = false, reload = 0, onFileChange = noop}: RuntimeCardProps) => {
 
-    const files = Array.isArray(data.files) ? data.files : [];
-    const runtimeFiles = files.filter(isRuntimeFile);
+    const scoped = runtimeKey !== undefined
+    const entry = requestedEntry ?? config?.getEntryFile() ?? 'index.tsx'
+    const state = getRuntimeState(data, runtimeKey)
+    const activeEnv = requestedEnv ?? (env.edit ? 'mock' : state._activeDebugEnv ?? 'prod')
+    const runtimeMode = requestedMode ?? createRuntimeMode(scoped ? `${id}:${runtimeKey}` : id, env.edit, activeEnv)
+    if (scoped) state.runtimeMode = runtimeMode
 
-    /**
-     * 【重要】errorInfo 只响应 compile 错误（type !== 'runtime'），用于阻断渲染并展示编译失败面板。
-     * runtime 错误由 ErrorBoundary 在内部捕获并渲染 ErrorView，不在此处处理。
-     */
-    const errorInfo = useMemo(() => {
-      if (vibing) {
-        return
-      }
-      const compileErrors = (Array.isArray(data._errors) ? data._errors : []).filter((error) => !isAgentFile(error?.file))
+    const files = Array.isArray(data.files) ? data.files.filter(isRuntimeFile) : []
+    const runtimeFiles = scoped ? selectRuntimeFiles(files, entry, fileNames) : files
+    const scopeKey = scoped ? JSON.stringify(runtimeFiles.map(file => file.fileName).sort()) : ''
+    const scope = useMemo(() => new Set(runtimeFiles.map(file => file.fileName)), [scopeKey])
+    const [, refresh] = useReducer(value => value + 1, 0)
+    const [boundaryRevision, retryBoundary] = useReducer(value => value + 1, 0)
+    const failedBoundarySources = useRef<string>()
+    const runtimeData = useMemo(() => createRuntimeData(data, runtimeKey, () => {
+      const files = Array.isArray(data.files) ? data.files.filter(isRuntimeFile) : []
+      return selectRuntimeFiles(files, entry, fileNames)
+    }), [data, state, runtimeKey, entry, JSON.stringify(fileNames ?? [])])
+    const dataVersion = useRef({ data: runtimeData, version: 0 })
+    if (scoped && dataVersion.current.data !== runtimeData) {
+      dataVersion.current = { data: runtimeData, version: dataVersion.current.version + 1 }
+    }
 
-      if (compileErrors.length > 0) {
-        const firstError = compileErrors[0];
-        const fileLabel = firstError.file ? ` (${firstError.file})` : '';
-        return {
-          title: commonLang.compileFailed + fileLabel,
-          desc: firstError.message,
-          errors: compileErrors,
-        };
-      }
-    }, [data._errors, vibing])
+    const getSourceSignature = () => JSON.stringify(runtimeData.files.map(file => [file.fileName, file.source]))
+    // 编译失败或错误边界卸载时，文件系统可能不会收到更新，仍需响应节点源码事件。
+    const events = context.component?.events
+    useLayoutEffect(() => {
+      if (!scoped) return
+      return events?.on?.('fileChange', () => {
+        if (failedBoundarySources.current !== undefined && failedBoundarySources.current !== getSourceSignature()) {
+          failedBoundarySources.current = undefined
+          retryBoundary()
+        }
+        refresh()
+      }, false)
+    }, [scoped, events, runtimeData])
+
+    // 编译诊断由节点统一维护，实例只展示自身文件范围内的诊断。
+    const compileErrors = vibing ? [] : (Array.isArray(data._errors) ? data._errors : [])
+      .filter(error => !isAgentFile(error?.file) && (!scoped ||
+        (error.type !== 'runtime' && (!error.file || scope.has(error.file.replace(/^\//, ''))))))
+    const firstError = compileErrors[0]
+    const errorInfo = firstError ? {
+      title: commonLang.compileFailed + (firstError.file ? ` (${firstError.file})` : ''),
+      desc: firstError.message,
+      errors: compileErrors,
+    } : undefined
 
     const Wrapper = useMemo(() => {
       let comp = ({children, env, canvasContainer}) => <>{children}</>
@@ -137,11 +168,25 @@ export const genAIRuntime = ({getDependencies, wrapper, logger}: AIRuntimeProps)
       return document?.querySelector('#_mybricks-geo-webview_')?.shadowRoot || null;
     }, [])
 
+    // 页面内部的依赖和监听只使用本次渲染实例的文件系统。
+    const runtimeContext = useMemo<RuntimeCardContext>(() => ({
+      fileSystem: undefined,
+      runtimeKey,
+      get component() {
+        const component = context.component
+        if (!scoped || !component) return component
+        return { ...component, params: { ...component.params, data: runtimeData } }
+      },
+      resolveActiveTheme: () => scoped ? context.resolveActiveTheme(runtimeData) : context.resolveActiveTheme(),
+      updateFile: (...args) => context.updateFile(...args),
+    }), [context, scoped, scoped ? runtimeData : undefined])
+
     const dependencies = useDependencies({
-      context,
+      context: runtimeContext,
       id,
       env,
-      data,
+      data: runtimeData,
+      entryFile: scoped ? entry : undefined,
       activeEnv,
       runtimeMode,
       logger,
@@ -157,6 +202,28 @@ export const genAIRuntime = ({getDependencies, wrapper, logger}: AIRuntimeProps)
     })
 
     const virtualEntry = dependencies.mybricks?.virtualEntry
+    const entryFile = virtualEntry?.filename ?? entry
+
+    const reportRuntimeError: NextRuntimeProps['onRuntimeError'] = (error, file) => {
+      if (!scoped) {
+        context.component!.events.emit('runtimeError', error)
+        return
+      }
+      state._errors = [{ type: 'runtime', file: file?.filename, message: error.message, stack: error.stack }]
+      context.reportRuntimeError?.(runtimeKey, error)
+    }
+    const clearRuntimeError = () => {
+      if (!scoped) return
+      failedBoundarySources.current = undefined
+      state._errors = []
+      context.reportRuntimeError?.(runtimeKey, null)
+    }
+
+    // Render 在错误边界内卸载时保留诊断，整个卡片退出时才清理。
+    useLayoutEffect(() => {
+      if (!scoped) return
+      return clearRuntimeError
+    }, [context, runtimeKey, state])
 
     const LoadingView = useMemo(() => {
       const LoadingView = (window as any)._sandbox_.helpers.renders.renderLoadingView || (({ tip }) => tip)
@@ -189,7 +256,7 @@ export const genAIRuntime = ({getDependencies, wrapper, logger}: AIRuntimeProps)
       if (runtimeFiles.length) {
         return (
           <NextRuntime
-            key={activeEnv + "_" + reload}
+            key={JSON.stringify([activeEnv, reload, entryFile, runtimeKey, scopeKey, boundaryRevision, dataVersion.current.version])}
             wrapper={({ children }) => {
               return (
                 <StyleProvider hashPriority='low'>
@@ -197,26 +264,45 @@ export const genAIRuntime = ({getDependencies, wrapper, logger}: AIRuntimeProps)
                 </StyleProvider>
               )
             }}
+            sourceNamespace={scoped ? encodeURIComponent(JSON.stringify([id, runtimeKey])) : undefined}
             dependencies={dependencies}
             css={dependencies._css}
             vibing={vibing}
             onMount={({ fileSystem }) => {
-              context.fileSystem = fileSystem
+              clearRuntimeError()
+              runtimeContext.fileSystem = fileSystem
+              const unregister = context.registerRuntimeFileSystem?.(fileSystem,
+                scoped ? fileName => scope.has(fileName.replace(/^\//, '')) : undefined,
+                scoped ? clearRuntimeError : undefined)
+              if (!unregister) context.fileSystem = fileSystem
+              const release = () => {
+                unregister?.()
+                if (!unregister && context.fileSystem === fileSystem) context.fileSystem = undefined
+                if (runtimeContext.fileSystem === fileSystem) runtimeContext.fileSystem = undefined
+              }
               const files = runtimeFiles.map((file) => {
                 return {
                   ...file,
                   filename: file.fileName
                 }
               })
-              fileSystem.init(virtualEntry ? [...files, virtualEntry] : files)
+              try {
+                fileSystem.init(virtualEntry ? [...files, virtualEntry] : files)
+              } catch (error) {
+                release()
+                throw error
+              }
+              return release
             }}
-            onRuntimeError={(error) => {
-              context.component!.events.emit('runtimeError', error)
-            }}
+            onRuntimeError={reportRuntimeError}
+            onBoundaryError={scoped ? error => {
+              failedBoundarySources.current = getSourceSignature()
+              reportRuntimeError(error)
+            } : undefined}
             ErrorView={({ error }) => {
               return <ErrorView error={error} />
             }}
-            entryFile={virtualEntry?.filename ?? config.getEntryFile()}
+            entryFile={entryFile}
             onFileChange={onFileChange}
             LoadingView={LoadingView}
             definitions={{

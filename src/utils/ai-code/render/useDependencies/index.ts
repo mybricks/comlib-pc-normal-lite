@@ -28,6 +28,7 @@ interface Params {
   id: string
   env: any
   data: any
+  entryFile?: string
   activeEnv: string
   runtimeMode: any
   logger: any
@@ -91,7 +92,7 @@ const useDependencies = (params: Params) => {
       mybricks = createMyBricksLingstyleExtension(createMyBricksProps)
     } else if (frontendMode === 'lingstyle-skill') {
       const sdk = config.getFrontendModeConfig()?.getSDK?.(createMyBricksProps)
-      mybricks = createMyBricksLingstyleSkill(createMyBricksProps, sdk, config.getEntryFile())
+      mybricks = createMyBricksLingstyleSkill(createMyBricksProps, sdk, params.entryFile ?? config.getEntryFile())
     } else {
       mybricks = createMyBricks(createMyBricksProps);
     }
@@ -155,7 +156,7 @@ const useDependencies = (params: Params) => {
       ['mybricks/testing']: MyBricksTesting
       [key: string]: any
     };
-  }, [reload, params.context]);
+  }, [reload, params.context, params.entryFile]);
 }
 
 export { useDependencies }

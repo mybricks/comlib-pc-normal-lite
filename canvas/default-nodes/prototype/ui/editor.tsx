@@ -1,34 +1,32 @@
 import React, { useLayoutEffect, useMemo, useState } from 'react'
-import Runtime from '../../../src/mix/runtime'
-import RuntimeEditView from '../../../src/mix/runtime.edit.view'
-import config from '../../../src/mix/context/config'
-import { getMixContext, getMixProps } from '../context'
-import { isCanvasManifest } from '../../global/source-path'
-import canvasContext from '../../global/canvasContext'
+import Runtime from '../../../../src/mix/runtime'
+import RuntimeEditView from '../../../../src/mix/runtime.edit.view'
+import config from '../../../../src/mix/context/config'
+import { isCanvasManifest } from '../../../global/source-path'
+import canvasContext from '../../../global/canvasContext'
 
-export default function CanvasRuntime(props: any) {
-  const context = getMixContext(props)
-  const runtimeProps = getMixProps(props)
+export default function PrototypeEditor({ runtimeProps, context }: any) {
+  const componentId = runtimeProps.id
   const runtimeConfig = useMemo(() => {
     // 保留共享配置的方法，在画布内将入口解析为完整文件路径。
     const canvasConfig = Object.create(config)
     canvasConfig.getEntryFile = () => {
       const entryFile = config.getEntryFile()
-      const manifest = runtimeProps.data.files.find((file) => isCanvasManifest(file.fileName))
+      const manifest = runtimeProps.data.files.find((file: any) => isCanvasManifest(file.fileName))
       if (!manifest) return entryFile
 
       const directory = manifest.fileName.slice(0, -'canvas.yaml'.length)
       return `${directory}${entryFile.replace(/^\.\//, '')}`
     }
     return canvasConfig
-  }, [props.id])
+  }, [componentId])
 
   const [ready, setReady] = useState(!!context.component)
   const [, setDirectoryRevision] = useState(0)
 
-  useLayoutEffect(() => canvasContext.onDirectoryChange(props.id, () => {
+  useLayoutEffect(() => canvasContext.onDirectoryChange(componentId, () => {
     setDirectoryRevision(revision => revision + 1)
-  }), [props.id])
+  }), [componentId])
 
   useLayoutEffect(() => {
     const cancel = context.events.on('componentReady', setReady)

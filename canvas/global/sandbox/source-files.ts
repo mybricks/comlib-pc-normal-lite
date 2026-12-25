@@ -84,18 +84,18 @@ export class CanvasSourceFiles {
     if (!context.component) return;
     const files = [...context.getSourceFiles()];
     const names = new Set(files.map(file => file.fileName));
-    if (context.fileSystem) {
+    for (const fileSystem of context.getRuntimeFileSystems?.() ?? (context.fileSystem ? [context.fileSystem] : [])) {
       const manifest = files.find(file => file.fileName.endsWith('/canvas.yaml')
         && file.fileName.split('/').length === 2);
       if (manifest) {
         const directory = manifest.fileName.slice(0, -'canvas.yaml'.length);
-        const entry = context.fileSystem.params.entryFile;
+        const entry = fileSystem.params.entryFile;
         // 当前文件系统在 React 重挂载前仍可能被状态检查读取。
-        context.fileSystem.params.entryFile = directory + entry.split('/').slice(1).join('/');
-        context.fileSystem.error = null;
+        fileSystem.params.entryFile = directory + entry.split('/').slice(1).join('/');
+        fileSystem.error = null;
       }
-      for (const path of Object.keys(context.fileSystem.filesMap)) {
-        if (!names.has(path)) context.fileSystem.delete(path);
+      for (const path of Object.keys(fileSystem.filesMap)) {
+        if (!names.has(path)) fileSystem.delete(path);
       }
     }
     context.component.params.data._errors = [];

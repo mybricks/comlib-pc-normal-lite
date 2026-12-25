@@ -6,6 +6,7 @@ import type { Wrapper } from '../types'
 
 interface NextRuntimeProps extends RenderProps {
   wrapper?: Wrapper
+  onBoundaryError?: (error: Error) => void
 }
 
 interface NextRuntimeRef extends RenderRef {}
@@ -17,7 +18,7 @@ const NextRuntime = ((props) => {
 		<WrapperComponent>
 			<ErrorBoundary
 				ErrorView={props.ErrorView}
-				onError={() => {}}
+				onError={props.onBoundaryError ?? (() => {})}
 			>
 				<Render
 					// ref={ref}

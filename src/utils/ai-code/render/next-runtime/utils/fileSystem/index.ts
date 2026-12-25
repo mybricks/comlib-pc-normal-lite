@@ -20,6 +20,7 @@ import { composeLessImports, getCompiledCssContent } from '../../../../css'
 
 interface LoadModuleParams {
   filename: string
+  sourceNamespace?: string
   compiled: string
   dependencies: Dependencies
   definitions: Definitions
@@ -53,7 +54,7 @@ const loadModule = (params: LoadModuleParams): ModuleExports => {
       ${Object.entries(definitions).reduce((pre, [key, value]) => {
         return pre.replaceAll(key, value)
       }, compiled)}
-      //# sourceURL=_mybricks_ai/${filename}
+      //# sourceURL=_mybricks_ai/${params.sourceNamespace ? params.sourceNamespace + '/' : ''}${filename}
     })`)(exports, (packageName: string) => {
     const result = dependencies[packageName]
     if (packageName === 'mybricks') {
@@ -246,6 +247,7 @@ export const matchfile = (filename, entryfilename) => {
 }
 
 interface FileSystemParams {
+  sourceNamespace?: string
   dependencies: Dependencies
   css: Css
   // [TEMP] 约定入口文件一定是JSX
@@ -344,8 +346,9 @@ class FileSystem {
       ]
 
       for (const filename of knownFiles) {
-        if (stack.includes(`_mybricks_ai/${filename}`)) {
-          return stack.replace(`_mybricks_ai/${filename}`, filename)
+        const sourceURL = `_mybricks_ai/${this.params.sourceNamespace ? this.params.sourceNamespace + '/' : ''}${filename}`
+        if (stack.includes(sourceURL)) {
+          return stack.replace(sourceURL, filename)
         }
       }
     }
@@ -1029,6 +1032,7 @@ class FileSystem {
     return loadModule({
       ...params,
       definitions: this.params.definitions,
+      sourceNamespace: this.params.sourceNamespace,
       ErrorView: this.params.ErrorView
     })
   }

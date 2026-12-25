@@ -1,6 +1,6 @@
 import { Events } from '../../../../events'
 
-class ProtoType {
+export class ProtoType {
   events = new Events<{
     appConfig: any
     viewportId: any

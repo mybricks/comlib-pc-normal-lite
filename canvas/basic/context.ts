@@ -5,10 +5,12 @@ import { getExtensionNode } from '../global/extension-nodes'
 export function getBasicContext(props: any) {
   const type = props.env.slot.type
   canvasContext.ensureComponentCanvas(props.id, type)
+  const node = getExtensionNode(type)
   return getComponentContext(props, {
-    designer: {
+    getCanvasContainer: root => root.getElementById(props.id),
+    designer: node?.designer ?? {
       async exportDesignerToMessage() {
-        return getExtensionNode(type)?.title ?? type
+        return node?.title ?? type
       },
     },
   })

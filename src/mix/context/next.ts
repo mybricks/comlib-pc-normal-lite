@@ -289,29 +289,56 @@ export class Context {
     } catch {}
   }
 
-  /** 文件系统 */
-  fileSystem?: FileSystem
-
-  /** 记录当前 runtime 中每个文件最近一次非回退更新是否跳过了 fileSystem。 */
-  private lastNonUndoNoUpdateFileSystem = new Map<string, {
-    fileSystem?: FileSystem
-    noUpdateFileSystem: boolean
+  private legacyFileSystem?: FileSystem
+  private readonly runtimeFileSystems = new Map<FileSystem, {
+    includesFile?: (fileName: string) => boolean
+    beforeFileChange?: () => void
   }>()
+  private readonly runtimeErrors = new Map<string, Error>()
 
-  private shouldUpdateRuntimeFileSystem(fileName: string, noUpdateFileSystem?: boolean, updateSource?: string) {
-    const isUndo = updateSource === 'undo'
-    const lastUpdate = this.lastNonUndoNoUpdateFileSystem.get(fileName)
-    const lastNoUpdateFileSystem = (lastUpdate && lastUpdate?.fileSystem === this.fileSystem)
-      ? lastUpdate.noUpdateFileSystem
-      : undefined
+  /** 兼容仍通过组件 context 访问文件系统的编辑器和设计器。 */
+  get fileSystem(): FileSystem | undefined {
+    return this.getRuntimeFileSystems()[0]
+  }
 
-    if (!isUndo) {
-      this.lastNonUndoNoUpdateFileSystem.set(fileName, {
-        fileSystem: this.fileSystem,
-        noUpdateFileSystem: noUpdateFileSystem === true,
-      })
+  set fileSystem(fileSystem: FileSystem | undefined) {
+    this.legacyFileSystem = fileSystem
+  }
+
+  getRuntimeFileSystems(fileName?: string): FileSystem[] {
+    return this.runtimeFileSystems.size
+      ? Array.from(this.runtimeFileSystems).filter(([, { includesFile }]) =>
+        fileName === undefined || !includesFile || includesFile(fileName)).map(([fileSystem]) => fileSystem)
+      : this.legacyFileSystem ? [this.legacyFileSystem] : []
+  }
+
+  reportRuntimeError(runtimeKey: string, error: Error | null): void {
+    if (error) this.runtimeErrors.set(runtimeKey, error)
+    else this.runtimeErrors.delete(runtimeKey)
+  }
+
+  getRuntimeErrors(): Error[] {
+    return Array.from(this.runtimeErrors.values())
+  }
+
+  /** 每个 RuntimeCard 独立注册，卸载时仅移除自己的文件系统。 */
+  registerRuntimeFileSystem(fileSystem: FileSystem, includesFile?: (fileName: string) => boolean, beforeFileChange?: () => void): () => void {
+    this.runtimeFileSystems.set(fileSystem, { includesFile, beforeFileChange })
+    return () => { this.runtimeFileSystems.delete(fileSystem) }
+  }
+
+  /** 每个文件系统独立记录可视化编辑的热更新策略，避免重挂载后继承旧状态。 */
+  private lastNonUndoNoUpdateFileSystem = new WeakMap<FileSystem, Map<string, boolean>>()
+
+  private shouldUpdateRuntimeFileSystem(fileSystem: FileSystem, fileName: string, noUpdateFileSystem?: boolean, updateSource?: string) {
+    let updates = this.lastNonUndoNoUpdateFileSystem.get(fileSystem)
+    if (!updates) {
+      updates = new Map()
+      this.lastNonUndoNoUpdateFileSystem.set(fileSystem, updates)
     }
-
+    const isUndo = updateSource === 'undo'
+    const lastNoUpdateFileSystem = updates.get(fileName)
+    if (!isUndo) updates.set(fileName, noUpdateFileSystem === true)
     return !noUpdateFileSystem || (isUndo && lastNoUpdateFileSystem === false)
   }
 
@@ -320,8 +347,7 @@ export class Context {
    * 若组件未手动修改过主题（data._themesModified 为假），且项目配置了主题，则取项目主题第一个；
    * 否则取组件自身 data.themes 中 activeThemeId 对应的主题。
    */
-  resolveActiveTheme() {
-    const data = this.component!.params.data
+  resolveActiveTheme(data = this.component!.params.data) {
     const projectThemes = globalContext.projectConfig.themes;
     if (!data?._themesModified && projectThemes && projectThemes.length > 0) {
       return projectThemes[0];
@@ -350,19 +376,23 @@ export class Context {
     const suffix = fileName.split('.').pop();
     const configDirName = getRuntimeConfigDirName()
 
+    for (const fileSystem of this.getRuntimeFileSystems(fileName)) {
+      this.runtimeFileSystems.get(fileSystem)?.beforeFileChange?.()
+    }
+
     if (type === "delete") {
       if (updateSource !== 'rollback') {
-        this.lastNonUndoNoUpdateFileSystem.set(fileName, {
-          fileSystem: this.fileSystem,
-          noUpdateFileSystem: false,
-        })
+        for (const fileSystem of this.getRuntimeFileSystems(fileName)) {
+          this.shouldUpdateRuntimeFileSystem(fileSystem, fileName, false)
+        }
       }
 
       const deleteIndex = files.findIndex((f) => f.fileName === fileName);
       const deletedFile = deleteIndex === -1 ? undefined : files[deleteIndex]
-      const fileSystem = this.fileSystem
-      if (fileSystem && deleteIndex !== -1) {
-        fileSystem.delete(files[deleteIndex].fileName)
+      if (deleteIndex !== -1) {
+        for (const fileSystem of this.getRuntimeFileSystems(fileName)) {
+          fileSystem.delete(files[deleteIndex].fileName)
+        }
       }
       if (deleteIndex !== -1) {
         files.splice(deleteIndex, 1)
@@ -447,9 +477,8 @@ export class Context {
             aiComParams.data._errors = aiComParams.data._errors.filter(err => err.file !== fileName);
             aiComParams.data._errors = aiComParams.data._errors.filter(err => err.file);
             
-            if (this.shouldUpdateRuntimeFileSystem(fileName, noUpdateFileSystem, updateSource)) {
-              const fileSystem = this.fileSystem
-              if (fileSystem) {
+            for (const fileSystem of this.getRuntimeFileSystems(fileName)) {
+              if (this.shouldUpdateRuntimeFileSystem(fileSystem, fileName, noUpdateFileSystem, updateSource)) {
                 const file = files.find((f) => f.fileName === fileName);
                 fileSystem.update(fileName, {...file, filename: fileName })
               }
@@ -486,8 +515,7 @@ export class Context {
             });
             aiComParams.data._errors = aiComParams.data._errors.filter(err => err.file !== fileName);
 
-            const fileSystem = this.fileSystem
-            if (fileSystem) {
+            for (const fileSystem of this.getRuntimeFileSystems(fileName)) {
               const file = files.find((f) => f.fileName === fileName);
               fileSystem.update(fileName, {...file, filename: fileName })
             }
@@ -524,8 +552,7 @@ export class Context {
             })
             aiComParams.data._errors = aiComParams.data._errors.filter(err => err.file !== fileName);
 
-            const fileSystem = this.fileSystem
-            if (fileSystem) {
+            for (const fileSystem of this.getRuntimeFileSystems(fileName)) {
               const file = files.find((f) => f.fileName === fileName);
               fileSystem.update(fileName, {...file, filename: fileName })
             }
@@ -593,8 +620,7 @@ export class Context {
                 printMybricksGraphCompilation(fileName, graph, notifyFileName, notifyChangedValue)
               }
 
-              const fileSystem = this.fileSystem
-              if (fileSystem) {
+              for (const fileSystem of this.getRuntimeFileSystems(fileName)) {
                 const file = files.find((f) => f.fileName === fileName);
                 fileSystem.update(fileName, { ...file, filename: fileName })
               }
@@ -646,8 +672,7 @@ export class Context {
             aiComParams.data._errors = aiComParams.data._errors.filter(err => err.file !== fileName);
           }
 
-          const fileSystem = this.fileSystem
-          if (fileSystem) {
+          for (const fileSystem of this.getRuntimeFileSystems(fileName)) {
             const file = files.find((f) => f.fileName === fileName);
             fileSystem.update(fileName, {...file, filename: fileName })
           }

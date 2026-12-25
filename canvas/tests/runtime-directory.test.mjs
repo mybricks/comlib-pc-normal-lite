@@ -22,7 +22,6 @@ test('目录切换通知重挂载运行时，固定入口随新目录更新且�
   const load = createSourceLoader(new Map([
     [source('src/mix/runtime.tsx'), () => ({ default: () => null })],
     [source('src/mix/context/config.ts'), () => ({ default: { getEntryFile: () => 'index.tsx' } })],
-    [source('canvas/mix/context.ts'), () => ({ getMixContext: () => context, getMixProps: () => ({ data }) })],
     [source('canvas/global/canvasContext/index.ts'), () => ({ default: {
       onDirectoryChange(id, callback) { listener = callback; return () => { listener = undefined } },
     } })],
@@ -37,8 +36,11 @@ test('目录切换通知重挂载运行时，固定入口随新目录更新且�
   ]))
   const root = createRoot(document.getElementById('root'))
   try {
-    const Runtime = load(source('canvas/mix/runtime/index.tsx')).default
-    await React.act(async () => root.render(React.createElement(Runtime, { id: 'u_Hygtb' })))
+    const Runtime = load(source('canvas/default-nodes/prototype/ui/editor.tsx')).default
+    await React.act(async () => root.render(React.createElement(Runtime, {
+      runtimeProps: { id: 'u_Hygtb', data },
+      context,
+    })))
     await React.act(async () => { directory = 'helloworld'; listener() })
     assert.deepEqual(mounts, ['untitled-u_Hygtb/index.tsx', 'helloworld/index.tsx'])
     assert.deepEqual(unmounts, ['untitled-u_Hygtb/index.tsx'])

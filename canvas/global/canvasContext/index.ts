@@ -4,11 +4,7 @@ import { isCanvasManifest } from '../source-path';
 import type { Context } from '../../../src/mix/context/next';
 import type { CanvasData, LoadParams } from '../../extensions/load';
 
-import { canvasConfigs } from '../canvas-config';
 import { BASIC_COM_NS, getExtensionNode } from '../extension-nodes';
-import type { CanvasType } from '../canvas-config';
-
-export type { CanvasType } from '../canvas-config';
 
 /** 画布共享上下文，管理各组件的 context。 */
 export class CanvasContext {
@@ -186,10 +182,9 @@ export class CanvasContext {
       this.creatingManifests.add(file.fileName);
       try {
         const title = typeof manifest.title === 'string' && manifest.title.trim() ? manifest.title : '未命名';
-        const config = Object.values(canvasConfigs).find(item => item.canvasType === manifest.type);
         const extension = getExtensionNode(manifest.type);
-        if (!config && !extension) throw new Error(`不支持的画布类型：${String(manifest.type)}`);
-        const slot = { type: config?.type ?? extension!.type, comNS: config?.comNS ?? BASIC_COM_NS, title };
+        if (!extension) throw new Error(`不支持的画布类型：${String(manifest.type)}`);
+        const slot = { type: extension.type, comNS: BASIC_COM_NS, title };
         const { comId } = this.apiSet.createSlot(slot);
         if (typeof comId !== 'string' || !comId) throw new Error('createSlot 未返回有效的 comId。');
         this.ensureComponentRecord(comId).canvasId = manifest.id;
@@ -354,7 +349,7 @@ export class CanvasContext {
   }
 
   /** 宿主添加组件后，由 editors 补齐缺少的画布关联和清单。 */
-  ensureComponentCanvas(componentId: string, canvasType: CanvasType): void {
+  ensureComponentCanvas(componentId: string, canvasType: string): void {
     if (this.data.components[componentId]?.canvasId) return;
     const fileName = `untitled-${componentId}/canvas.yaml`;
     if (!this.data.files.some(file => file.fileName === fileName)) {

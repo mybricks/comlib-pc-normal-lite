@@ -23,7 +23,7 @@ import {
   type LoggerBindings,
 } from '../logger';
 import { useElementResizeObserver } from '../../../../hooks/useElementResizeObserver';
-import prototype from './prototype';
+import prototype, { ProtoType } from './prototype';
 import EnvConfigPanel from './env-config-panel';
 import { getCompiledCssContent } from '../../css';
 import { notifyCanvasStatuses } from './page-status'
@@ -70,7 +70,7 @@ function useCanvasVisibility(ref: React.RefObject<HTMLElement>, enabled: boolean
   return { visible, lastHeight: lastHeight.current }
 }
 
-const useBreakpoints = (path, mixContext: RuntimeContext) => {
+const useBreakpoints = (path, mixContext: RuntimeContext, prototypeEvents: ProtoType['events']) => {
   const [breakpoint, setBreakpoint] = useState<any>(null)
 
   useLayoutEffect(() => {
@@ -81,7 +81,7 @@ const useBreakpoints = (path, mixContext: RuntimeContext) => {
     const data = mixContext.component?.params.data
 
     const getViewports = () => {
-      const event = prototype.events.getEvent('appConfig')
+      const event = prototypeEvents.getEvent('appConfig')
       return Array.isArray(event.cache?.viewports) ? event.cache.viewports : []
     }
 
@@ -151,17 +151,17 @@ const useBreakpoints = (path, mixContext: RuntimeContext) => {
 
     data._canvas[path] ||= {}
     updateBreakpoint(data._canvas[path]?.viewportId)
-    prototype.events.on(path, fn)
+    prototypeEvents.on(path, fn)
 
-    const off = prototype.events.on('appConfig', (appConfig) => {
+    const off = prototypeEvents.on('appConfig', (appConfig) => {
       updateBreakpoint(data._canvas[path]?.viewportId)
     })
 
     return () => {
-      prototype.events.off(path, fn)
+      prototypeEvents.off(path, fn)
       off()
     }
-  }, [path, mixContext])
+  }, [path, mixContext, prototypeEvents])
 
   useEffect(() => {
     if (breakpoint) {
@@ -370,30 +370,31 @@ const createMyBricks = (props: CreateMyBricksProps) => {
   const { width: canvasWidth = 1440, height: canvasHeight = 900, update } = window._sandbox_.config.componentRuntime?.canvas || {}
   
   const { comId, runtimeMode, env, data, logger, context: mixContext } = props;
+  const prototypeEvents = mixContext.runtimeKey === undefined ? prototype.events : new ProtoType().events
 
 if (frontendMode === 'prototype') {
-    prototype.events.offAll()
+    prototypeEvents.offAll()
 
     update?.((appConfig) => {
-      prototype.events.emit('appConfig', appConfig)
+      prototypeEvents.emit('appConfig', appConfig)
       mixContext.component?.actions.updatePages?.([], {
         breakpoints: appConfig.viewports
       })
     }, (change: { id: string; type: 'id' | 'style'; value: string | { width?: number; height?: number } }) => {
       // Agent and designer controls share the same canvas event protocol.
-      const event = prototype.events.getEvent(change.id)
+      const event = prototypeEvents.getEvent(change.id)
       if (!event.handles.size) return false
-      prototype.events.emit(change.id, change)
+      prototypeEvents.emit(change.id, change)
       return true
     }, () => {
       const canvases: Record<string, { viewportId?: string; style?: { width?: number; height?: number } }> = mixContext.component?.params.data._canvas || {}
-      const appConfig = prototype.events.getEvent('appConfig').cache
+      const appConfig = prototypeEvents.getEvent('appConfig').cache
       const viewports = Array.isArray(appConfig?.viewports) ? appConfig.viewports : []
       const root = document.querySelector('#_mybricks-geo-webview_')?.shadowRoot
       const elements = new Map(Array.from(root?.querySelectorAll<HTMLElement>('[data-desn-page]') ?? [])
         .map(element => [element.getAttribute('data-desn-page'), element]))
       return Object.entries(canvases)
-        .filter(([id]) => prototype.events.getEvent(id).handles.size)
+        .filter(([id]) => prototypeEvents.getEvent(id).handles.size)
         .map(([canvasId, canvas]) => {
           const element = elements.get(canvasId)
           const viewport = viewports.find(item => item?.id === canvas.viewportId)
@@ -848,7 +849,7 @@ if (frontendMode === 'prototype') {
       }
     }, [visible, container])
 
-    const breakpoint = useBreakpoints(path, mixContext)
+    const breakpoint = useBreakpoints(path, mixContext, prototypeEvents)
 
     useLayoutEffect(() => {
       return () => {
@@ -1373,7 +1374,7 @@ if (frontendMode === 'prototype') {
       const theme = mixContext.resolveActiveTheme();
       const envCssVariables = useEnvCssVariables();
       const [popupStyle, setPopupStyle] = useState({})
-      const breakpoint = useBreakpoints(popupCanvasPath, mixContext)
+      const breakpoint = useBreakpoints(popupCanvasPath, mixContext, prototypeEvents)
 
       if (isDesign()) {
         const containerRef = useRef<HTMLDivElement>(null);

@@ -1,4 +1,3 @@
-import type { CanvasSlot } from '../../global/canvas-config';
 import canvasContext from '../../global/canvasContext';
 import type { ComponentRecord } from '../../global/component-data';
 import { registerSandbox } from '../../global/sandbox';
@@ -24,7 +23,7 @@ export interface LoadParams {
   skills?: ExtensionSkill[];
   apiSet: {
     /** title 可以从 canvas.yaml 的 title 取。 */
-    createSlot: (params: CanvasSlot) => { comId: string }
+    createSlot: (params: { type: string; comNS: string; title: string }) => { comId: string }
     /**
      * 删除组件
      */

@@ -1,7 +1,7 @@
 import type { ComponentType } from 'react'
+import type { ContextDesignerOptions } from '../../src/mix/context/designer'
 import { getSkillDescription, type CanvasSkill } from '../extensions/load/skill-plugin'
-import reactTestFix from '../demo/react-test-fix'
-import aiRuntime from '../demo/ai-runtime'
+import prototype from '../default-nodes/prototype'
 
 export interface ExtensionNode {
   type: string
@@ -9,6 +9,7 @@ export interface ExtensionNode {
   runtime: ComponentType<any>
   inputs?: { id: string; title: string }[]
   outputs?: { id: string; title: string }[]
+  designer?: ContextDesignerOptions
 }
 
 export const BASIC_COM_NS = 'basic'
@@ -17,7 +18,7 @@ export interface ExtensionSkill extends CanvasSkill {
   ui?: ExtensionNode
 }
 
-const defaultSkills: ExtensionSkill[] = [reactTestFix, aiRuntime]
+const defaultSkills: ExtensionSkill[] = [prototype]
 let extensionSkills = defaultSkills
 
 export function registerExtensionSkills(skills: ExtensionSkill[] = defaultSkills, additionalSkills: ExtensionSkill[] = []) {
