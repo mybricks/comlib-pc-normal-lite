@@ -4,7 +4,9 @@ import { resolve } from 'node:path'
 import { createSourceLoader, projectRoot } from '../../tests/lifecycle/helpers/source-loader.mjs'
 
 function setup(path) {
-  const load = createSourceLoader(new Map())
+  const load = createSourceLoader(new Map([
+    [resolve(projectRoot, 'canvas/default-nodes/prototype/ui/runtime.tsx'), () => ({ default: () => null })],
+  ]))
   const registry = load(resolve(projectRoot, 'canvas/global/canvasContext/index.ts')).default
   const { CanvasSourceFiles } = load(resolve(projectRoot, 'canvas/global/sandbox/source-files.ts'))
   const content = 'id: u_abc12\ntype: app.prototype'
@@ -20,6 +22,17 @@ function setup(path) {
   })
   return { registry, router: new CanvasSourceFiles(), data, content, deleted, created }
 }
+
+test('扩展节点添加菜单仅返回创建组件所需的字段', () => {
+  const source = name => resolve(projectRoot, name)
+  const load = createSourceLoader(new Map([
+    [source('canvas/default-nodes/prototype/index.ts'), () => ({ default: { name: 'test', ui: {
+      type: 'test', title: '测试节点', runtime: () => null,
+    } } })],
+  ]))
+  const getAddItems = load(source('canvas/extensions/getAddItems/index.ts')).default
+  assert.deepEqual(getAddItems(), [{ type: 'test', comNS: 'basic', title: '测试节点' }])
+})
 
 test('先创建正式目录再删除未命名目录，复用原组件且不混合文件', () => {
   const s = setup('untitled-u_abc12')
@@ -113,6 +126,7 @@ test('重复提示与组件 messages 一起导出，清理后自动消失', asyn
   const source = name => resolve(projectRoot, name)
   const load = createSourceLoader(new Map([
     [source('src/mix/context/next.ts'), () => ({ Context: class {} })],
+    [source('canvas/default-nodes/prototype/ui/runtime.tsx'), () => ({ default: () => null })],
     [source('src/mix/global-context.ts'), () => ({ default: {} })],
     [source('src/mix/availableLibraries/index.ts'), () => ({ getEffectiveLibraries: () => [] })],
     [source('src/mix/sandbox/create-context-sandbox.ts'), () => ({ createContextSandbox() {} })],

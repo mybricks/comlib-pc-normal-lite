@@ -37,9 +37,17 @@ export default function createMyBricks(props: CreateMyBricksProps, sdk?: SkillSD
       }
       const Runtime = ui.runtime
 
+      const { width = 580, height } = context.component?.params?.data?._canvas?.style ?? {}
+
       return (
-        <div data-zone-type='page' data-zone-kind='page' data-desn-page={ui.type}
-          data-zone-title={ui.title} data-zone-filename={entryFile} style={{ width: 239, height: 'fit-content' }}>
+        <div
+          data-zone-type='page'
+          data-zone-kind='page'
+          data-desn-page={ui.type}
+          data-zone-title={ui.title}
+          data-zone-filename={entryFile}
+          style={{ width, height }}
+        >
           <Runtime sdk={runtimeSDK} />
         </div>
       )

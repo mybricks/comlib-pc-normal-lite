@@ -1,5 +1,4 @@
 import type { ComponentType } from 'react'
-import type { ContextDesignerOptions } from '../../src/mix/context/designer'
 import { getSkillDescription, type CanvasSkill } from '../extensions/load/skill-plugin'
 import prototype from '../default-nodes/prototype'
 
@@ -7,9 +6,6 @@ export interface ExtensionNode {
   type: string
   title: string
   runtime: ComponentType<any>
-  inputs?: { id: string; title: string }[]
-  outputs?: { id: string; title: string }[]
-  designer?: ContextDesignerOptions
 }
 
 export const BASIC_COM_NS = 'basic'

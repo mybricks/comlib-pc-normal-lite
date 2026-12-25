@@ -405,6 +405,17 @@ export function buildHooks(props: HooksProps) {
     '@resizePage'(hookContext, params) {
       const { id, width, height } = params
 
+      if (frontendMode === 'lingstyle-skill') {
+        const data = context.component!.params!.data;
+        data._canvas = {
+          style: {
+            width,
+            height
+          }
+        }
+        return
+      }
+
       if (['default', 'prototype'].includes(frontendMode)) {
         const data = context.component!.params!.data;
         if (!data._canvas[id]) {

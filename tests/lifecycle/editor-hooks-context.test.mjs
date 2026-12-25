@@ -6,7 +6,7 @@ import ts from 'typescript'
 import lessCompiler from 'less'
 import { createSourceLoader, projectRoot } from './helpers/source-loader.mjs'
 
-function setup() {
+function setup(frontendMode = 'default') {
   const overrides = new Map()
   const override = (name, value) => overrides.set(resolve(projectRoot, name), () => value)
   // hooks 及其任务工厂不允许回退到默认组件实例。
@@ -23,7 +23,7 @@ function setup() {
   }
   override('src/mix/global-context.ts', { default: globalContext })
   const config = {
-    getFrontendMode: () => 'default',
+    getFrontendMode: () => frontendMode,
     getDisallowedDebugEnvs: () => [], getDefaultDebugEnv: () => 'mock',
     getOnDebug: () => value => debug.push(value), getWorkSpace: () => ({ coder: {} }),
   }
@@ -116,6 +116,20 @@ test('hooks 使用各自 context 分发事件、调试环境、页面修改和�
   env.callbacks[0]({ status: 'success' })
   assert.deepEqual((await Promise.all([pa, pb])).map(value => value.id), ['a', 'b'])
   assert.equal(complete, 2)
+})
+
+test('Skill 只保存本实例的画布尺寸，单轴拖拽保留另一轴', () => {
+  const { load } = setup('lingstyle-skill')
+  const { buildHooks } = load('src/mix/editors/hooks.tsx')
+  const a = instance('a'), b = instance('b')
+  delete a.data._canvas
+  const hooks = buildHooks(a.props)
+  hooks['@resizePage']({}, { id: 'skill', height: 480 })
+  hooks['@resizePage']({}, { id: 'skill', width: 740 })
+  assert.deepEqual(a.data._canvas.skill, { style: { width: 740, height: 480 } })
+  assert.deepEqual(a.calls, [['event', 'resizePage', 'skill'], ['changed'], ['event', 'resizePage', 'skill'], ['changed']])
+  assert.deepEqual(b.data._canvas, {})
+  assert.deepEqual(b.calls, [])
 })
 
 test('低代码服务绑定实例，重复渲染保持引用，任务状态更新使用对应文件', async t => {

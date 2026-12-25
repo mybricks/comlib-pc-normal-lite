@@ -101,6 +101,7 @@ test('原型节点通过入口注入 Context 策略，实例缓存和刷新后�
   const path = name => resolve(projectRoot, name)
   const load = createSourceLoader(new Map([
     [path('src/mix/context/next.ts'), () => ({ Context: context.constructor })],
+    [path('canvas/default-nodes/prototype/ui/runtime.tsx'), () => ({ default: () => null })],
   ]))
   const registry = load(path('canvas/global/canvasContext/index.ts')).default
   registry.setComponentDataSource({ files: [], components: {} })
@@ -111,6 +112,25 @@ test('原型节点通过入口注入 Context 策略，实例缓存和刷新后�
   assert.match(await mix.getDesigner().exportDesignerToMessage(), /页面渲染/)
 })
 
+test('非原型节点初始化前后均返回固定的设计器摘要', async t => {
+  const { context } = await createLifecycle(t)
+  const { resolve } = await import('node:path')
+  const { createSourceLoader, projectRoot } = await import('./helpers/source-loader.mjs')
+  const path = name => resolve(projectRoot, name)
+  const load = createSourceLoader(new Map([
+    [path('src/mix/context/next.ts'), () => ({ Context: context.constructor })],
+    [path('canvas/default-nodes/prototype/ui/runtime.tsx'), () => ({ default: () => null })],
+  ]))
+  const registry = load(path('canvas/global/canvasContext/index.ts')).default
+  registry.setComponentDataSource({ files: [], components: {} })
+  const { getBasicContext } = load(path('canvas/basic/context.ts'))
+  const node = getBasicContext({ id: 'report', env: { slot: { type: 'text-statistics' } }, data: { files: [] } })
+  assert.equal(await node.getDesigner().exportDesignerToMessage(), '渲染正常')
+  const actions = { notifyChanged() {}, addUserAction() {}, removeUserAction() {} }
+  node.setComponent({ params: { data: { files: [] } }, actions })
+  assert.equal(await node.getDesigner().exportDesignerToMessage(), '渲染正常')
+})
+
 test('原型节点按宿主组件 ID 查询页面，普通 Context 保留全局查询', async t => {
   const { context } = await createLifecycle(t)
   const { resolve } = await import('node:path')
@@ -119,6 +139,7 @@ test('原型节点按宿主组件 ID 查询页面，普通 Context 保留全局�
   const Context = context.constructor
   const load = createSourceLoader(new Map([
     [path('src/mix/context/next.ts'), () => ({ Context })],
+    [path('canvas/default-nodes/prototype/ui/runtime.tsx'), () => ({ default: () => null })],
   ]))
   const registry = load(path('canvas/global/canvasContext/index.ts')).default
   registry.setComponentDataSource({ files: [], components: {} })

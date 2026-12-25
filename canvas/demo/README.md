@@ -62,7 +62,7 @@ export default function count(file: string, source: string) {
 
 ### 1.4 UI
 
-`ui/index.ts` 默认导出 UI 配置对象。
+`ui/index.ts` 默认导出 UI 配置对象，仅包含 `type`、`title` 和 `runtime`。
 
 所有自定义 React 组件（包括 `runtime` 根组件和内部子组件）都必须从 `mybricks` 导入 `comRef` 并使用 `comRef` 包裹。UI 配置中的 `runtime` 指向包裹后的组件。
 

@@ -23,7 +23,10 @@ for (const extension of ['ts', 'tsx']) {
     ]))
     const createMyBricks = load(path('src/utils/ai-code/render/mybricks/lingstyle-skill/index.tsx')).default
     const Render = load(path('src/utils/ai-code/render/next-runtime/runtime/render.tsx')).default
-    const context = { component: { actions: { loaded() {} } } }
+    const { Events } = load(path('src/utils/events.ts'))
+    const data = {}
+    const events = new Events()
+    const context = { component: { params: { data }, events, actions: { loaded() {} } } }
     const mybricks = { ...createMyBricks({ context, env: {}, logger: () => ({}) }), DataSource: class {} }
     const file = (filename, compiled, source = compiled) => ({ filename, compiled: encodeURIComponent(compiled), source: encodeURIComponent(source), jsDocMap: '' })
     const runtime = label => file('ui/runtime.tsx', `exports.__esModule = true; const React = require('react'); exports.default = function({ sdk }) { const [report, setReport] = React.useState(() => sdk.files.read('report.md')); React.useEffect(() => sdk.files.watch('report.md', () => setReport(sdk.files.read('report.md'))), [sdk]); return React.createElement('button', { onClick: () => sdk.sandToAgent({message: 'run'}) }, '${label}:' + (report ?? 'missing')); }`)
@@ -31,7 +34,7 @@ for (const extension of ['ts', 'tsx']) {
     const root = createRoot(document.getElementById('root'))
     const errors = []
     try {
-      await act(async () => root.render(React.createElement(Render, {
+      const render = () => React.createElement(Render, {
         entryFile: mybricks.virtualEntry.filename, dependencies: { react: React, mybricks },
         css: new Map(), definitions: {}, vibing: false,
         LoadingView: ({ tip }) => React.createElement('span', null, tip),
@@ -41,7 +44,16 @@ for (const extension of ['ts', 'tsx']) {
           context.fileSystem = fileSystem
           fileSystem.init([runtime('first'), ui('First'), mybricks.virtualEntry])
         },
-      })))
+      })
+      await act(async () => root.render(render()))
+      const canvas = () => document.querySelector('[data-desn-page="test"]')
+      assert.equal(canvas().style.width, '580px')
+      assert.equal(canvas().style.height, 'fit-content')
+      data._canvas = { test: { style: { width: 740, height: 480 } } }
+      await act(async () => events.emit('resizePage', 'test'))
+      assert.equal(canvas().style.width, '740px')
+      assert.equal(canvas().style.height, '480px')
+      assert.equal(canvas().hasAttribute('data-zone-show-type'), false)
       assert.equal(document.querySelector('button').textContent, 'first:missing')
       await act(async () => context.fileSystem.update('report.md', file('report.md', '', 'report')))
       assert.equal(document.querySelector('button').textContent, 'first:report')
@@ -53,6 +65,12 @@ for (const extension of ['ts', 'tsx']) {
       assert.equal(document.querySelector('button').textContent, 'second:missing')
       await act(async () => context.fileSystem.update(`ui/index.${extension}`, ui('Second')))
       assert.equal(document.querySelector('[data-zone-title]').dataset.zoneTitle, 'Second')
+      assert.equal(canvas().style.width, '740px')
+      assert.equal(canvas().style.height, '480px')
+      await act(async () => root.render(null))
+      await act(async () => root.render(render()))
+      assert.equal(canvas().style.width, '740px')
+      assert.equal(canvas().style.height, '480px')
       assert.deepEqual(errors, [])
     } finally {
       await act(async () => root.unmount())
