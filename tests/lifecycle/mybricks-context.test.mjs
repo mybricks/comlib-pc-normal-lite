@@ -104,6 +104,7 @@ test('设计态路由页和弹窗按视口挂卸载内容并保留画布外壳',
     'src/hooks/useElementResizeObserver.ts': { useElementResizeObserver() {} },
     'src/utils/ai-code/css.ts': {},
     [`${base}/index.less`]: { default: {} },
+    [`${base}/components/canvasWrapper/index.less`]: { default: { canvasWrapper: 'canvasWrapper', canvasToolbar: 'canvasToolbar' } },
     [`${base}/env-config-panel.tsx`]: { default: () => null },
     [`${base}/page-status.ts`]: { notifyCanvasStatuses() {} },
   }).map(([filename, exports]) => [path(filename), () => exports]))
@@ -181,6 +182,9 @@ test('设计态路由页和弹窗按视口挂卸载内容并保留画布外壳',
     const popup = document.querySelector('[data-zone-kind="popup"]')
     const namedPage = document.querySelector('[data-desn-page="/named-route"]')
     assert.deepEqual([...observer.targets], [page, namedPage, popup])
+    for (const canvas of [page, namedPage, popup]) {
+      assert.equal(canvas.parentElement.classList.contains('canvasWrapper'), false)
+    }
     const assertCanvasMetadata = () => {
       assert.equal(page.getAttribute('data-zone-filename'), 'route.tsx')
       assert.equal(page.getAttribute('data-widget-name'), 'RouteContent')

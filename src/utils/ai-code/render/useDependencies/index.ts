@@ -27,6 +27,7 @@ interface Params {
   DataSource: DataSource
   id: string
   env: any
+  showCanvasToolbar?: boolean
   data: any
   entryFile?: string
   activeEnv: string
@@ -79,7 +80,7 @@ const useDependencies = (params: Params) => {
     }
 
     const frontendMode = config.getFrontendMode()
-    const createMyBricksProps = { comId: id, runtimeMode, logger, env, data, context }
+    const createMyBricksProps = { comId: id, runtimeMode, logger, env, data, context, showCanvasToolbar: params.showCanvasToolbar }
     let mybricks: any = {}
 
     if (frontendMode === 'kds_web') {
@@ -156,7 +157,7 @@ const useDependencies = (params: Params) => {
       ['mybricks/testing']: MyBricksTesting
       [key: string]: any
     };
-  }, [reload, params.context, params.entryFile]);
+  }, [reload, params.context, params.entryFile, params.showCanvasToolbar]);
 }
 
 export { useDependencies }

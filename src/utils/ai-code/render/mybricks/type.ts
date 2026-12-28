@@ -12,6 +12,7 @@ export type RuntimeContext = Pick<typeof MixContext, 'fileSystem' | 'resolveActi
 
 export interface CreateMyBricksProps {
   context: RuntimeContext
+  showCanvasToolbar?: boolean
   /** 组件ID */
   comId: string
   /** 运行模式标识（对应外层 runtimeMode） */

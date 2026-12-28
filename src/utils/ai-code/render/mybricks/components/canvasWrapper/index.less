@@ -1,0 +1,136 @@
+.canvasWrapper {
+  display: inline-flex;
+  flex-direction: column;
+  width: fit-content;
+}
+
+.canvasToolbar {
+  height: 26px;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 12px;
+  box-sizing: border-box;
+  margin-bottom: 4px;
+
+   > label {
+    cursor: pointer !important;
+    white-space: nowrap;
+    color: #333;
+  }
+}
+
+.debugToolbar {
+  height: 26px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 12px;
+  margin-bottom: 4px;
+
+  label {
+    padding-left: 8px;
+    color: #FA6400;
+    cursor: pointer !important;
+    white-space: nowrap;
+  }
+}
+
+.debugContainer {
+  height: 26px;
+  background: #fff;
+  box-shadow: rgba(0, 0, 0, 0.2) 0 0 5px;
+  border-radius: 8px 8px 0 0;
+  padding: 0 7px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 12px;
+}
+
+.btnDebug {
+  height: 24px;
+  width: 24px;
+  cursor: pointer !important;
+  margin: 0 10px 0 -5px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+
+  svg {
+    pointer-events: none !important;
+    max-width: 16px;
+    max-height: 16px;
+
+    path {
+      fill: #AAA;
+    }
+  }
+}
+
+.debugStop {
+  color: #FFF;
+  font-weight: bold;
+  position: relative;
+  cursor: pointer !important;
+  width: 20px;
+  height: 20px;
+
+  span {
+    pointer-events: none;
+    position: absolute;
+    // left: 7px;
+    top: 0;
+    width: 100%;
+    height: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  span:first-child {
+    top: 7px;
+    // left: 7px;
+    width: 6px;
+    height: 6px;
+    overflow: hidden;
+  }
+
+  span:last-child {
+    animation: rot 2s linear infinite;
+
+    svg {
+      max-width: 16px;
+
+      path {
+        fill: #FA6400;
+      }
+    }
+  }
+}
+
+@keyframes rot {
+  0% {
+    transform: rotate(0deg);
+  }
+
+  25% {
+    transform: rotate(90deg);
+  }
+
+  50% {
+    transform: rotate(180deg);
+  }
+
+  75% {
+    transform: rotate(270deg);
+  }
+
+  100% {
+    transform: rotate(360deg);
+  }
+}

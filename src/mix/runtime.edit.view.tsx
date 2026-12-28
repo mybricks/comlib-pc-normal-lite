@@ -21,6 +21,7 @@ export interface RuntimeEditViewProps {
   context: typeof MixContext;
   config: RuntimeEditConfig;
   ready?: boolean;
+  showCanvasToolbar?: boolean;
 }
 
 const dataCompatible = (props, context: typeof MixContext, config: RuntimeEditConfig) => {
@@ -231,6 +232,7 @@ export default function RuntimeEditView({
   context,
   config,
   ready = true,
+  showCanvasToolbar,
 }: RuntimeEditViewProps) {
   // 在宿主的 layout effect 注册沙箱前完成数据兼容。
   dataCompatible(runtimeProps, context, config);
@@ -277,5 +279,5 @@ export default function RuntimeEditView({
     ? `page-debug-${debugTarget.pageIndex}`
     : 'component-edit'}` + fileChangeKey;
 
-  return ready ? <RuntimeComponent key={runtimeKey} {...runtimeProps} context={context} config={config} env={effectiveEnv} /> : null;
+  return ready ? <RuntimeComponent key={runtimeKey} {...runtimeProps} context={context} config={config} env={effectiveEnv} showCanvasToolbar={showCanvasToolbar} /> : null;
 }

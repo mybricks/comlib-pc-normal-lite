@@ -34,11 +34,12 @@ export default function PrototypeRuntime({ runtimeProps, context }: any) {
   }, [context])
 
   return ready ? (
-    <div className={styles.container} data-docs-type='web-page'>
+    <div className={styles.container}>
       <RuntimeEditView
         key={runtimeConfig.getEntryFile()}
         runtimeComponent={Runtime}
         runtimeProps={{ ...runtimeProps, startViewType: 'canvas' }}
+        showCanvasToolbar
         context={context}
         config={runtimeConfig}
       />

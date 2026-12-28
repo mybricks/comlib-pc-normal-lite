@@ -1,6 +1,6 @@
 import globalContext from '../global-context';
 import { auditPageI18n } from './audit-page.i18n';
-import getI18n from '../../helpers/i18n';
+import { getDebugEnvOptions, getDefaultDebugEnv } from '../debug-env';
 import React from 'react';
 import { buildGuiCardHooks } from './configs/guiCard';
 import { buildHooks as buildPrototypeHooks } from './configs/prototype';
@@ -80,39 +80,6 @@ function createLowcodeViewServices(context: HooksProps['context']): LowcodeViewS
 }
 
 const errorSet = new Set();
-function getDebugEnvOptions(data: any) {
-  const envNames: string[] = data?._debugEnvs ?? [];
-  const disallowedDebugEnvs = new Set(config.getDisallowedDebugEnvs());
-  const debugEnvOptions: { label: string; value: string }[] = [];
-
-  if (!disallowedDebugEnvs.has('prod')) {
-    debugEnvOptions.push({label: getI18n({ zh: '正式环境', en: 'Production' }), value: 'prod'});
-  }
-
-  if (envNames.includes('mock') && !disallowedDebugEnvs.has('mock')) {
-    debugEnvOptions.unshift({label: getI18n({ zh: '测试环境', en: 'Test' }), value: 'mock'});
-  }
-
-  envNames.forEach(name => {
-    if (name !== 'mock' && name !== 'prod' && !disallowedDebugEnvs.has(name)) {
-      debugEnvOptions.push({label: name, value: name});
-    }
-  });
-
-  return debugEnvOptions;
-}
-
-function getDefaultDebugEnv(data: any) {
-  const defaultDebugEnv = config.getDefaultDebugEnv()
-  const debugEnvOptions = getDebugEnvOptions(data)
-
-  if (defaultDebugEnv && debugEnvOptions.find((item: any) => item.value === defaultDebugEnv)) {
-    return defaultDebugEnv
-  }
-
-  return debugEnvOptions[0]?.value ?? 'prod';
-}
-
 export interface HooksProps extends Props {
   context: Pick<typeof import('../context').default,
     'component' | 'notifyChanged' | 'audit' | 'updateFile' |
@@ -329,9 +296,9 @@ export function buildHooks(props: HooksProps) {
       }
 
       const data = context.component!.params?.data;
-      const debugEnvOptions = getDebugEnvOptions(data);
+      const debugEnvOptions = getDebugEnvOptions(data, config);
       // 默认使用第一个可用环境
-      data._activeDebugEnv = getDefaultDebugEnv(data)
+      data._activeDebugEnv = getDefaultDebugEnv(data, config)
       const defaultEnvIndex = debugEnvOptions.findIndex((item) => item.value === data._activeDebugEnv)
       const defaultEnv = debugEnvOptions[defaultEnvIndex]
       debugEnvOptions.splice(defaultEnvIndex, 1)
@@ -343,8 +310,8 @@ export function buildHooks(props: HooksProps) {
     '@setDebugEnv'(ctx: any, option: { label: string; value: string }) {
       const aiComParams = context.component!.params;
       if (!aiComParams?.data) return;
-      const debugEnvOptions = getDebugEnvOptions(aiComParams.data);
-      const fallbackEnv = getDefaultDebugEnv(aiComParams.data);
+      const debugEnvOptions = getDebugEnvOptions(aiComParams.data, config);
+      const fallbackEnv = getDefaultDebugEnv(aiComParams.data, config);
       const nextEnv = debugEnvOptions.some(({value}) => value === option?.value) ? option.value : fallbackEnv;
 
       aiComParams.data._activeDebugEnv = nextEnv;

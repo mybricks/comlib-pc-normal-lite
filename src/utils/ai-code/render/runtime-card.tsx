@@ -87,6 +87,7 @@ const noop = () => {};
 
 interface RuntimeCardProps {
   env: any;
+  showCanvasToolbar?: boolean;
   data: any;
   id: string;
   context: RuntimeCardContext;
@@ -105,7 +106,7 @@ interface RuntimeCardProps {
 }
 
 export const genAIRuntime = ({getDependencies, wrapper, logger}: AIRuntimeProps) =>
-  ({env, data, id, context, config, runtimeKey, entryFile: requestedEntry, fileNames, activeEnv: requestedEnv, runtimeMode: requestedMode, renderEmpty, vibing = false, reload = 0, onFileChange = noop}: RuntimeCardProps) => {
+  ({env, showCanvasToolbar, data, id, context, config, runtimeKey, entryFile: requestedEntry, fileNames, activeEnv: requestedEnv, runtimeMode: requestedMode, renderEmpty, vibing = false, reload = 0, onFileChange = noop}: RuntimeCardProps) => {
 
     const scoped = runtimeKey !== undefined
     const entry = requestedEntry ?? config?.getEntryFile() ?? 'index.tsx'
@@ -185,6 +186,7 @@ export const genAIRuntime = ({getDependencies, wrapper, logger}: AIRuntimeProps)
       context: runtimeContext,
       id,
       env,
+      showCanvasToolbar,
       data: runtimeData,
       entryFile: scoped ? entry : undefined,
       activeEnv,

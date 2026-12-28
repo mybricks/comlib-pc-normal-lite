@@ -23,6 +23,8 @@ import {
 import { useElementResizeObserver } from '../../../../hooks/useElementResizeObserver';
 import prototype, { ProtoType } from './prototype';
 import { notifyCanvasStatuses } from './page-status'
+import CanvasWrapper from './components/canvasWrapper'
+import { getDefaultDebugEnv } from '../../../../mix/debug-env'
 
 const canvasVisibilityListeners = new Map<Element, (visible: boolean) => void>()
 let canvasVisibilityObserver: IntersectionObserver | undefined
@@ -198,7 +200,7 @@ const createMyBricks = (props: CreateMyBricksProps) => {
   // 配置的画布信息
   const { width: canvasWidth = 1440, height: canvasHeight = 900, update } = window._sandbox_.config.componentRuntime?.canvas || {}
   
-  const { comId, runtimeMode, env, data, logger, context: mixContext } = props;
+  const { comId, runtimeMode, env, data, logger, showCanvasToolbar, context: mixContext } = props;
   const prototypeEvents = mixContext.runtimeKey === undefined ? prototype.events : new ProtoType().events
 
 if (frontendMode === 'prototype') {
@@ -539,6 +541,10 @@ if (frontendMode === 'prototype') {
     const { visible, lastHeight } = useCanvasVisibility(containerRef, isDesign(), true);
     useElementResizeObserver(containerRef);
     const [container, setContainer] = useState<PageContextValue | null>(null);
+    const [resolvedTitle, setResolvedTitle] = useState<string>();
+    const debugging = debugTarget?.type === 'page'
+    const debugTitle = debugging && debugTarget.pageIndex === path ? debugTarget.title : undefined
+    const canvasTitle = resolvedTitle || (showCanvasToolbar && debugTitle) || (isDesign() && getCanvasTitle(fallbackParams)) || commonLang.page
     const [style, setStyle] = useState<React.CSSProperties>({      
       width: canvasWidth,
     });
@@ -584,7 +590,8 @@ if (frontendMode === 'prototype') {
 
               const title = isDesign() ? getCanvasTitle({ filename: params.filename, widgetName }) : undefined
               if (title) {
-                containerRef.current.setAttribute("data-zone-title", title)
+                // containerRef.current.setAttribute("data-zone-title", title)
+                setResolvedTitle(title)
               }
 
               const container = containerRef.current.querySelector(`[data-widget-name="${widgetName}"]`)
@@ -634,7 +641,8 @@ if (frontendMode === 'prototype') {
                 if (!title && files?.jsx) {
                   const fallbackTitle = getCanvasTitle({ filename: params.filename, widgetName }, files.jsx)
                   if (fallbackTitle) {
-                    containerRef.current.setAttribute("data-zone-title", fallbackTitle)
+                    // containerRef.current.setAttribute("data-zone-title", fallbackTitle)
+                    setResolvedTitle(fallbackTitle)
                   }
                 }
               }
@@ -660,47 +668,105 @@ if (frontendMode === 'prototype') {
       }
     }, [])
 
+    const onDebug = () => {
+      const component = mixContext.component
+      if (!component) return
+
+      if (debugging) {
+        component.events.emit('debugTarget', undefined)
+        config.getOnDebug()(false)
+        return
+      }
+
+      const page = containerRef.current
+      const canvasWrapper = page?.parentElement
+      if (!page || !canvasWrapper) return
+
+      // 调试态的 RuntimeRoute 与设计态画布共用布局父容器。
+      let root = canvasWrapper.parentElement
+      while (root && window.getComputedStyle(root).display === 'contents') {
+        root = root.parentElement
+      }
+      if (!root) return
+
+      const rootRect = root.getBoundingClientRect()
+      const wrapperRect = canvasWrapper.getBoundingClientRect()
+      const rootStyle = window.getComputedStyle(root)
+      const scale = root.offsetWidth ? rootRect.width / root.offsetWidth || 1 : 1
+      const paddingLeft = parseFloat(rootStyle.paddingLeft) || 0
+      const paddingRight = parseFloat(rootStyle.paddingRight) || 0
+      const paddingTop = parseFloat(rootStyle.paddingTop) || 0
+      const borderLeft = parseFloat(rootStyle.borderLeftWidth) || 0
+      const borderTop = parseFloat(rootStyle.borderTopWidth) || 0
+      const left = (wrapperRect.left - rootRect.left) / scale - borderLeft - paddingLeft + root.scrollLeft
+      const top = (wrapperRect.top - rootRect.top) / scale - borderTop - paddingTop + root.scrollTop
+
+      data._activeDebugEnv = getDefaultDebugEnv(data, config)
+      config.getOnDebug()(true)
+      component.events.emit('debugTarget', {
+        type: 'page',
+        pageIndex: path,
+        title: canvasTitle,
+        filename: page.getAttribute('data-zone-filename'),
+        showType: page.getAttribute('data-zone-show-type'),
+        style: { width: page.offsetWidth },
+        rootStyle: {
+          width: Math.max(root.clientWidth - paddingLeft - paddingRight, left + canvasWrapper.offsetWidth),
+          height: 'fit-content',
+          paddingLeft: left,
+          paddingTop: top,
+        },
+      })
+    }
+
     return (
-      <div
-        ref={containerRef} 
-        data-zone-type='page'
-        data-zone-kind='page'
-        data-desn-page={path}
-        data-canvas-tag={isDesign() && fallbackParams ? `page:${fallbackParams.filename}:${fallbackParams.widgetName}` : undefined}
-        data-zone-filename={isDesign() ? fallbackParams?.filename : undefined}
-        data-widget-name={isDesign() ? fallbackParams?.widgetName : undefined}
-        data-zone-title={(isDesign() && getCanvasTitle(fallbackParams)) || commonLang.page}
-        {...(breakpoint ? {
-          ['data-zone-show-type']: breakpoint.id,
-        } : {})}
-        style={{
-          width: 'fit-content',
-          height: visible ? 'fit-content' : lastHeight ?? canvasHeight,
-          ...style,
-          ...(breakpoint ? {
-            ...(breakpoint.width != null ? { width: breakpoint.width } : {}),
-            ...(breakpoint.height != null ? { height: breakpoint.height } : {}),
-          } : {}),
-          transform: 'scale(1)',
-          ...env._debugTarget?.style,
-          ...theme?.vars?.reduce((pre, cur) => {
-            pre[cur.propertyName] = cur.value;
-            return pre;
-          }, {}),
-          ...envCssVariables,
-          containerType: 'inline-size',
-        }}
+      <CanvasWrapper
+        showCanvasToolbar={showCanvasToolbar}
+        title={canvasTitle}
+        debugging={debugging}
+        onDebug={isDesign() || debugging ? onDebug : undefined}
       >
-        <div data-container style={{ width: '100%', height: '100%', position: 'relative', transform: 'translate(0)' }}>
-          {visible && container && (
-            <Wrapper container={containerRef.current!.querySelector('[data-container]')!}>
-              <PageContext.Provider value={container}>
-                {children}
-              </PageContext.Provider>
-            </Wrapper>
-          )}
+        <div
+          ref={containerRef}
+          data-zone-type='page'
+          data-zone-kind='page'
+          data-desn-page={path}
+          data-canvas-tag={isDesign() && fallbackParams ? `page:${fallbackParams.filename}:${fallbackParams.widgetName}` : undefined}
+          data-zone-filename={isDesign() ? fallbackParams?.filename : undefined}
+          data-widget-name={isDesign() ? fallbackParams?.widgetName : undefined}
+          data-zone-title={canvasTitle}
+          {...(breakpoint ? {
+            ['data-zone-show-type']: breakpoint.id,
+          } : {})}
+          style={{
+            width: 'fit-content',
+            height: visible ? 'fit-content' : lastHeight ?? canvasHeight,
+            ...style,
+            ...(breakpoint ? {
+              ...(breakpoint.width != null ? { width: breakpoint.width } : {}),
+              ...(breakpoint.height != null ? { height: breakpoint.height } : {}),
+            } : {}),
+            transform: 'scale(1)',
+            ...env._debugTarget?.style,
+            ...theme?.vars?.reduce((pre, cur) => {
+              pre[cur.propertyName] = cur.value;
+              return pre;
+            }, {}),
+            ...envCssVariables,
+            containerType: 'inline-size',
+          }}
+        >
+          <div data-container style={{ width: '100%', height: '100%', position: 'relative', transform: 'translate(0)' }}>
+            {visible && container && (
+              <Wrapper container={containerRef.current!.querySelector('[data-container]')!}>
+                <PageContext.Provider value={container}>
+                  {children}
+                </PageContext.Provider>
+              </Wrapper>
+            )}
+          </div>
         </div>
-      </div>
+      </CanvasWrapper>
     )
   }
 
@@ -1096,6 +1162,8 @@ if (frontendMode === 'prototype') {
         const { visible } = useCanvasVisibility(containerRef, true);
         useElementResizeObserver(containerRef);
         const [container, setContainer] = useState<HTMLDivElement | null>(null);
+        const [resolvedTitle, setResolvedTitle] = useState<string>();
+        const canvasTitle = resolvedTitle || getCanvasTitle(params) || commonLang.popup
         const [style, setStyle] = useState<React.CSSProperties>({
           width: canvasWidth,
           height: canvasHeight
@@ -1140,7 +1208,8 @@ if (frontendMode === 'prototype') {
               }
               const title = getCanvasTitle({ filename: params.filename, widgetName })
               if (title) {
-                containerRef.current.setAttribute("data-zone-title", title)
+                // containerRef.current.setAttribute("data-zone-title", title)
+                setResolvedTitle(title)
               }
 
               const container = containerRef.current?.querySelector(`[data-widget-name="${widgetName}"]`)
@@ -1187,7 +1256,8 @@ if (frontendMode === 'prototype') {
                 if (!title && files?.jsx) {
                   const fallbackTitle = getCanvasTitle({ filename: params.filename, widgetName }, files.jsx)
                   if (fallbackTitle) {
-                    containerRef.current.setAttribute("data-zone-title", fallbackTitle)
+                    // containerRef.current.setAttribute("data-zone-title", fallbackTitle)
+                    setResolvedTitle(fallbackTitle)
                   }
                 }
               }
@@ -1200,34 +1270,35 @@ if (frontendMode === 'prototype') {
         }, [container, visible])
 
         return (
-          <div
-            ref={containerRef}
-            data-zone-type="page"
-            data-zone-kind="popup"
-            data-desn-page={popupCanvasPath}
-            data-canvas-tag={`popup:${params.filename}:${params.widgetName}`}
-            data-zone-filename={params.filename}
-            data-zone-title={getCanvasTitle(params) || commonLang.popup}
-            data-widget-name={params.widgetName}
-            className={css.popupContainer}
-            {...(breakpoint ? {
-              ['data-zone-show-type']: breakpoint.id,
-            } : {})}
-            style={{
-              ...style,
-              ...(breakpoint ? {
-                ...(breakpoint.width != null ? { width: breakpoint.width } : {}),
-                ...(breakpoint.height != null ? { height: breakpoint.height } : {}),
-              } : {}),
-              display: 'inline-block',
-              transform: 'scale(1)',
-              ...theme?.vars?.reduce((pre, cur) => {
-                pre[cur.propertyName] = cur.value;
-                return pre;
-              }, {}),
-              ...envCssVariables,
-              containerType: 'inline-size',
-            }}>
+          <CanvasWrapper showCanvasToolbar={showCanvasToolbar} title={canvasTitle}>
+            <div
+              ref={containerRef}
+              data-zone-type="page"
+              data-zone-kind="popup"
+              data-desn-page={popupCanvasPath}
+              data-canvas-tag={`popup:${params.filename}:${params.widgetName}`}
+              data-zone-filename={params.filename}
+              data-zone-title={canvasTitle}
+              data-widget-name={params.widgetName}
+              className={css.popupContainer}
+              {...(breakpoint ? {
+                ['data-zone-show-type']: breakpoint.id,
+              } : {})}
+              style={{
+                ...style,
+                ...(breakpoint ? {
+                  ...(breakpoint.width != null ? { width: breakpoint.width } : {}),
+                  ...(breakpoint.height != null ? { height: breakpoint.height } : {}),
+                } : {}),
+                display: 'inline-block',
+                transform: 'scale(1)',
+                ...theme?.vars?.reduce((pre, cur) => {
+                  pre[cur.propertyName] = cur.value;
+                  return pre;
+                }, {}),
+                ...envCssVariables,
+                containerType: 'inline-size',
+              }}>
               <div data-container style={{ width: '100%', height: '100%', overflow: 'auto', position: 'relative', ...popupStyle }}>
                 {visible && container && (
                   <Wrapper container={containerRef.current!.querySelector('[data-container]')!}>
@@ -1245,7 +1316,8 @@ if (frontendMode === 'prototype') {
                   </Wrapper>
                 )}
               </div>
-          </div>
+            </div>
+          </CanvasWrapper>
         );
       } else {
         const pageContext = useContext(PageContext);
