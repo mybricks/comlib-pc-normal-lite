@@ -174,6 +174,9 @@ export class CanvasContext {
     this.activeManifests.clear();
     this.selectManifests();
     for (const id of Object.keys(this.data.components)) this.getComponentData(id);
+    params.listen?.((type, eventParams) => {
+      console.log('监听变化', type, eventParams);
+    });
   }
 
   setComponentDataSource(data: CanvasData, apiSet?: LoadParams['apiSet']): void {

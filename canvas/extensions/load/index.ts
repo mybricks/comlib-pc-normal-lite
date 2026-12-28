@@ -33,6 +33,7 @@ export interface LoadParams {
   }
   lock: (...args: any) => any
   unlock: (...args: any) => any
+  listen?: (callback: (type: string, params: unknown) => void) => void;
 }
 
 /** 迁移旧存档，保留组件数据对象的引用；新结构优先。 */
