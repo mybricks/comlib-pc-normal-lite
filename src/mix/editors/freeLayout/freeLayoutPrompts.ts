@@ -194,6 +194,7 @@ export function prepareFreeLayoutPrompts(
   measure: (box: HTMLElement, parent: HTMLElement) => Box,
   getSourceNode: (box: HTMLElement) => Node | undefined,
   files: ReadonlyArray<{ path: string; content: string }>,
+  protectedBoxes?: ReadonlySet<HTMLElement>,
 ) {
   const instances = new Map<string, CapturedElement[]>()
   const sourceKey = ({
@@ -300,6 +301,7 @@ export function prepareFreeLayoutPrompts(
     const dynamic = !!matching && matching.length > 1
     // 所有共享源码的实例都不能参与本地补偿或兄弟节点重排。
     if (dynamic) deferred.add(node.box)
+    if (protectedBoxes?.has(node.box)) return []
     if (!hasFreeLayoutMovement(node)) return []
 
     const finalBox = inCanvas(node.box)

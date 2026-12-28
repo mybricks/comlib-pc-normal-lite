@@ -658,6 +658,18 @@ export const patchSingleElementInlineStyle = (
     const val = stringifyStyleValue(value)
     const shorthand = getBoxShorthand(key)
     const shorthandInfo = shorthand && styleInfo?.[shorthand]
+    // 不把原本就是 0 的默认内边距写成新的内联声明；非零改零仍需覆盖。
+    if (
+      /^padding(?:Top|Right|Bottom|Left)$/.test(key) &&
+      /^0(?:px)?$/.test(val) &&
+      !styleInfo?.[key] && !shorthandInfo
+    ) {
+      const cssProp = convertCamelToHyphen(key)
+      if (
+        !targetEle.style.getPropertyValue(cssProp) &&
+        targetEle.ownerDocument.defaultView?.getComputedStyle(targetEle).getPropertyValue(cssProp) === '0px'
+      ) return
+    }
     if (!styleInfo?.[key] && shorthand && shorthandInfo?.kind === 'static' &&
       shorthandInfo.valueStart != null && shorthandInfo.valueEnd != null) {
       const initial = targetEle.style.getPropertyValue(shorthand)
@@ -929,7 +941,8 @@ export default function createSetStyleHandler(
   }, 500)
 
   function handler(ctx: any, params: any) {
-    if (params.mode === 'wireframe') {
+    if (params.mode === 'wireframe' || params.ele?.closest?.('[data-ui-design-content]')) {
+      // 自由画布的绝对定位只用于预览，提交时按原布局换序并计算相对偏移。
       handleWireframeStyle(ctx, params)
       return
     }

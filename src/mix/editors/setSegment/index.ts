@@ -5,7 +5,7 @@ import type { Context } from '../../context/next'
 import globalContext from '../../global-context'
 import { undoRedoManager } from '../undoRedo'
 import { getChangedFileNames } from '../visualEditSession'
-import commitFreeEdit from './freeEdit'
+import commitFreeEdit, { applyFreeEditSession } from './freeEdit'
 import insert from './insert'
 import duplicate from './duplicate'
 import wireframe from './wireframe.md'
@@ -52,7 +52,12 @@ export default function ({ context }: SetSegmentProps) {
 
       if (update?.mode === 'freeEdit') {
         try {
-          await commitFreeEdit(context, update.freeEditChanges)
+          // 引擎只传 mode；源码变更由当前自由画布在提交时采集。
+          const submission = update.freeEditChanges
+            ? commitFreeEdit(context, update.freeEditChanges)
+            : applyFreeEditSession(context)
+          if (!submission) throw new Error('找不到当前自由编辑画布，请重新进入后再提交')
+          await submission
           return true
         } catch (error) {
           globalContext.connectToAIRef.disabledHandler?.message(

@@ -1,6 +1,9 @@
 import type { FreeEditChanges } from '../setSegment/freeEdit'
 import type { FileSnapshot } from '../undoRedo'
-import { readFreeLayoutStyle } from './freeLayoutOffsets'
+import {
+  getExternalAbsoluteDescendants,
+  readFreeLayoutStyle,
+} from './freeLayoutOffsets'
 import {
   prepareFreeLayoutPrompts,
   readFreeLayoutLocation,
@@ -61,6 +64,7 @@ export function createFreeLayoutEdit(
           parentBox,
           originalParentBounds: bounds(parentBox, parentBox),
           before: bounds(box, parentBox),
+          beforeInCanvas: bounds(box, content),
         },
       ]
     })
@@ -86,7 +90,18 @@ export function createFreeLayoutEdit(
 
   function capturePositions() {
     const bounds = measure()
-    const byFile = new Map<string, FreeLayoutPosition[]>()
+    const byFile = new Map<string, {
+      positions: FreeLayoutPosition[]
+      protectedMoves: FreeLayoutPosition[][]
+    }>()
+    const filePositions = (path: string) => {
+      let entry = byFile.get(path)
+      if (!entry) {
+        entry = { positions: [], protectedMoves: [] }
+        byFile.set(path, entry)
+      }
+      return entry
+    }
     let skipped = 0
     const nodes = baseline
       .filter(
@@ -94,31 +109,114 @@ export function createFreeLayoutEdit(
           content.contains(box) && content.contains(parentBox),
       )
       .map(node => ({ ...node, after: bounds(node.box, node.parentBox) }))
-    const { deferred, prompt } = prepareFreeLayoutPrompts(
-      content,
-      nodes,
-      bounds,
-      getSourceNode,
-      originalFiles,
-    )
-    nodes.forEach(({ box, element, location, parentBox, before, after }) => {
-      if (deferred.has(box)) return
-      const moved = hasFreeLayoutMovement({ before, after })
-      if (!location) {
-        if (moved) skipped++
-        return
-      }
-      const positions = byFile.get(location.path) ?? []
+    const byElement = new Map(nodes.map(node => [node.element, node]))
+    type CapturedNode = (typeof nodes)[number]
+    function toPosition({
+      element,
+      location,
+      parentBox,
+      before,
+      after,
+    }: CapturedNode) {
+      if (!location) return
       const css = element.ownerDocument.defaultView?.getComputedStyle(element)
-      positions.push({
+      return {
         ...location,
         before,
         after,
         parent: parentBox,
         transform: css?.transform ?? '',
         style: css && readFreeLayoutStyle(element, css),
+      }
+    }
+
+    const protectedBoxes = new Set<HTMLElement>()
+    const sharedBoxes = new Set<HTMLElement>()
+    const protectedGroups = nodes.flatMap(node => {
+      if (!hasFreeLayoutMovement(node)) return []
+      const css = node.element.ownerDocument.defaultView?.getComputedStyle(node.element)
+      if (css?.position !== 'static') return []
+      const descendants = getExternalAbsoluteDescendants(node.element)
+      if (!descendants.length) return []
+
+      const boxes = [node.box]
+      const members: FreeLayoutPosition[] = []
+      const parent = toPosition(node)
+      const path = node.location?.path
+      let safe = !!parent && node.box.parentElement === node.parentBox
+      if (parent) members.push(parent)
+      descendants.forEach(({ child, anchor }) => {
+        const captured = byElement.get(child)
+        if (!captured || !anchor) {
+          safe = false
+          return
+        }
+        boxes.push(captured.box)
+        if (captured.box.parentElement !== captured.parentBox) {
+          safe = false
+          return
+        }
+        // 定位祖先可能没被画成独立图层，取第一个可测量的祖先来消除其整体位移。
+        let anchorNode = byElement.get(anchor)
+        for (
+          let ancestor = anchor.parentElement;
+          ancestor && !anchorNode;
+          ancestor = ancestor.parentElement
+        ) {
+          anchorNode = byElement.get(ancestor)
+        }
+        // 定位基准本身也被独立编辑时，不让这个分支依赖另一笔写回是否成功。
+        if (anchorNode && hasFreeLayoutMovement(anchorNode)) {
+          safe = false
+          return
+        }
+        const before = {
+          ...captured.beforeInCanvas,
+          x: captured.beforeInCanvas.x - (anchorNode?.beforeInCanvas.x ?? 0),
+          y: captured.beforeInCanvas.y - (anchorNode?.beforeInCanvas.y ?? 0),
+        }
+        const after = bounds(captured.box, anchorNode?.box ?? content)
+        if (!hasFreeLayoutMovement({ before, after })) return
+        const member = toPosition({ ...captured, before, after })
+        if (!member || captured.location?.path !== path) {
+          safe = false
+          return
+        }
+        members.push(member)
       })
-      byFile.set(location.path, positions)
+      boxes.forEach(box => {
+        if (protectedBoxes.has(box)) sharedBoxes.add(box)
+        protectedBoxes.add(box)
+      })
+      return [{ boxes, members, path, safe }]
+    })
+    const { deferred, prompt } = prepareFreeLayoutPrompts(
+      content,
+      nodes,
+      bounds,
+      getSourceNode,
+      originalFiles,
+      protectedBoxes,
+    )
+    protectedGroups.forEach(({ boxes, members, path, safe }) => {
+      if (
+        !path ||
+        !safe ||
+        boxes.some(box => sharedBoxes.has(box) || deferred.has(box))
+      ) {
+        skipped++
+        return
+      }
+      filePositions(path).protectedMoves.push(members)
+    })
+    nodes.forEach(node => {
+      if (deferred.has(node.box) || protectedBoxes.has(node.box)) return
+      if (!node.location) {
+        if (hasFreeLayoutMovement(node)) skipped++
+        return
+      }
+      const position = toPosition(node)
+      if (position) filePositions(node.location.path).positions.push(position)
     })
     return { byFile, skipped, prompt }
   }
@@ -150,11 +248,11 @@ export function createFreeLayoutEdit(
     const positionsAtExit = exitPositions ?? capturePositions()
     let { skipped } = positionsAtExit
     const changed: FreeEditChanges['changed'] = []
-    positionsAtExit.byFile.forEach((positions, path) => {
-      if (!positions.some(hasFreeLayoutMovement)) return
+    positionsAtExit.byFile.forEach(({ positions, protectedMoves }, path) => {
+      if (!protectedMoves.length && !positions.some(hasFreeLayoutMovement)) return
       const file = originalFiles.find(item => item.path === path)
       if (!file) throw new Error(`找不到源码 ${path}，请重新进入自由编辑`)
-      const result = rewriteFreeLayoutSource(file.content, positions)
+      const result = rewriteFreeLayoutSource(file.content, positions, protectedMoves)
       skipped += result.skipped
       if (result.source !== file.content) {
         changed.push({

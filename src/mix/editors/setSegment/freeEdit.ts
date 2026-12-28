@@ -11,13 +11,50 @@ export interface FreeEditChanges {
 
 type FreeEditContext = VisualCommitContext & Pick<Context, 'updateFile'>
 const pending = new WeakSet<FreeEditContext>()
+const sessions = new WeakMap<FreeEditContext, {
+  content: HTMLElement
+  component: FreeEditContext['component']
+  apply: () => Promise<void>
+}>()
 const normalizePath = (path: string) => path.replace(/^\.?\//, '')
+
+export function registerFreeEditSession(
+  context: FreeEditContext,
+  content: HTMLElement,
+  apply: () => Promise<void>,
+) {
+  const session = { content, component: context.component, apply }
+  sessions.set(context, session)
+  return () => {
+    if (sessions.get(context) === session) sessions.delete(context)
+  }
+}
+
+export function applyFreeEditSession(context: FreeEditContext) {
+  const session = sessions.get(context)
+  if (!session?.content.isConnected || session.component !== context.component) {
+    console.warn('[freeEdit] 未找到可提交的画布', {
+      registered: !!session,
+      connected: !!session?.content.isConnected,
+      sameComponent: !!session && session.component === context.component,
+    })
+    return
+  }
+  return session.apply()
+}
 
 export default async function commitFreeEdit(
   context: FreeEditContext,
   changes?: FreeEditChanges,
   component: FreeEditContext['component'] | null = context.component,
 ) {
+  console.info('[freeEdit] 提交', {
+    hasChanges: changes !== undefined,
+    files: changes?.changed.map(({ path }) => path) ?? [],
+    skipped: changes?.skipped ?? 0,
+    needsAI: !!changes?.prompt,
+    sameComponent: !!component && context.component === component,
+  })
   if (pending.has(context)) throw new Error('自由编辑正在提交')
   const assertCanEdit = () => {
     if (!component || context.component !== component) throw new Error('当前设计器已切换')
@@ -35,7 +72,8 @@ export default async function commitFreeEdit(
     return { file, content }
   }).filter(({ file, content }) => file.content !== content)
   const request = changes?.prompt?.trim()
-  if ((request || undoRedoManager.getBranchAIRequests().length) && !globalContext.canSendToAgent)
+  const needsAI = !!request || undoRedoManager.getBranchAIRequests().length > 0
+  if (needsAI && !globalContext.canSendToAgent)
     throw new Error('AI 编辑暂不可用，请稍后重试')
   const hadBranch = !!undoRedoManager.getBranchInitialFiles()
   let added = false
@@ -43,16 +81,17 @@ export default async function commitFreeEdit(
   pending.add(context)
   try {
     if (updates.length) {
-      // 和普通编辑一样先写入分支，提交时再重编译、保存版本和记录主撤销栈。
+      // 普通提交由主栈命令热更新；混合 AI 提交暂不进入主栈，JSX 需要在这里刷新。
+      const skipRuntimeUpdate = (path: string) => !needsAI || !/\.[jt]sx$/i.test(path)
       undoRedoManager.executeBranch({
         execute() {
           updates.forEach(({ file, content }) => context.updateFile({
-            fileName: file.path, content, noUpdateFileSystem: true,
+            fileName: file.path, content, noUpdateFileSystem: skipRuntimeUpdate(file.path),
           }))
         },
         undo() {
           updates.forEach(({ file }) => context.updateFile({
-            fileName: file.path, content: file.content, noUpdateFileSystem: true, updateSource: 'undo',
+            fileName: file.path, content: file.content, noUpdateFileSystem: skipRuntimeUpdate(file.path), updateSource: 'undo',
           }))
         },
       })

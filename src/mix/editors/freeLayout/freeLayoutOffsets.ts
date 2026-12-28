@@ -17,6 +17,17 @@ export type FreeLayoutStyle = {
   blockInFlow: boolean
   values: Partial<Record<OffsetProperty, string>>
   canUseRelativePosition?: () => boolean
+  canUseTransform?: () => boolean
+}
+
+export function getExternalAbsoluteDescendants(element: Element) {
+  const view = element.ownerDocument.defaultView
+  if (!view) return []
+  return Array.from(element.querySelectorAll('*')).flatMap(child => {
+    if (view.getComputedStyle(child).position !== 'absolute') return []
+    const anchor = (child as HTMLElement).offsetParent
+    return anchor && element.contains(anchor) ? [] : [{ child, anchor }]
+  })
 }
 
 export function readFreeLayoutStyle(
@@ -45,6 +56,9 @@ export function readFreeLayoutStyle(
     else if (property === 'translate' && style.translate)
       values[property] = style.translate
   })
+  let externalAbsolute: ReturnType<typeof getExternalAbsoluteDescendants> | undefined
+  const hasExternalAbsolute = () =>
+    (externalAbsolute ??= getExternalAbsoluteDescendants(element)).length > 0
   return {
     position: style.position,
     blockInFlow:
@@ -52,14 +66,17 @@ export function readFreeLayoutStyle(
     parentDisplay,
     values,
     canUseRelativePosition: () =>
+      element.isConnected && !!view && !hasExternalAbsolute(),
+    canUseTransform: () =>
       element.isConnected &&
       !!view &&
-      Array.from(element.querySelectorAll('*')).every(child => {
-        if (view.getComputedStyle(child).position !== 'absolute') return true
-        // 保留原来以外部祖先为参照的绝对定位内容。
-        const anchor = (child as HTMLElement).offsetParent
-        return !!anchor && element.contains(anchor)
-      }),
+      !hasExternalAbsolute() &&
+      // 新增 transform 也会成为 fixed 后代的定位容器。
+      ((!!style.transform && style.transform !== 'none') ||
+        (!!style.translate && style.translate !== 'none') ||
+        !Array.from(element.querySelectorAll('*')).some(
+          child => view.getComputedStyle(child).position === 'fixed',
+        )),
   }
 }
 
@@ -106,6 +123,7 @@ export function planFreeLayoutOffsets(
   style: FreeLayoutStyle | undefined,
   x: number,
   y: number,
+  preserveAnchor = false,
 ) {
   const values = new Map<
     OffsetProperty,
@@ -161,6 +179,7 @@ export function planFreeLayoutOffsets(
   }
 
   function adjustTranslate(dx: number, dy: number) {
+    if (preserveAnchor) return false
     const translate = read('translate')
     if (typeof translate !== 'string' || translate === 'none') return false
     const parts = splitValues(translate)
@@ -177,10 +196,10 @@ export function planFreeLayoutOffsets(
   }
 
   const position = style?.position ?? inline.get('position')
+  const outOfFlow = position === 'absolute' || position === 'fixed'
   const flexOrGrid = /(?:^|[-\s])(?:flex|grid)(?:$|\s)/.test(
     style?.parentDisplay ?? '',
   )
-  if (!flexOrGrid && adjustTranslate(x, y)) return { changes, x: 0, y: 0 }
 
   // 逻辑属性和物理属性的映射取决于方向和书写模式，避免新增的物理属性被覆盖。
   const inlineKeys = Array.from(inline.keys())
@@ -191,7 +210,8 @@ export function planFreeLayoutOffsets(
     /^margin(?:Inline|Block)/.test(key),
   )
   const useRelativePosition =
-    flexOrGrid &&
+    !preserveAnchor &&
+    (flexOrGrid || style?.blockInFlow) &&
     position === 'static' &&
     !hasLogicalInsets &&
     (!inline.has('position') || inline.get('position') === 'static') &&
@@ -201,6 +221,15 @@ export function planFreeLayoutOffsets(
         (!values.has(side) && read(side) === undefined),
     ) &&
     style?.canUseRelativePosition?.()
+  if (
+    !outOfFlow &&
+    !flexOrGrid &&
+    !useRelativePosition &&
+    position !== 'relative' &&
+    adjustTranslate(x, y)
+  ) {
+    return { changes, x: 0, y: 0 }
+  }
   if (useRelativePosition) changes.set('position', 'relative')
   const positioned =
     useRelativePosition ||
@@ -238,7 +267,6 @@ export function planFreeLayoutOffsets(
       }
       // 相对定位的 auto 偏移从 0 起算，原来的布局占位保持不变。
       if (
-        flexOrGrid &&
         (position === 'relative' || useRelativePosition) &&
         !startRequired &&
         !endRequired
@@ -254,7 +282,7 @@ export function planFreeLayoutOffsets(
       style?.blockInFlow &&
       /^(block|flow-root)$/.test(style.parentDisplay)
     if (
-      (flexOrGrid || horizontalBlock) &&
+      (flexOrGrid || (!preserveAnchor && horizontalBlock)) &&
       !hasLogicalMargins &&
       position !== 'absolute' &&
       position !== 'fixed' &&
@@ -289,7 +317,7 @@ export function planFreeLayoutOffsets(
 
   const left = adjustAxis(x, 'left', 'right', 'marginLeft', 'marginRight')
   const top = adjustAxis(y, 'top', 'bottom', 'marginTop', 'marginBottom')
-  if (flexOrGrid && (left || top) && adjustTranslate(left, top)) {
+  if ((positioned || flexOrGrid) && (left || top) && adjustTranslate(left, top)) {
     return { changes, x: 0, y: 0 }
   }
   return { changes, x: left, y: top }

@@ -83,8 +83,10 @@ function reorderChildren(children: LayoutChild[]) {
   sorted.forEach((child, index) => {
     const box = child.position.after
     const middle = leading(box) + box[size] / 2
-    // 越过前一个元素超过半个自身尺寸才换序，允许两个盒子部分重叠。
-    while (index > 0 && leading(sorted[index - 1].position.after) > middle) {
+    while (index > 0) {
+      const previous = sorted[index - 1].position.after
+      // 按最终中心排序；只比较前一项的边缘会漏掉盒子部分重叠的换序。
+      if (leading(previous) + previous[size] / 2 <= middle + tolerance) break
       sorted[index] = sorted[index - 1]
       index--
     }
@@ -227,7 +229,11 @@ function positionEdits(
   x: number,
   y: number,
   position: FreeLayoutPosition,
+  preserveAnchor = false,
 ): SourceEdit[] | undefined {
+  // 某一轴只有测量误差时，不生成这条轴的定位声明。
+  if (Math.abs(x) <= tolerance) x = 0
+  if (Math.abs(y) <= tolerance) y = 0
   const { attributes, name, typeArguments } = node.openingElement
   const index = attributes.findIndex(
     attr =>
@@ -292,7 +298,13 @@ function positionEdits(
         literal(property.value),
       ]),
     )
-    const plan = planFreeLayoutOffsets(inline, position.style, x, y)
+    const plan = planFreeLayoutOffsets(
+      inline,
+      position.style,
+      x,
+      y,
+      preserveAnchor,
+    )
     x = plan.x
     y = plan.y
     plan.changes.forEach((value, key) => {
@@ -310,6 +322,10 @@ function positionEdits(
   }
 
   const needsTranslation = Math.abs(x) > tolerance || Math.abs(y) > tolerance
+  if (
+    needsTranslation &&
+    (preserveAnchor || position.style?.canUseTransform?.() === false)
+  ) return
   const existing = position.transform === 'none' ? '' : position.transform
   const declarations = () =>
     Array.from(added, ([key, value]) => `${key}: ${JSON.stringify(value)}`)
@@ -427,6 +443,7 @@ export function getFreeLayoutJSXRanges(source: string) {
 export function rewriteFreeLayoutSource(
   source: string,
   positions: FreeLayoutPosition[],
+  protectedMoves: FreeLayoutPosition[][] = [],
 ) {
   const ast = parseSource(source)
   const pending = new Set(positions.filter(hasFreeLayoutMovement))
@@ -441,6 +458,13 @@ export function rewriteFreeLayoutSource(
     after: SourceRange[]
   }> = []
   let edits: SourceEdit[] = []
+  let skippedProtected = 0
+  const protectedRanges = new Map<string, t.JSXElement | undefined>()
+  protectedMoves.forEach(group =>
+    group.forEach(({ start, end }) => {
+      protectedRanges.set(rangeKey(start, end), undefined)
+    }),
+  )
 
   t.traverseFast(ast, node => {
     if (t.isJSXElement(node) || t.isJSXFragment(node)) {
@@ -488,6 +512,8 @@ export function rewriteFreeLayoutSource(
         const position = t.isJSXElement(element)
           ? locations.get(rangeKey(element.start, element.end))
           : undefined
+        // 原本脱离文档流的节点不占布局槽，移动只写定位，不参与兄弟节点换序。
+        if (position?.style?.position === 'absolute' || position?.style?.position === 'fixed') return
         if (
           !t.isJSXElement(element) ||
           !position ||
@@ -510,7 +536,9 @@ export function rewriteFreeLayoutSource(
       reorder()
     }
     if (!t.isJSXElement(node)) return
-    const position = locations.get(rangeKey(node.start, node.end))
+    const key = rangeKey(node.start, node.end)
+    if (protectedRanges.has(key)) protectedRanges.set(key, node)
+    const position = locations.get(key)
     if (!position || !pending.has(position)) return
     const x = position.after.x - position.before.x
     const y = position.after.y - position.before.y
@@ -520,6 +548,29 @@ export function rewriteFreeLayoutSource(
       edits.push(...adjusted)
     }
     pending.delete(position)
+  })
+
+  // 父节点的 margin 和子节点原定位基准上的 inset 必须同时写入。
+  protectedMoves.forEach(group => {
+    const groupEdits: SourceEdit[] = []
+    const safe = group.every(position => {
+      const node = protectedRanges.get(rangeKey(position.start, position.end))
+      if (!node) return false
+      const { before, after } = position
+      const adjusted = positionEdits(
+        source,
+        node,
+        after.x - before.x,
+        after.y - before.y,
+        position,
+        true,
+      )
+      if (!adjusted) return false
+      groupEdits.push(...adjusted)
+      return true
+    })
+    if (safe) edits.push(...groupEdits)
+    else skippedProtected++
   })
 
   // 内层 JSX 的重排和样式修改先合并进原片段，再把片段放到新位置。
@@ -546,5 +597,5 @@ export function rewriteFreeLayoutSource(
 
   const updated = editSource(source, { start: 0, end: source.length }, edits)
   if (updated !== source) parseSource(updated)
-  return { source: updated, skipped: pending.size }
+  return { source: updated, skipped: pending.size + skippedProtected }
 }
