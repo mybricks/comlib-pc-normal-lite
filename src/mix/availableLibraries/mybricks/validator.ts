@@ -14,7 +14,6 @@ const VALID_NAMES = new Set([
   'useNavigate',
   'useParams',
   'logger',
-  'makeAutoObservable',
   '_collectDebugLogs',
   'PopupVisible',
   'useDesignToken',
