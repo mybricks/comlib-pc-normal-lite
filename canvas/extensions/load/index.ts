@@ -59,7 +59,7 @@ export function migrateCanvasData(data: Partial<CanvasData>): CanvasData {
 }
 
 export default async function(params: LoadParams) {
-  console.log("@load:start")
+  console.log("@load:start", params)
   const lingstyleSkills = typeof window !== 'undefined'
     ? (window as Window & { LINGSTYLE_SKILLS?: ExtensionSkill[] }).LINGSTYLE_SKILLS
     : undefined;

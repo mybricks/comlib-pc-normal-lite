@@ -4,6 +4,7 @@ import { getExtensionNode } from '../../global/extension-nodes'
 import canvasContext from '../../global/canvasContext'
 import globalContext from '../../../src/mix/global-context'
 import { isCanvasManifest } from '../../global/source-path'
+import { getCanvasSandboxContext } from '../../global/sandbox'
 import { randomUUID } from '../../../src/mix/utils/uuid'
 import { getCanvasDomChipTitle } from '../../global/sandbox/dom-chip-info'
 import Markdown from '../../components/markdown'
@@ -23,6 +24,13 @@ export default function BasicRuntime(props: any) {
         const directory = manifest?.fileName.slice(0, -'canvas.yaml'.length)
         const file = files.find(file => file.fileName === directory + path)
         return file ? decodeURIComponent(file.source) : undefined
+      },
+      write(path: string, content: string) {
+        const files = canvasContext.getComponentData(props.id)?.files ?? []
+        const manifest = files.find(file => isCanvasManifest(file.fileName))
+        if (!manifest) throw new Error('当前节点目录尚未初始化。')
+        const directory = manifest.fileName.slice(0, -'canvas.yaml'.length)
+        getCanvasSandboxContext().updateFile({ fileName: directory + path, content })
       },
       watch(_path: string, update: () => void) {
         let cancelFileChange: (() => void) | undefined
