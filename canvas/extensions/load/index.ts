@@ -11,7 +11,7 @@ export { createCallSkillFuncsTool, toSkillFile } from './skill-plugin';
 export interface CanvasData {
   /** 项目完整文件系统，source 使用 URI 编码，路径相对项目根目录。 */
   files: Array<{ fileName: string; source: string; [key: string]: any }>;
-  /** key：组件 ID；集中保存归属、组件自身数据和双向连接。 */
+  /** key：组件 ID；集中保存归属和双向连接。 */
   components: Record<string, ComponentRecord>;
   /** 响应式对象允许按需扩展其他字段。 */
   [key: string]: any;
@@ -36,16 +36,14 @@ export interface LoadParams {
   listen?: (callback: (type: string, params: unknown) => void) => void;
 }
 
-/** 迁移旧存档，保留组件数据对象的引用；新结构优先。 */
+/** 迁移旧存档中的画布关联和连接，清理历史组件数据缓存。 */
 export function migrateCanvasData(data: Partial<CanvasData>): CanvasData {
   data.files ??= [];
   data.components ??= {};
   const legacyCanvasIds = data.componentCanvasIds ?? {};
-  const legacyData = data.componentDataSources ?? {};
-  for (const id of new Set([...Object.keys(legacyCanvasIds), ...Object.keys(legacyData)])) {
+  for (const id of Object.keys(legacyCanvasIds)) {
     data.components[id] ??= {
       canvasId: legacyCanvasIds[id],
-      data: legacyData[id],
       inputs: [],
       outputs: [],
     };
@@ -53,6 +51,7 @@ export function migrateCanvasData(data: Partial<CanvasData>): CanvasData {
   delete data.componentCanvasIds;
   delete data.componentDataSources;
   for (const component of Object.values(data.components)) {
+    delete (component as ComponentRecord & { data?: unknown }).data;
     component.inputs ??= [];
     component.outputs ??= [];
   }

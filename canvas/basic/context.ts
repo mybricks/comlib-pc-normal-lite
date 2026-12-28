@@ -1,4 +1,4 @@
-import { getComponentContext, getComponentProps } from '../global/component-context'
+import { getComponentContext } from '../global/component-context'
 import canvasContext from '../global/canvasContext'
 
 export function getBasicContext(props: any) {
@@ -13,5 +13,3 @@ export function getBasicContext(props: any) {
     },
   })
 }
-
-export { getComponentProps as getBasicProps }

@@ -13,19 +13,5 @@ export function getComponentContext(props: any, options?: ContextOptions): Conte
     }, false)
     canvasContext.setComponentContext(props.id, context)
   }
-  if (!canvasContext.getComponentData(props.id)) {
-    canvasContext.setComponentData(props.id, props.data ?? {})
-  }
-  const data = canvasContext.getComponentData(props.id)
-  data._errors ??= []
   return context
-}
-
-export function getComponentProps(props: any) {
-  return {
-    ...props,
-    get data() {
-      return canvasContext.getComponentData(props.id)
-    },
-  }
 }

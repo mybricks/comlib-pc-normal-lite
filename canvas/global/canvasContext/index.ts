@@ -29,7 +29,7 @@ export class CanvasContext {
 
   private ensureComponentRecord(componentId: string): ComponentRecord {
     return this.data.components[componentId] ??= {
-      data: undefined, inputs: [], outputs: [],
+      inputs: [], outputs: [],
     };
   }
 
@@ -173,7 +173,6 @@ export class CanvasContext {
     this.creationErrors.clear();
     this.activeManifests.clear();
     this.selectManifests();
-    for (const id of Object.keys(this.data.components)) this.getComponentData(id);
     params.listen?.((type, eventParams) => {
       console.log('监听变化', type, eventParams);
     });
@@ -205,9 +204,6 @@ export class CanvasContext {
         const { comId } = this.apiSet.createSlot(slot);
         if (typeof comId !== 'string' || !comId) throw new Error('createSlot 未返回有效的 comId。');
         this.ensureComponentRecord(comId).canvasId = manifest.id;
-        // createSlot 可能同步初始化组件，保留初始化期间写入的组件数据。
-        this.ensureComponentRecord(comId).data ??= { _errors: [] };
-        this.getComponentData(comId);
       } catch (error) {
         this.creationErrors.set(file.fileName, { source: file.source, message: String(error) });
       } finally {
@@ -219,42 +215,6 @@ export class CanvasContext {
   /** 读取项目完整文件系统，不依赖组件 context 初始化。 */
   getSourceFiles(): ReturnType<Context['getSourceFiles']> {
     return this.data.files;
-  }
-
-  getComponentData(componentId: string): any {
-    const data = this.data.components[componentId]?.data;
-    if (data && !Object.getOwnPropertyDescriptor(data, 'files')?.get) {
-      Object.defineProperty(data, 'files', {
-        enumerable: false,
-        configurable: true,
-        get: () => {
-          const files = this.data.files.filter(file => this.ownsFile(componentId, file.fileName));
-          return new Proxy(files, {
-            set: (target, key, value) => {
-              Reflect.set(target, key, value);
-              this.replaceComponentFiles(componentId, target);
-              return true;
-            },
-            get: (target, key, receiver) => {
-              if (['push', 'pop', 'shift', 'unshift', 'splice', 'sort', 'reverse'].includes(String(key))) {
-                return (...args: any[]) => {
-                  const result = (Reflect.get(Array.prototype, key) as Function).apply(target, args);
-                  this.replaceComponentFiles(componentId, target);
-                  return result;
-                };
-              }
-              return Reflect.get(target, key, receiver);
-            },
-          });
-        },
-        set: files => this.replaceComponentFiles(componentId, files),
-      });
-    }
-    return data;
-  }
-
-  setComponentData(componentId: string, data: any): void {
-    this.ensureComponentRecord(componentId).data = data;
   }
 
   /** 清单解析失败不影响文件持久化。 */
@@ -294,22 +254,6 @@ export class CanvasContext {
         return [{ file: file.fileName, message: String(error), type: 'validate' as const }];
       }
     });
-  }
-
-  private ownsFile(componentId: string, path: string): boolean {
-    const id = this.getCanvasId(path);
-    return !!id && this.data.components[componentId]?.canvasId === id
-      && this.isActiveFile(path)
-      && !this.getFileDiagnostics().some(error => error.file === this.activeManifests.get(id));
-  }
-
-  private replaceComponentFiles(componentId: string, files: CanvasData['files']): void {
-    if (files.some(file => !this.ownsFile(componentId, file.fileName))) {
-      throw new Error('组件只能修改所属画布目录的文件。');
-    }
-    const owned = new Set(this.data.files.filter(file => this.ownsFile(componentId, file.fileName)));
-    this.data.files.splice(0, this.data.files.length,
-      ...this.data.files.filter(file => !owned.has(file)), ...files);
   }
 
   /** 读取画布当前生效的清单路径。 */

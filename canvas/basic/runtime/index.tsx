@@ -1,5 +1,5 @@
 import React, { useMemo } from 'react'
-import { getBasicContext, getBasicProps } from '../context'
+import { getBasicContext } from '../context'
 import { getExtensionNode } from '../../global/extension-nodes'
 import canvasContext from '../../global/canvasContext'
 import globalContext from '../../../src/mix/global-context'
@@ -19,14 +19,14 @@ export default function BasicRuntime(props: any) {
     components,
     files: {
       read(path: string) {
-        const files = canvasContext.getComponentData(props.id)?.files ?? []
+        const files = context.component!.params.data.files
         const manifest = files.find(file => isCanvasManifest(file.fileName))
         const directory = manifest?.fileName.slice(0, -'canvas.yaml'.length)
         const file = files.find(file => file.fileName === directory + path)
         return file ? decodeURIComponent(file.source) : undefined
       },
       write(path: string, content: string) {
-        const files = canvasContext.getComponentData(props.id)?.files ?? []
+        const files = context.component!.params.data.files
         const manifest = files.find(file => isCanvasManifest(file.fileName))
         if (!manifest) throw new Error('当前节点目录尚未初始化。')
         const directory = manifest.fileName.slice(0, -'canvas.yaml'.length)
@@ -95,7 +95,7 @@ export default function BasicRuntime(props: any) {
       maxHeight: 'unset'
     } : {}}>
       <div className={styles.content}>
-        <Runtime sdk={sdk} runtimeProps={getBasicProps(props)} context={context} />
+        <Runtime sdk={sdk} runtimeProps={props} context={context} />
       </div>
     </div>
   ) : null
