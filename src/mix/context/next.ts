@@ -262,11 +262,11 @@ export class Context {
         const notifyFileName = targetFileName || fileName
         const notifyChangedValue = transformNewFormatForNotifyChanged(selectedData, notifyFileName)
 
-        console.log('[mybricks][non-local-iframe] initial audit graph sync', {
-          graphFileName: fileName,
-          filename: notifyFileName,
-          value: notifyChangedValue,
-        })
+        // console.log('[mybricks][non-local-iframe] initial audit graph sync', {
+        //   graphFileName: fileName,
+        //   filename: notifyFileName,
+        //   value: notifyChangedValue,
+        // })
         this.audit.set({
           tsx: notifyFileName,
           jsDocMap,
@@ -582,12 +582,12 @@ export class Context {
           {
             const graphDir = getMybricksGraphDir(configDirName)
             const isGraphFile = isMybricksGraphFile(fileName, configDirName)
-            console.log('[mybricks][non-local-iframe] audit graph routing', {
-              fileName,
-              configDirName,
-              graphDir,
-              isGraphFile,
-            })
+            // console.log('[mybricks][non-local-iframe] audit graph routing', {
+            //   fileName,
+            //   configDirName,
+            //   graphDir,
+            //   isGraphFile,
+            // })
             if (isGraphFile) {
             try {
               const graph = parseMybricksGraph(content)
@@ -624,13 +624,13 @@ export class Context {
                 const file = files.find((f) => f.fileName === fileName);
                 fileSystem.update(fileName, { ...file, filename: fileName })
               }
-              console.log('[mybricks][non-local-iframe] notifyChanged', {
-                filename: notifyFileName,
-                changeType: 'update',
-                value: notifyChangedValue,
-                graphFileName: fileName,
-                targetFileName,
-              })
+              // console.log('[mybricks][non-local-iframe] notifyChanged', {
+              //   filename: notifyFileName,
+              //   changeType: 'update',
+              //   value: notifyChangedValue,
+              //   graphFileName: fileName,
+              //   targetFileName,
+              // })
               this.notifyChanged(notifyFileName, 'update', notifyChangedValue)
             } catch (e: any) {
               updateFileContent({

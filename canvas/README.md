@@ -21,7 +21,7 @@ type: 画布类型
 
 只有 `<一级目录>/canvas.yaml` 定义画布；嵌套的同名文件按普通文件处理。清单中的 `id` 通过 `components[comId].canvasId` 关联组件。节点直接持有文件数据，文件随归属变化在节点与 `unassignedFiles` 之间移动。
 
-清单无效或同 ID 关联多个组件时仍保存文件，通过 `canvasContext.getFileDiagnostics()` 报告诊断。组件尚未注册时，待分发文件暂存于 `unassignedFiles`，注册时转移到节点并在 Context 就绪后编译。创建接口只传 `type`、`comNS`、`title`，同步初始化时暂缓生成默认清单，等 `createSlot` 返回 `comId` 后建立归属。
+清单无效或同 ID 关联多个组件时仍保存文件，通过 `canvasContext.getFileDiagnostics()` 报告诊断。组件尚未注册时，待分发文件暂存于 `unassignedFiles`，注册时转移到节点并在 Context 就绪后编译。创建接口只传 `type`、`comNS`、`title`，同步初始化时暂缓生成默认清单，等 `nodeCreate` 返回 `comId` 后建立归属。
 
 多个目录的清单可以使用相同 ID，并复用同一个宿主组件。最后写入的有效清单所在目录转移到节点，原目录转回 `unassignedFiles`。普通源码写入不会切换目录。同批更新先处理全部源码及清单，再确定归属。重新加载时优先使用节点自身的清单确定生效目录。
 
@@ -29,7 +29,7 @@ type: 画布类型
 
 删除最后一份清单时删除宿主组件及连接，将剩余源码转回 `unassignedFiles`。如果还有相同 ID 的有效清单则复用组件并切换目录。宿主主动删除组件时清理该 ID 对应的目录文件。清单存在但无效时报告诊断，保留组件以便修复。
 
-手动添加节点时直接在节点 `data.files` 中生成 `untitled-{comId}/canvas.yaml`。AI 创建清单时按清单 `type` 查找扩展节点并调用 `apiSet.createSlot`，标题取清单 `title`，缺省为“未命名”。创建失败保留无归属文件并报告诊断，重新写入清单可以重试。
+手动添加节点时直接在节点 `data.files` 中生成 `untitled-{comId}/canvas.yaml`。AI 创建清单时按清单 `type` 查找扩展节点并调用 `apiSet.nodeCreate`，标题取清单 `title`，缺省为“未命名”。创建失败保留无归属文件并报告诊断，重新写入清单可以重试。
 
 加载旧项目时将顶层 `files` 迁移到 `unassignedFiles`，节点注册后再按清单归属转移，保存后使用新格式。
 

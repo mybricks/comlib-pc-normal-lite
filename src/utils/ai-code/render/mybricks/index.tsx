@@ -1071,7 +1071,6 @@ if (frontendMode === 'prototype') {
 
         useEffect(() => {
           if (app.state === 'runtime') {
-            console.log('app.status === "runtime"')
             mixContext.component?.actions.loaded?.()
           }
         }, [app.state])

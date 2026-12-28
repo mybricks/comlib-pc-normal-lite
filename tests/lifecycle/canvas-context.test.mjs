@@ -376,7 +376,7 @@ test('统一文件系统独立写入、组件视图回写、序列化和清单�
   assert.equal(registry.getFileDiagnostics().length, 1)
 })
 
-test('load 注入 createSlot，清单创建后关联组件并分发，同批文件顺序无关', () => {
+test('load 注入 nodeCreate，清单创建后关联组件并分发，同批文件顺序无关', () => {
   const source = name => resolve(projectRoot, name)
   const load = createSourceLoader(new Map([
     [source('canvas/global/sandbox/index.ts'), () => ({ registerSandbox() {} })],
@@ -387,7 +387,7 @@ test('load 注入 createSlot，清单创建后关联组件并分发，同批文�
   const data = {}
   const creations = [], writes = []
   const apiSet = {
-    createSlot(slot) {
+    nodeCreate(slot) {
       creations.push(slot)
       const comId = `component-${creations.length}`
       // 宿主可能在返回 comId 前同步初始化组件。
@@ -398,7 +398,7 @@ test('load 注入 createSlot，清单创建后关联组件并分发，同批文�
       })
       return { comId }
     },
-    deleteSlot() { assert.fail('创建清单不应删除组件') },
+    nodeDelete() { assert.fail('创建清单不应删除组件') },
   }
   initialize({ data, apiSet })
   const router = new CanvasSourceFiles()
@@ -430,12 +430,12 @@ test('无效清单和创建失败保留文件，修正或重试后创建；失�
   const data = {}, slots = []
   let fail = true
   initialize({ data, apiSet: {
-    createSlot(slot) {
+    nodeCreate(slot) {
       slots.push(slot)
       if (fail) throw new Error('创建失败')
       return { comId: 'new-component' }
     },
-    deleteSlot() {},
+    nodeDelete() {},
   } })
   const router = new CanvasSourceFiles()
   const write = content => router.updateSourceFiles([{ fileName: 'new/canvas.yaml', content, language: 'write' }])

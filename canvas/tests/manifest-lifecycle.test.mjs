@@ -17,8 +17,8 @@ function setup(path) {
   }
   const deleted = [], created = []
   registry.setComponentDataSource(data, {
-    deleteSlot({ comId }) { deleted.push(comId); registry.deleteComponent(comId) },
-    createSlot(slot) { created.push(slot); return { comId: 'new' } },
+    nodeDelete({ comId }) { deleted.push(comId); registry.deleteComponent(comId) },
+    nodeCreate(slot) { created.push(slot); return { comId: 'new' } },
   })
   const nodeData = { files: [], _errors: [] }
   registry.ensureComponentCanvas('u_abc12', 'app.prototype', nodeData)

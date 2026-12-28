@@ -23,11 +23,11 @@ export interface LoadParams {
   skills?: ExtensionSkill[];
   apiSet: {
     /** title 可以从 canvas.yaml 的 title 取。 */
-    createSlot: (params: { type: string; comNS: string; title: string }) => { comId: string }
+    nodeCreate: (params: { type: string; comNS: string; title: string }) => { comId: string }
     /**
      * 删除组件
      */
-    deleteSlot: (params: {
+    nodeDelete: (params: {
       comId: string
     }) => void
   }

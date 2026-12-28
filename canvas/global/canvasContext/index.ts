@@ -159,10 +159,10 @@ export class CanvasContext {
       for (const [comId, id] of Object.entries(this.data.components)) {
         if (id.canvasId !== canvasId) continue;
         if (!this.apiSet) continue;
-        // 宿主可能同步回调 deleteSlot，不能让它连带删除保留的源码。
+        // 宿主可能同步回调 nodeDelete，不能让它连带删除保留的源码。
         this.removingComponents.add(comId);
         try {
-          this.apiSet.deleteSlot({ comId });
+          this.apiSet.nodeDelete({ comId });
           const data = this.nodeData.get(comId);
           if (data) {
             this.data.unassignedFiles.push(...data.files);
@@ -231,8 +231,8 @@ export class CanvasContext {
         const extension = getExtensionNode(manifest.type);
         if (!extension) throw new Error(`不支持的画布类型：${String(manifest.type)}`);
         const slot = { type: extension.type, comNS: BASIC_COM_NS, title };
-        const { comId } = this.apiSet.createSlot(slot);
-        if (typeof comId !== 'string' || !comId) throw new Error('createSlot 未返回有效的 comId。');
+        const { comId } = this.apiSet.nodeCreate(slot);
+        if (typeof comId !== 'string' || !comId) throw new Error('nodeCreate 未返回有效的 comId。');
         this.ensureComponentRecord(comId).canvasId = manifest.id;
         this.reconcileFileOwnership();
       } catch (error) {
@@ -347,7 +347,7 @@ export class CanvasContext {
     return Array.from(this.componentContexts.entries());
   }
 
-  /** 注册实际节点数据；同步 createSlot 回调期间暂缓生成默认清单。 */
+  /** 注册实际节点数据；同步 nodeCreate 回调期间暂缓生成默认清单。 */
   ensureComponentCanvas(componentId: string, canvasType: string, data: { files: CanvasData['unassignedFiles']; _errors: any[] }): void {
     data.files ??= [];
     data._errors ??= [];

@@ -102,16 +102,16 @@ test('存档往返重建双向连接，修复重复、悬空和过时的反向�
   assert.deepEqual(restored.components.b.inputs, [{ comId: 'a', pinId: 'out' }])
 })
 
-test('清单删除同时清除其他组件上的连接，createSlot 同步初始化保留数据', () => {
+test('清单删除同时清除其他组件上的连接，nodeCreate 同步初始化保留数据', () => {
   let registry
   const ownData = { initialized: true, files: [], _errors: [] }
   const result = setup({ unassignedFiles: [], components: {} }, {
-    createSlot(slot) {
+    nodeCreate(slot) {
       assert.deepEqual(Object.keys(slot).sort(), ['comNS', 'title', 'type'])
       registry.ensureComponentCanvas('a', 'app.prototype', ownData)
       return { comId: 'a' }
     },
-    deleteSlot({ comId }) { registry.deleteComponent(comId) },
+    nodeDelete({ comId }) { registry.deleteComponent(comId) },
   })
   registry = result.registry
   result.data.unassignedFiles.push({ fileName: 'page/canvas.yaml', source: encodeURIComponent('id: canvas-a\ntype: app.prototype') })
@@ -130,7 +130,7 @@ test('清单删除同时清除其他组件上的连接，createSlot 同步初始
 
 test('延迟注册组件时，文件仍可展示并在注册后转移', () => {
   const { registry, data } = setup({ unassignedFiles: [], components: {} }, {
-    createSlot() { return { comId: 'a' } },
+    nodeCreate() { return { comId: 'a' } },
   })
   data.unassignedFiles.push({ fileName: 'page/canvas.yaml', source: encodeURIComponent('id: canvas-a\ntype: app.prototype') })
   registry.selectManifests()
