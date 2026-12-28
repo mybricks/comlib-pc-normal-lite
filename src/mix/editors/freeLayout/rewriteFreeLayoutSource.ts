@@ -20,6 +20,7 @@ export type FreeLayoutPosition = {
   parent: Element
   transform: string
   style?: FreeLayoutStyle
+  listOrdinal?: { value: number; explicit: boolean; size: number }
 }
 
 type LayoutChild = {
@@ -518,6 +519,23 @@ export function rewriteFreeLayoutSource(
         const canReorder =
           result &&
           result.every(({ node, position, origin }) => {
+            const ordinal = position.listOrdinal
+            // 局部序列换序会让后面的隐式编号受到最后一个 value 的影响。
+            if (ordinal && ordinal.size !== result.length) return false
+            if (ordinal && !ordinal.explicit) {
+              const { name, attributes } = node.openingElement
+              // 已有动态 value 或 spread 时，无法保证写入不会覆盖原值。
+              if (
+                !t.isJSXIdentifier(name, { name: 'li' }) ||
+                attributes.some(attr =>
+                  t.isJSXSpreadAttribute(attr) ||
+                  (t.isJSXAttribute(attr) && t.isJSXIdentifier(attr.name, { name: 'value' })),
+                )
+              ) return false
+              const at = (attributes[attributes.length - 1] ?? name).end
+              if (at == null) return false
+              offsets.push({ start: at, end: at, text: ` value={${ordinal.value}}` })
+            }
             const { after } = position
             if (!hasFreeLayoutMovement({ before: origin, after })) return true
             const adjusted = positionEdits(

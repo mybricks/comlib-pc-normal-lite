@@ -1,4 +1,5 @@
 import createWireframeStyleHandler from './createWireframeStyleHandler'
+import { notifyExtractionDrag } from '../../freeLayout/freeLayoutExtraction'
 import { calculate, compare } from 'specificity';
 import config from '../../../context/config'
 import type { StyleContextProps } from '../context'
@@ -931,6 +932,7 @@ export default function createSetStyleHandler(
   function handler(ctx: any, params: any) {
     if (params.mode === 'wireframe' || params.ele?.closest?.('[data-ui-design-content]')) {
       // 自由画布的绝对定位只用于预览，提交时按原布局换序并计算相对偏移。
+      notifyExtractionDrag(params.ele, params.state)
       handleWireframeStyle(ctx, params)
       return
     }

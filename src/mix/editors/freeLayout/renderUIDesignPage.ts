@@ -1,3 +1,5 @@
+import { readFreeLayoutListOrdinals } from './freeLayoutList'
+
 /**
  * 将引擎给出的源选区转换为可自由拖拽的元素，放入 containerEle。
  * 返回内容节点、编辑器可选用的源节点查询和组件转换，以及卸载方法。
@@ -451,7 +453,7 @@ export function renderUIDesignPage(
     const scale = scaleOf(root, page)
     const scrollers = expand ? findScrollers(root, page, scale) : []
     const range = root.ownerDocument.createRange()
-    const listOrdinals = new WeakMap<Element, number>()
+    const listOrdinals = new WeakMap<Element, Map<Element, number>>()
     const editableAncestors = new WeakSet<Element>()
     root.querySelectorAll('[data-loc]').forEach(element => {
       for (
@@ -473,24 +475,12 @@ export function renderUIDesignPage(
     function listOrdinal(item: HTMLElement) {
       const parent = item.parentElement
       if (!parent) return 1
-      if (!listOrdinals.has(item)) {
-        const items = Array.from(parent.children).filter(child =>
-          getComputedStyle(child).display.includes('list-item'),
-        )
-        const ordered = parent.tagName === 'OL'
-        const reversed = ordered && parent.hasAttribute('reversed')
-        let ordinal =
-          listNumber(ordered ? parent.getAttribute('start') : null) ??
-          (reversed ? items.length : 1)
-        items.forEach(child => {
-          if (child.tagName === 'LI') {
-            ordinal = listNumber(child.getAttribute('value')) ?? ordinal
-          }
-          listOrdinals.set(child, ordinal)
-          ordinal += reversed ? -1 : 1
-        })
+      let ordinals = listOrdinals.get(parent)
+      if (!ordinals) {
+        ordinals = readFreeLayoutListOrdinals(parent)
+        listOrdinals.set(parent, ordinals)
       }
-      return listOrdinals.get(item) ?? 1
+      return ordinals.get(item) ?? 1
     }
 
     function listMarker(
@@ -959,11 +949,6 @@ export function renderUIDesignPage(
         ),
       )
     return rect.height / scale
-  }
-
-  function listNumber(value: string | null) {
-    const match = /^\s*[+-]?\d+/.exec(value ?? '')
-    if (match && Number.isSafeInteger(Number(match[0]))) return Number(match[0])
   }
 
   function copyStyle(

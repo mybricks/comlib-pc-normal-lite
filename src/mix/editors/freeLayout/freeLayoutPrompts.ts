@@ -1,4 +1,6 @@
 import { roundFreeLayoutOffset } from './freeLayoutOffsets'
+import type { FreeLayoutDrop } from './freeLayoutExtraction'
+import { isFreeLayoutListItem, readFreeLayoutListOrdinals } from './freeLayoutList'
 import {
   getFreeLayoutJSXRanges,
   hasFreeLayoutMovement,
@@ -195,6 +197,7 @@ export function prepareFreeLayoutPrompts(
   getSourceNode: (box: HTMLElement) => Node | undefined,
   files: ReadonlyArray<{ path: string; content: string }>,
   protectedBoxes?: ReadonlySet<HTMLElement>,
+  extractionDrops?: ReadonlyMap<HTMLElement, FreeLayoutDrop | null>,
 ) {
   const instances = new Map<string, CapturedElement[]>()
   const sourceKey = ({
@@ -218,6 +221,7 @@ export function prepareFreeLayoutPrompts(
     rootSource?.nodeType === 1 ? (rootSource as Element) : undefined
   const rootLocation = rootElement && readFreeLayoutLocation(rootElement)
   const byBox = new Map(nodes.map(node => [node.box, node]))
+  const byElement = new Map(nodes.map(node => [node.element, node]))
 
   function ownsLocation(node: CapturedElement) {
     if (!node.location) return false
@@ -294,6 +298,68 @@ export function prepareFreeLayoutPrompts(
       : name
   }
 
+  const requestedLists = new Set<Element>()
+  function describeListChange(node: CapturedElement) {
+    const list = node.element.parentElement!
+    if (requestedLists.has(list)) return []
+    requestedLists.add(list)
+    const file = node.location?.path
+    const listBox =
+      byElement.get(list)?.box ?? (list === rootElement ? content : undefined)
+    const ordinals = readFreeLayoutListOrdinals(list)
+    const layout = list.ownerDocument.defaultView?.getComputedStyle(list)
+    const direction = layout?.display.includes('flex') ? layout.flexDirection : ''
+    const axis = direction.startsWith('row') ? 'x' : 'y'
+    const reverse =
+      axis === 'x'
+        ? direction.endsWith('reverse') !== (layout?.direction === 'rtl')
+        : direction === 'column-reverse'
+    const size = axis === 'x' ? 'width' : 'height'
+    const entries = Array.from(list.children).flatMap((element, index) => {
+      const peer = byElement.get(element)
+      if (!peer || !ordinals.has(element) || protectedBoxes?.has(peer.box)) return []
+      deferred.add(peer.box)
+      return [{
+        label: elementLabel(element, peer.box),
+        key: brief(
+          element.getAttribute('data-row-key') ??
+          element.getAttribute('data-key') ??
+          element.id,
+        ),
+        point: listBox ? measure(peer.box, listBox) : inCanvas(peer.box),
+        index,
+        ordinal: list.localName === 'ol' ? ordinals.get(element) : undefined,
+      }]
+    })
+    const final = [...entries].sort((a, b) => {
+      const delta = a.point[axis] + a.point[size] / 2 - b.point[axis] - b.point[size] / 2
+      return Math.abs(delta) <= 0.5 ? a.index - b.index : reverse ? -delta : delta
+    })
+    const reordered = final.some((entry, index) => entry !== entries[index])
+    const details = final.map(({ label, key, point, index, ordinal }) =>
+      `${label}（原第 ${index + 1} 项${key ? `，key=${JSON.stringify(key)}` : ''}${ordinal === undefined ? '' : `，保留原编号值 ${ordinal}`}；x=${roundFreeLayoutOffset(point.x)}px、y=${roundFreeLayoutOffset(point.y)}px）`,
+    ).join(' → ')
+    const parent = listBox
+      ? describeParent(listBox, file)
+      : sourceReference(list, node.parentBox, readFreeLayoutLocation(list), file)
+    const placement = reordered
+      ? '按下列顺序实际调整列表数据或 JSX 子项，不要只用 CSS 偏移模拟换序。先换序，再按需要补偿位置，让未移动项也留在给定位置。'
+      : '列表顺序未变，保留现有数据和 JSX 顺序，仅调整移动项的位置。'
+    const markers = list.localName === 'ol'
+      ? '保留各项标出的原编号值；换序会改变默认编号时，用原生 li 的 value 保留编号（包括受影响的其他项），不改 start、reversed 或编号样式。'
+      : '保留原圆点或自定义列表标记。'
+    return [{
+      file,
+      text: [
+        `在原${parent}内实现拖动后的列表顺序和位置。`,
+        placement,
+        `每项坐标相对${listBox ? '列表' : '画布'}左上角：${details}。`,
+        `保留原 <${list.localName}> 与 <li>、list-style 和 ::marker，不要移出列表或用普通文字模拟标记。`,
+        markers,
+      ].join(''),
+    }]
+  }
+
   const changes = nodes.flatMap(node => {
     const matching = node.location
       ? instances.get(sourceKey(node.location))
@@ -303,17 +369,31 @@ export function prepareFreeLayoutPrompts(
     if (dynamic) deferred.add(node.box)
     if (protectedBoxes?.has(node.box)) return []
     if (!hasFreeLayoutMovement(node)) return []
+    const listItem = isFreeLayoutListItem(node.element)
+    if (listItem && dynamic) return describeListChange(node)
 
     const finalBox = inCanvas(node.box)
+    const extracted = extractionDrops?.has(node.box)
+    const drop = extractionDrops?.get(node.box)
     const reparent =
-      intersection(node.before, node.originalParentBounds) > 0 &&
-      intersection(finalBox, inCanvas(node.parentBox)) === 0
+      !listItem &&
+      (extracted
+        ? !!drop
+        : intersection(node.before, node.originalParentBounds) > 0 &&
+          intersection(finalBox, inCanvas(node.parentBox)) === 0)
     if (!reparent && !dynamic) return []
 
     deferred.add(node.box)
     const stillInCanvas = intersection(finalBox, inCanvas(content)) > 0
     let target = hasAuthoredParent(node.parentBox) ? node.parentBox : undefined
-    if (reparent) {
+    if (reparent && drop) {
+      if (!hasAuthoredParent(drop.target)) return []
+      if (drop.anchor) {
+        const anchor = byBox.get(drop.anchor)
+        if (!anchor || !ownsLocation(anchor) || !hasSourceLocation(anchor.location)) return []
+      }
+      target = drop.target
+    } else if (reparent) {
       const candidate = nodes
         .filter(
           other =>
@@ -372,8 +452,10 @@ export function prepareFreeLayoutPrompts(
         ownsLocation(other) &&
         hasSourceLocation(other.location),
     )
-    const placement =
-      target && describePlacement(finalBox, nearby, inCanvas, layout)
+    const anchor = reparent && drop?.anchor && byBox.get(drop.anchor)
+    const placement = anchor && drop?.placement
+      ? `放在${sourceReference(anchor.element, anchor.box, anchor.location, currentFile)}${drop.placement === 'before' ? '前' : '后'}。`
+      : target && describePlacement(finalBox, nearby, inCanvas, layout)
     const point = target ? measure(node.box, target) : finalBox
     const coordinates = `参考落点相对${target ? '目标父级' : '画布'}左上角为 x=${roundFreeLayoutOffset(point.x)}px、y=${roundFreeLayoutOffset(point.y)}px。`
     const unresolved =

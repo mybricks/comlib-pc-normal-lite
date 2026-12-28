@@ -4,6 +4,8 @@ import {
   getExternalAbsoluteDescendants,
   readFreeLayoutStyle,
 } from './freeLayoutOffsets'
+import { createFreeLayoutExtraction } from './freeLayoutExtraction'
+import { readFreeLayoutListOrdinals } from './freeLayoutList'
 import {
   prepareFreeLayoutPrompts,
   readFreeLayoutLocation,
@@ -22,6 +24,7 @@ export function createFreeLayoutEdit(
   originalFiles: FileSnapshot[],
   onDetach: () => void,
 ) {
+  let extraction: ReturnType<typeof createFreeLayoutExtraction>
   const measure = () => {
     const root = content.getBoundingClientRect()
     const scaleX =
@@ -31,11 +34,14 @@ export function createFreeLayoutEdit(
         ? root.height / content.offsetHeight
         : 1
     const origins = new Map<Element, DOMRect>()
+    const ratio = { x: scaleX, y: scaleY }
+    const readRect = (box: HTMLElement) =>
+      extraction?.rectOf(box, ratio) ?? box.getBoundingClientRect()
     return (box: HTMLElement, parent: HTMLElement) => {
-      const rect = box.getBoundingClientRect()
+      const rect = readRect(box)
       let origin = origins.get(parent)
       if (!origin) {
-        origin = parent.getBoundingClientRect()
+        origin = readRect(parent)
         origins.set(parent, origin)
       }
       return {
@@ -71,12 +77,26 @@ export function createFreeLayoutEdit(
   }
 
   let baseline = snapshot()
+  const source = getSourceNode(content)
+  // iframe 可能独立导航及替换整棵编辑树，仅在同文档画布提取。
+  if (
+    source?.ownerDocument === content.ownerDocument &&
+    source.nodeName !== 'IFRAME'
+  ) {
+    try {
+      extraction = createFreeLayoutExtraction(content, getSourceNode)
+    } catch (error) {
+      console.warn('[freeLayout] 跳过包装层提取', error)
+    }
+  }
   let disposed = false
   const observer = new MutationObserver(() => {
     if (!content.isConnected) {
       onDetach()
     } else if (baseline.every(({ box }) => !content.contains(box))) {
       // iframe load 可替换整棵编辑树。
+      extraction?.dispose()
+      extraction = undefined
       baseline = snapshot()
     }
   })
@@ -111,6 +131,7 @@ export function createFreeLayoutEdit(
       .map(node => ({ ...node, after: bounds(node.box, node.parentBox) }))
     const byElement = new Map(nodes.map(node => [node.element, node]))
     type CapturedNode = (typeof nodes)[number]
+    const listOrdinals = new Map<Element, Map<Element, number>>()
     function toPosition({
       element,
       location,
@@ -120,11 +141,25 @@ export function createFreeLayoutEdit(
     }: CapturedNode) {
       if (!location) return
       const css = element.ownerDocument.defaultView?.getComputedStyle(element)
+      let listOrdinal: FreeLayoutPosition['listOrdinal']
+      const list = element.parentElement
+      if (list?.localName === 'ol' && element.localName === 'li') {
+        let ordinals = listOrdinals.get(list)
+        if (!ordinals) {
+          ordinals = readFreeLayoutListOrdinals(list)
+          listOrdinals.set(list, ordinals)
+        }
+        const value = ordinals.get(element)
+        if (value !== undefined) {
+          listOrdinal = { value, explicit: element.hasAttribute('value'), size: ordinals.size }
+        }
+      }
       return {
         ...location,
         before,
         after,
         parent: parentBox,
+        listOrdinal,
         transform: css?.transform ?? '',
         style: css && readFreeLayoutStyle(element, css),
       }
@@ -197,6 +232,7 @@ export function createFreeLayoutEdit(
       getSourceNode,
       originalFiles,
       protectedBoxes,
+      extraction?.getDrops(),
     )
     protectedGroups.forEach(({ boxes, members, path, safe }) => {
       if (
@@ -270,6 +306,7 @@ export function createFreeLayoutEdit(
     dispose() {
       disposed = true
       observer.disconnect()
+      extraction?.dispose()
       editorRoot.removeEventListener('click', captureBeforeExit, true)
     },
   }
