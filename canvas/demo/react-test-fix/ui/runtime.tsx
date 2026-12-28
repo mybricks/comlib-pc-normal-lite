@@ -17,12 +17,12 @@ export default function SkillUI({ sdk }: { sdk: any }) {
 
   return (
     <div style={{ display: 'flex', gap: 8 }}>
-      <button type="button" onClick={() => sdk.sandToAgent({
+      <button type="button" onClick={() => sdk.sendToAgent({
         message: '请使用 react-test-fix 对触发节点的下游节点进行静态分析。',
       })}>
         静态分析
       </button>
-      <button type="button" disabled={!canFix} onClick={() => sdk.sandToAgent({
+      <button type="button" disabled={!canFix} onClick={() => sdk.sendToAgent({
         message: '请使用 react-test-fix 根据静态分析报告修复触发节点的下游节点。',
       })}>
         修复

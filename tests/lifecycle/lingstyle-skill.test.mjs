@@ -29,7 +29,7 @@ for (const extension of ['ts', 'tsx']) {
     const context = { component: { params: { data }, events, actions: { loaded() {} } } }
     const mybricks = { ...createMyBricks({ context, env: {}, logger: () => ({}) }), DataSource: class {} }
     const file = (filename, compiled, source = compiled) => ({ filename, compiled: encodeURIComponent(compiled), source: encodeURIComponent(source), jsDocMap: '' })
-    const runtime = label => file('ui/runtime.tsx', `exports.__esModule = true; const React = require('react'); exports.default = function({ sdk }) { const [report, setReport] = React.useState(() => sdk.files.read('report.md')); React.useEffect(() => sdk.files.watch('report.md', () => setReport(sdk.files.read('report.md'))), [sdk]); return React.createElement('button', { onClick: () => sdk.sandToAgent({message: 'run'}) }, '${label}:' + (report ?? 'missing')); }`)
+    const runtime = label => file('ui/runtime.tsx', `exports.__esModule = true; const React = require('react'); exports.default = function({ sdk }) { const [report, setReport] = React.useState(() => sdk.files.read('report.md')); React.useEffect(() => sdk.files.watch('report.md', () => setReport(sdk.files.read('report.md'))), [sdk]); return React.createElement('button', { onClick: () => sdk.sendToAgent({message: 'run'}) }, '${label}:' + (report ?? 'missing')); }`)
     const ui = title => file(`ui/index.${extension}`, `exports.__esModule = true; exports.default = { type: 'test', title: '${title}', runtime: require('./runtime').default };`)
     const root = createRoot(document.getElementById('root'))
     const errors = []

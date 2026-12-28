@@ -100,7 +100,7 @@ interface SDK {
     write(path: string, content: string): void
     watch(path: string, update: () => void): () => void
   }
-  sandToAgent(params: { message: string }): unknown
+  sendToAgent(params: { message: string }): unknown
 }
 ```
 
@@ -108,7 +108,7 @@ interface SDK {
 - `files.read(path)` 读取当前节点目录下的相对路径文件。文件不存在返回 `undefined`，空文件返回空字符串。
 - `files.write(path, content)` 写入当前节点目录下的相对路径文件，支持创建文件和覆盖已有文件，节点目录未初始化时抛出异常。
 - `files.watch(path, update)` 订阅文件变化，订阅时立即执行回调。回调中通过 read 获取最新内容，组件卸载或 SDK 变化时取消订阅。
-- `sandToAgent(params)` 发起 Agent 任务，附带触发节点以及直接连入、连出的节点引用。
+- `sendToAgent(params)` 发起 Agent 任务，附带触发节点以及直接连入、连出的节点引用。
 
 ### 示例
 
@@ -130,7 +130,7 @@ export default comRef(function TextStatisticsUI({ sdk }: { sdk: SDK }) {
 
   return (
     <div className={styles.container}>
-      <button type="button" onClick={() => sdk.sandToAgent({
+      <button type="button" onClick={() => sdk.sendToAgent({
         message: '请使用 text-statistics 统计触发节点的下游节点中的 Markdown 文件，并生成报告。',
       })}>
         统计文本

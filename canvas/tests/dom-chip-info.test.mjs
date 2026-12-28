@@ -55,7 +55,7 @@ test('canvas 注入通过 comId 查询当前关联；未命中保留默认描述
   }
 })
 
-test('sandToAgent 发送触发节点和目标节点的当前清单标题', async () => {
+test('sendToAgent 发送触发节点和目标节点的当前清单标题', async () => {
   const { default: React } = await import('react')
   const { renderToStaticMarkup } = await import('react-dom/server')
   const source = name => resolve(projectRoot, name)
@@ -94,12 +94,12 @@ test('sandToAgent 发送触发节点和目标节点的当前清单标题', async
     const Runtime = load(source('canvas/basic/runtime/index.tsx')).default
     renderToStaticMarkup(React.createElement(Runtime, { id: 'trigger', env: { slot: { type: 'test' } } }))
     assert.equal(sdk.components.Markdown, Markdown)
-    sdk.sandToAgent({ message: '执行任务' })
+    sdk.sendToAgent({ message: '执行任务' })
     assert.deepEqual(sent.meta.chips.map(chip => chip.label), ['触发画布', '目标画布'])
     for (const chip of sent.meta.chips) assert.ok(sent.message.includes(`[[chip:${chip.id}]]`))
     assert.deepEqual(sent.meta.chips.map(chip => chip.data.comId), ['trigger', 'target'])
     files[1].source = encodeURIComponent('id: target-canvas\ntitle: 新目标标题')
-    sdk.sandToAgent({ message: '执行任务' })
+    sdk.sendToAgent({ message: '执行任务' })
     assert.equal(sent.meta.chips[1].label, '新目标标题')
   } finally {
     globalThis.document = previousDocument

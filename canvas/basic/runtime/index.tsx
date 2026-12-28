@@ -49,7 +49,7 @@ export default function BasicRuntime(props: any) {
         }
       },
     },
-    sandToAgent(params: { message: string; [key: string]: any }, options?: Record<string, any>) {
+    sendToAgent(params: { message: string; [key: string]: any }, options?: Record<string, any>) {
       const root = document.getElementById('_mybricks-geo-webview_')?.shadowRoot
       const createChip = (comId: string) => {
         const ele = root?.getElementById(comId)

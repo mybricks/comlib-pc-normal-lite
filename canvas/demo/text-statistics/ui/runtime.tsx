@@ -7,7 +7,7 @@ interface SDK {
     read(path: string): string | undefined
     watch(path: string, update: () => void): () => void
   }
-  sandToAgent(params: { message: string }): unknown
+  sendToAgent(params: { message: string }): unknown
 }
 
 export default function TextStatisticsUI({ sdk }: { sdk: SDK }) {
@@ -22,7 +22,7 @@ export default function TextStatisticsUI({ sdk }: { sdk: SDK }) {
 
   return (
     <div style={{ padding: 12 }}>
-      <button type="button" onClick={() => sdk.sandToAgent({
+      <button type="button" onClick={() => sdk.sendToAgent({
         message: '请使用 text-statistics 统计触发节点的下游节点中的 Markdown 文件，并生成报告。',
       })}>
         统计文本

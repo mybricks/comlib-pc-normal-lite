@@ -31,7 +31,7 @@ test('画布 Agent 消息区分触发节点、上游和下游', t => {
   const connect = (from, to) => registry.createConnection({ from: { comId: from }, to: { comId: to } })
   const options = { openPanel: false }
   const existingChip = { id: 'existing' }
-  const send = () => sdk.sandToAgent({ message: '执行任务', meta: { chips: [existingChip], other: true } }, options)
+  const send = () => sdk.sendToAgent({ message: '执行任务', meta: { chips: [existingChip], other: true } }, options)
   const check = (index, upstream, downstream) => {
     const [{ message, meta }, sentOptions] = calls[index]
     const refs = Object.fromEntries(meta.chips.slice(1).map(chip => [chip.data.comId, `[[chip:${chip.id}]]`]))

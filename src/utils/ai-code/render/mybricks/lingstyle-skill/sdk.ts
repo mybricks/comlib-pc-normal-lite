@@ -11,7 +11,7 @@ export interface SkillSDK {
     write(path: string, content: string): void
     watch(path: string, update: () => void): () => void
   }
-  sandToAgent(params: { message: string }): unknown
+  sendToAgent(params: { message: string }): unknown
 }
 
 /** 设计器预览使用当前项目文件，正式画布节点可由宿主提供 SDK。 */
@@ -34,7 +34,7 @@ export function createSDK({ context }: CreateMyBricksProps): SkillSDK {
         return () => cancel?.()
       },
     },
-    sandToAgent(params) {
+    sendToAgent(params) {
       return globalContext.sendToAgent(params)
     },
   }
