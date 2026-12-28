@@ -14,6 +14,7 @@ const components = { Markdown }
 
 export default function BasicRuntime(props: any) {
   const context = getBasicContext(props)
+  console.log("runtime", context)
   const Runtime = getExtensionNode(props.env.slot.type)?.runtime
   const sdk = useMemo(() => ({
     components,

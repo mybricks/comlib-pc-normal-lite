@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo } from 'react'
+import React, { useEffect, useMemo, useState } from 'react'
 import LowcodeView from '../../../src/mix/lowcodeView'
 import canvasContext from '../../global/canvasContext'
 import globalContext from '../../../src/mix/global-context'
@@ -131,6 +131,8 @@ export default function CodeView(params: CodeViewParams) {
 function CodeViewPanel(params: CodeViewParams) {
 
   const services = useMemo(() => createCanvasLowcodeViewServices(), [])
+  const [, setSourceFilesVersion] = useState(0)
+  useEffect(() => canvasContext.onSourceFilesChange(() => setSourceFilesVersion(version => version + 1)), [])
 
   // codeview 的宿主将原 plugins 参数平铺传入。
   globalContext.plugins = params

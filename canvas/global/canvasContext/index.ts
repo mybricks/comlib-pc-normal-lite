@@ -29,6 +29,7 @@ export class CanvasContext {
   // 节点自身清单确定已持久化的生效目录，写入清单可切换目录。
   private readonly activeManifests = new Map<string, string>();
   private readonly writtenSelections = new Set<string>();
+  private readonly sourceFilesListeners = new Set<() => void>();
   private readonly directoryListeners = new Map<string, Set<() => void>>();
 
   private ensureComponentRecord(componentId: string): ComponentRecord {
@@ -86,6 +87,11 @@ export class CanvasContext {
     for (const to of component.outputs) this.deleteConnection({ from: { comId }, to });
     for (const from of component.inputs) this.deleteConnection({ from, to: { comId } });
     delete this.data.components[comId];
+  }
+
+  onSourceFilesChange(listener: () => void): () => void {
+    this.sourceFilesListeners.add(listener);
+    return () => { this.sourceFilesListeners.delete(listener); };
   }
 
   onDirectoryChange(componentId: string, listener: () => void): () => void {
@@ -205,6 +211,11 @@ export class CanvasContext {
     this.selectManifests();
     params.listen?.((type, eventParams) => {
       console.log('监听变化', type, eventParams);
+      if (this.loadParams !== params) return;
+      if (type === 'slotDelete') {
+        const comId = (eventParams as { comId?: unknown } | null)?.comId;
+        if (typeof comId === 'string' && comId) this.deleteComponent(comId);
+      }
     });
   }
 
@@ -313,11 +324,21 @@ export class CanvasContext {
   deleteComponent(componentId: string): void {
     if (this.removingComponents.has(componentId)) return;
     const canvasId = this.data.components[componentId]?.canvasId;
+    const node = this.nodeData.get(componentId);
+    const existed = !!this.data.components[componentId] || !!node || this.componentContexts.has(componentId);
+    const deletedPaths = new Set(node?.files.map(file => file.fileName));
     if (canvasId) {
-      const remaining = this.data.unassignedFiles.filter(file => this.getCanvasId(file.fileName) !== canvasId);
+      const activePath = this.activeManifests.get(canvasId);
+      const remaining = this.data.unassignedFiles.filter(file => {
+        const belongs = this.getCanvasId(file.fileName) === canvasId
+          || (activePath && file.fileName.startsWith(activePath.slice(0, -'canvas.yaml'.length)));
+        if (belongs) deletedPaths.add(file.fileName);
+        return !belongs;
+      });
       this.data.unassignedFiles.splice(0, this.data.unassignedFiles.length, ...remaining);
     }
     this.removeComponentRecord(componentId);
+    for (const path of deletedPaths) this.creationErrors.delete(path);
     this.componentContexts.delete(componentId);
     this.nodeData.delete(componentId);
     this.pendingRefresh.delete(componentId);
@@ -326,6 +347,7 @@ export class CanvasContext {
       this.activeManifests.delete(canvasId);
       this.writtenSelections.delete(canvasId);
     }
+    if (existed) this.sourceFilesListeners.forEach(listener => listener());
   }
 
   getComponentContextByCanvasId(canvasId: string): Context {
@@ -352,7 +374,9 @@ export class CanvasContext {
     data.files ??= [];
     data._errors ??= [];
     this.nodeData.set(componentId, data);
-    if (this.creatingManifests.size && !this.data.components[componentId]?.canvasId) return;
+    if (this.creatingManifests.size && !this.data.components[componentId]?.canvasId) {
+      return;
+    }
     const record = this.ensureComponentRecord(componentId);
     const manifest = data.files.find(file => isCanvasManifest(file.fileName));
     if (manifest) {

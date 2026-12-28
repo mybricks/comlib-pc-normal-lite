@@ -3,13 +3,13 @@ import assert from 'node:assert/strict'
 import { resolve } from 'node:path'
 import { createSourceLoader, projectRoot } from '../../tests/lifecycle/helpers/source-loader.mjs'
 
-function setup(data = { files: [], components: {} }, apiSet) {
+function setup(data = { files: [], components: {} }, apiSet, listen) {
   const load = createSourceLoader(new Map([
     [resolve(projectRoot, 'canvas/default-nodes/prototype/ui/runtime.tsx'), () => ({ default: () => null })],
     [resolve(projectRoot, 'canvas/global/sandbox/index.ts'), () => ({ registerSandbox() {} })],
   ]))
   const registry = load(resolve(projectRoot, 'canvas/global/canvasContext/index.ts')).default
-  load(resolve(projectRoot, 'canvas/extensions/load/index.ts')).default({ data, apiSet })
+  load(resolve(projectRoot, 'canvas/extensions/load/index.ts')).default({ data, apiSet, listen })
   return { registry, data, load }
 }
 const edge = (a, out, b, input) => ({ from: { comId: a, pinId: out }, to: { comId: b, pinId: input } })
@@ -154,4 +154,36 @@ test('手动添加节点直接初始化自身清单，根目录文件保持无�
   registry.reconcileFileOwnership()
   assert.equal(data.unassignedFiles.length, 1)
   assert.equal(ownData.files.length, 1)
+})
+
+
+test('slotDelete 监听清除组件、连接及所属文件，并通知源代码面板刷新', () => {
+  let emit
+  const { registry, data } = setup(undefined, undefined, listener => { emit = listener })
+  const removed = { files: [], _errors: [] }
+  const retained = { files: [], _errors: [] }
+  registry.ensureComponentCanvas('a', 'app.prototype', removed)
+  registry.ensureComponentCanvas('b', 'app.prototype', retained)
+  registry.setComponentContext('a', {})
+  registry.createConnection(edge('a', 'out', 'b', 'in'))
+  data.unassignedFiles.push(
+    { fileName: 'duplicate/canvas.yaml', source: encodeURIComponent('id: a') },
+    { fileName: 'duplicate/index.tsx', source: 'removed' },
+    { fileName: 'README.md', source: 'retained' },
+  )
+  const snapshots = []
+  const unsubscribe = registry.onSourceFilesChange(() => {
+    snapshots.push(registry.getSourceFiles().map(file => file.fileName))
+  })
+  emit('slotDelete', { comId: 'a' })
+  assert.equal(data.components.a, undefined)
+  assert.deepEqual(data.components.b.inputs, [])
+  assert.equal(registry.getComponentContext('a'), undefined)
+  assert.deepEqual(snapshots, [['untitled-b/canvas.yaml', 'README.md']])
+  assert.deepEqual(data.unassignedFiles.map(file => file.fileName), ['README.md'])
+  emit('slotDelete', { comId: 'a' })
+  assert.equal(snapshots.length, 1)
+  unsubscribe()
+  emit('slotDelete', { comId: 'b' })
+  assert.equal(snapshots.length, 1)
 })
