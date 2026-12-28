@@ -187,3 +187,62 @@ test('slotDelete 监听清除组件、连接及所属文件，并通知源代码
   emit('slotDelete', { comId: 'b' })
   assert.equal(snapshots.length, 1)
 })
+
+test('undo 复用宿主缓存 editors 对应的 context，恢复节点数据和聚合状态', async () => {
+  const source = name => resolve(projectRoot, name)
+  const load = createSourceLoader(new Map([
+    [source('canvas/default-nodes/prototype/ui/runtime.tsx'), () => ({ default: () => null })],
+    [source('src/mix/context/next.ts'), () => ({ Context: class {
+      component = null
+      events = { on() {} }
+    } })],
+    [source('src/mix/editors/index.tsx'), () => ({
+      createContextEditors: context => (props, actions) => {
+        context.component = { params: props, actions }
+        return { getContext: () => context }
+      },
+    })],
+  ]))
+  const registry = load(source('canvas/global/canvasContext/index.ts')).default
+  const getEditors = load(source('canvas/basic/editors/index.ts')).default
+  const getBasicContext = load(source('canvas/basic/context.ts')).getBasicContext
+  const deleteSlot = load(source('canvas/extensions/deleteSlot/index.ts')).default
+  const env = { slot: { type: 'app.prototype' } }
+  const props = { id: 'a', env, data: { files: [], _errors: [] } }
+  const actions = { notifyChanged() {} }
+  const editors = getEditors(props, actions)['[data-docs-type="web-page"]']
+  const original = editors.getContext()
+  assert.equal(getBasicContext(props), original)
+  const restoredData = JSON.parse(JSON.stringify(props.data))
+  const snapshots = []
+  registry.onSourceFilesChange(() => snapshots.push(registry.getSourceFiles()))
+  const cancelOldDirectory = registry.onDirectoryChange('a', () => assert.fail('deleted directory listener'))
+
+  deleteSlot({ comId: 'a' })
+  deleteSlot({ comId: 'a' })
+  assert.deepEqual(registry.getComponentContexts(), [])
+  assert.deepEqual(registry.getSourceFiles(), [])
+  assert.equal(snapshots.length, 1)
+
+  const restored = getBasicContext({ ...props, data: restoredData })
+  assert.equal(restored, original)
+  assert.equal(restored.component.actions, actions)
+  assert.equal(restored.component.params.data, restoredData)
+  assert.notEqual(props.data, restoredData)
+  assert.deepEqual(registry.getComponentContexts(), [['a', original]])
+  assert.deepEqual(registry.getSourceFiles(), restoredData.files)
+  let directoryChanges = 0
+  const cancelDirectory = registry.onDirectoryChange('a', () => directoryChanges++)
+  cancelOldDirectory()
+  registry.notifyDirectoryChange('a')
+  assert.equal(directoryChanges, 1)
+  cancelDirectory()
+  await Promise.resolve()
+  assert.equal(snapshots.length, 2)
+
+  deleteSlot({ comId: 'a' })
+  assert.equal(getBasicContext({ ...props, data: restoredData }), original)
+  deleteSlot({ comId: 'a' })
+  registry.setLoadParams({ data: { unassignedFiles: [], components: {} } })
+  assert.notEqual(getBasicContext({ ...props, data: restoredData }), original)
+})

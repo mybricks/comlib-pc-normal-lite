@@ -11,6 +11,8 @@ type CanvasLoadState = Partial<Omit<LoadParams, 'data'>> & { data: CanvasData };
 /** 画布共享上下文，管理各组件的 context。 */
 export class CanvasContext {
   private readonly componentContexts = new Map<string, Context>();
+  // 宿主 undo 会复用 editors，保留其闭包引用的 Context，直到画布重新加载。
+  private readonly deletedComponentContexts = new Map<string, Context>();
   private loadParams: CanvasLoadState = { data: { unassignedFiles: [], components: {} } };
 
   private get data(): CanvasData {
@@ -100,7 +102,9 @@ export class CanvasContext {
     this.directoryListeners.set(componentId, listeners);
     return () => {
       listeners.delete(listener);
-      if (!listeners.size) this.directoryListeners.delete(componentId);
+      if (!listeners.size && this.directoryListeners.get(componentId) === listeners) {
+        this.directoryListeners.delete(componentId);
+      }
     };
   }
 
@@ -175,7 +179,7 @@ export class CanvasContext {
             data.files.splice(0);
           }
           this.removeComponentRecord(comId);
-          this.componentContexts.delete(comId);
+          this.cacheDeletedComponentContext(comId);
           this.nodeData.delete(comId);
           this.pendingRefresh.delete(comId);
           this.directoryListeners.delete(comId);
@@ -196,6 +200,7 @@ export class CanvasContext {
     this.pendingRefresh.clear();
     this.nodeData.clear();
     this.componentContexts.clear();
+    this.deletedComponentContexts.clear();
     this.directoryListeners.clear();
     this.loadParams = params;
     this.data.unassignedFiles ??= [];
@@ -339,7 +344,7 @@ export class CanvasContext {
     }
     this.removeComponentRecord(componentId);
     for (const path of deletedPaths) this.creationErrors.delete(path);
-    this.componentContexts.delete(componentId);
+    this.cacheDeletedComponentContext(componentId);
     this.nodeData.delete(componentId);
     this.pendingRefresh.delete(componentId);
     this.directoryListeners.delete(componentId);
@@ -369,11 +374,27 @@ export class CanvasContext {
     return Array.from(this.componentContexts.entries());
   }
 
+  private cacheDeletedComponentContext(componentId: string): void {
+    const context = this.componentContexts.get(componentId);
+    if (!context) return;
+    this.deletedComponentContexts.set(componentId, context);
+    this.componentContexts.delete(componentId);
+  }
+
   /** 注册实际节点数据；同步 nodeCreate 回调期间暂缓生成默认清单。 */
   ensureComponentCanvas(componentId: string, canvasType: string, data: { files: CanvasData['unassignedFiles']; _errors: any[] }): void {
     data.files ??= [];
     data._errors ??= [];
     this.nodeData.set(componentId, data);
+    const deletedContext = this.deletedComponentContexts.get(componentId);
+    if (deletedContext) {
+      this.deletedComponentContexts.delete(componentId);
+      this.componentContexts.set(componentId, deletedContext);
+    }
+    const component = this.componentContexts.get(componentId)?.component;
+    if (component && component.params.data !== data) {
+      component.params = { ...component.params, data };
+    }
     if (this.creatingManifests.size && !this.data.components[componentId]?.canvasId) {
       return;
     }
@@ -397,6 +418,14 @@ export class CanvasContext {
     }
     this.selectManifests();
     this.reconcileFileOwnership();
+    if (deletedContext) {
+      // runtime 渲染中恢复节点，延后通知已挂载的源码面板。
+      queueMicrotask(() => {
+        if (this.componentContexts.get(componentId) === deletedContext) {
+          this.sourceFilesListeners.forEach(listener => listener());
+        }
+      });
+    }
   }
 
   /** 文件所在的实际持久化数组，缺少归属时使用无归属列表。 */
