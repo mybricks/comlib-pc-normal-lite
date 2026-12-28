@@ -18,6 +18,53 @@ export type FreeLayoutStyle = {
   values: Partial<Record<OffsetProperty, string>>
   canUseRelativePosition?: () => boolean
   canUseTransform?: () => boolean
+  canOmitRelativeInsets?: () => boolean
+  canOmitRelativePosition?: () => boolean
+}
+
+function hasPositioningRule(element: Element) {
+  const root = element.getRootNode() as Document | ShadowRoot
+  const sheets = new Set<CSSStyleSheet>()
+  function matches(rules: CSSRuleList): boolean {
+    return Array.from(rules).some(rule => {
+      if ('styleSheet' in rule && hasRule((rule as CSSImportRule).styleSheet))
+        return true
+      if ('selectorText' in rule && 'style' in rule) {
+        const { selectorText, style } = rule as CSSStyleRule
+        // 删除 style 时也要保留依赖该属性的 CSS 规则。
+        const usesStyleAttr = /\[\s*style\b/i.test(selectorText)
+        const setsPosition = Array.from(style).some(
+          key => /^(?:all|position|left|right|top|bottom|inset(?:-.+)?)$/.test(key),
+        )
+        if (usesStyleAttr || setsPosition) {
+          const selector = selectorText
+            .replace(/:(?:hover|active|focus-visible|focus-within|focus)\b/g, '')
+            .replace(/\[\s*style\b[^\]]*\]/gi, '')
+          try {
+            if (element.matches(selectorText) || element.matches(selector || '*'))
+              return true
+          } catch {
+            return true
+          }
+        }
+      }
+      return 'cssRules' in rule && matches((rule as CSSGroupingRule).cssRules)
+    })
+  }
+  function hasRule(sheet: CSSStyleSheet | null): boolean {
+    if (!sheet || sheets.has(sheet)) return false
+    sheets.add(sheet)
+    try {
+      return matches(sheet.cssRules)
+    } catch {
+      // 无法读取样式表时无法证明零值不会覆盖其他定位声明。
+      return true
+    }
+  }
+  return [
+    ...Array.from(root.styleSheets ?? []),
+    ...(root.adoptedStyleSheets ?? []),
+  ].some(hasRule)
 }
 
 export function getExternalAbsoluteDescendants(element: Element) {
@@ -59,6 +106,11 @@ export function readFreeLayoutStyle(
   let externalAbsolute: ReturnType<typeof getExternalAbsoluteDescendants> | undefined
   const hasExternalAbsolute = () =>
     (externalAbsolute ??= getExternalAbsoluteDescendants(element)).length > 0
+  const canOmitRelativeInsets = () =>
+    element.isConnected &&
+    style.position === 'relative' &&
+    !element.getAnimations?.().length &&
+    !hasPositioningRule(element)
   return {
     position: style.position,
     blockInFlow:
@@ -67,6 +119,10 @@ export function readFreeLayoutStyle(
     values,
     canUseRelativePosition: () =>
       element.isConnected && !!view && !hasExternalAbsolute(),
+    canOmitRelativeInsets,
+    canOmitRelativePosition: () =>
+      // relative 本身也可能提供层叠顺序或给后代建立定位基准。
+      style.zIndex === 'auto' && element.childElementCount === 0,
     canUseTransform: () =>
       element.isConnected &&
       !!view &&

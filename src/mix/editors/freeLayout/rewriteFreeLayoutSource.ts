@@ -307,6 +307,47 @@ function positionEdits(
     )
     x = plan.x
     y = plan.y
+    if (
+      !preserveAnchor &&
+      !x &&
+      !y &&
+      t.isJSXIdentifier(name) &&
+      /^[a-z][a-z0-9]*$/.test(name.name) &&
+      t.isJSXAttribute(attr) &&
+      t.isObjectExpression(original) &&
+      inline.get('position') === 'relative' &&
+      [...inline].every(([key, value]) =>
+        /^(position|left|top)$/.test(key) && value !== undefined,
+      ) &&
+      !/\/\*|\/\//.test(source.slice(attr.start!, attr.end!))
+    ) {
+      const next = new Map([...inline, ...plan.changes])
+      const zeros = ['left', 'top'].filter(
+        key => pixelOffset(String(next.get(key))) === 0,
+      )
+      if (zeros.length && position.style?.canOmitRelativeInsets?.()) {
+        zeros.forEach(key => next.delete(key))
+        if (
+          next.size === 1 &&
+          node.children.every(child => t.isJSXText(child)) &&
+          position.style.canOmitRelativePosition?.()
+        ) {
+          // 删除只剩 relative 的自动定位属性时，同时去掉它前面的分隔空白。
+          const start = (attributes[index - 1] ?? typeArguments ?? name).end!
+          const whitespace = source.slice(start, attr.start!)
+          return [{
+            start: /^\s*$/.test(whitespace) ? start : attr.start!,
+            end: attr.end!,
+            text: '',
+          }]
+        }
+        return [{
+          start: original.start!,
+          end: original.end!,
+          text: `{ ${[...next].map(([key, value]) => `${key}: ${JSON.stringify(value)}`).join(', ')} }`,
+        }]
+      }
+    }
     plan.changes.forEach((value, key) => {
       const previous = properties.get(key)?.value
       if (previous?.start != null && previous.end != null) {
