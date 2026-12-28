@@ -8,6 +8,7 @@ export interface SkillSDK {
   components: typeof components
   files: {
     read(path: string): string | undefined
+    write(path: string, content: string): void
     watch(path: string, update: () => void): () => void
   }
   sandToAgent(params: { message: string }): unknown
@@ -21,6 +22,9 @@ export function createSDK({ context }: CreateMyBricksProps): SkillSDK {
       read(path) {
         const file = context.fileSystem?.filesMap[path]?.file
         return typeof file?.source === 'string' ? decodeURIComponent(file.source) : undefined
+      },
+      write(path, content) {
+        context.updateFile({ fileName: path, content })
       },
       watch(path, update) {
         const cancel = context.fileSystem?.events.on('fileChange', ({ filename }) => {
