@@ -113,6 +113,16 @@ test('设计态路由页和弹窗按视口挂卸载内容并保留画布外壳',
   const { FileSystem } = load(path('src/utils/ai-code/render/next-runtime/utils/fileSystem/index.ts'))
   const observers = []
   const originalObserver = globalThis.IntersectionObserver
+  const originalResizeObserver = globalThis.ResizeObserver
+  const resizeObservers = new Map()
+  globalThis.ResizeObserver = class {
+    constructor(callback) { this.callback = callback }
+    observe(target) {
+      this.target = target
+      resizeObservers.set(target, this.callback)
+    }
+    disconnect() { resizeObservers.delete(this.target) }
+  }
   globalThis.IntersectionObserver = class {
     targets = new Set()
     constructor(callback) {
@@ -131,7 +141,12 @@ test('设计态路由页和弹窗按视口挂卸载内容并保留画布外壳',
       resolveActiveTheme() {},
       component: { params: { data: { _canvas: {} } }, actions: { loaded: () => { loaded = true } } },
     }
-    const api = createMyBricks({ env: {}, logger: () => ({}), context })
+    const data = context.component.params.data
+    data._canvas = {
+      '/route': { cachedSize: { width: 700, height: 600 }, style: { height: 'fit-content' } },
+      '/named-route': { cachedSize: { width: 800, height: 900 }, style: { width: 720, height: 500 } },
+    }
+    const api = createMyBricks({ env: {}, logger: () => ({}), context, data })
     const h = React.createElement
     context.fileSystem = new FileSystem({
       entryFile: 'App.tsx',
@@ -203,25 +218,64 @@ test('设计态路由页和弹窗按视口挂卸载内容并保留画布外壳',
     assert.equal(page.querySelector('#route-content'), null)
     assert.equal(popup.querySelector('#popup-content'), null)
 
+    assert.equal(page.style.width, '700px')
+    assert.equal(page.style.height, '600px')
+    assert.equal(namedPage.style.width, '720px')
+    assert.equal(namedPage.style.height, '500px')
+    assert.equal(popup.style.height, '900px')
+
     const setVisible = (target, isIntersecting) => React.act(() => observer.callback([{ target, isIntersecting }]))
     setVisible(page, true)
     assert.ok(page.querySelector('#route-content'))
     assert.equal(popup.querySelector('#popup-content'), null)
-    Object.defineProperty(page, 'offsetHeight', { value: 480 })
+    assert.equal(page.style.width, '1440px')
+    assert.equal(page.style.height, 'fit-content')
+    Object.defineProperty(page, 'offsetWidth', { value: 1440 })
+    Object.defineProperty(page, 'offsetHeight', { value: 480, configurable: true })
+    React.act(() => resizeObservers.get(page)())
+    assert.deepEqual(data._canvas['/route'].cachedSize, { width: 1440, height: 480 })
+    Object.defineProperty(page, 'offsetHeight', { value: 520, configurable: true })
     setVisible(page, false)
     assert.equal(page.querySelector('#route-content'), null)
-    assert.equal(page.style.height, '480px')
+    assert.equal(page.style.height, '520px')
+    assert.equal(resizeObservers.has(page), false)
+    assert.deepEqual(data._canvas['/route'].cachedSize, { width: 1440, height: 520 })
     setVisible(popup, true)
     assert.ok(popup.querySelector('#popup-content'))
+    Object.defineProperty(popup, 'offsetWidth', { value: 1440 })
+    Object.defineProperty(popup, 'offsetHeight', { value: 900 })
     setVisible(popup, false)
     assert.equal(popup.querySelector('#popup-content'), null)
+    assert.deepEqual(data._canvas[popup.getAttribute('data-desn-page')].cachedSize, { width: 1440, height: 900 })
     assertCanvasMetadata()
     setVisible(page, true)
     assert.ok(page.querySelector('#route-content'))
     assert.equal(document.querySelector('[data-desn-page="/route"]'), page)
+    assert.equal(page.style.height, 'fit-content')
     assertCanvasMetadata()
+
+    const restoredData = JSON.parse(JSON.stringify(data))
+    context.component.params.data = restoredData
+    Object.defineProperty(page, 'offsetHeight', { value: 560, configurable: true })
+    React.act(() => resizeObservers.get(page)())
+    assert.deepEqual(restoredData._canvas['/route'].cachedSize, { width: 1440, height: 560 })
+    assert.deepEqual(data._canvas['/route'].cachedSize, { width: 1440, height: 520 })
+    assert.deepEqual(restoredData._canvas['/route'].style, { height: 'fit-content' })
+    setVisible(page, false)
+    assert.equal(page.style.height, '560px')
+
+    React.act(() => root.render(null))
+    assert.equal(resizeObservers.size, 0)
+    context.component.params.data = JSON.parse(JSON.stringify(restoredData))
+    React.act(() => root.render(h(App)))
+    const remountedPage = document.querySelector('[data-desn-page="/route"]')
+    assert.equal(remountedPage.style.width, '1440px')
+    assert.equal(remountedPage.style.height, '560px')
+    assert.equal(remountedPage.querySelector('#route-content'), null)
   } finally {
     React.act(() => root.unmount())
+    if (originalResizeObserver === undefined) delete globalThis.ResizeObserver
+    else globalThis.ResizeObserver = originalResizeObserver
     if (originalObserver === undefined) delete globalThis.IntersectionObserver
     else globalThis.IntersectionObserver = originalObserver
   }

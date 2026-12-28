@@ -29,10 +29,52 @@ import { getDefaultDebugEnv } from '../../../../mix/debug-env'
 const canvasVisibilityListeners = new Map<Element, (visible: boolean) => void>()
 let canvasVisibilityObserver: IntersectionObserver | undefined
 
-function useCanvasVisibility(ref: React.RefObject<HTMLElement>, enabled: boolean, preserveHeight = false) {
+type CanvasSize = { width: number; height: number }
+
+function useCanvasVisibility(
+  ref: React.RefObject<HTMLElement>,
+  enabled: boolean,
+  getData: () => any,
+  canvasId: string,
+  contentReady: boolean,
+) {
   const observe = enabled && typeof IntersectionObserver !== 'undefined'
   const [visible, setVisible] = useState(!observe)
-  const lastHeight = useRef<number>()
+  const measureRef = useRef<(() => void) | undefined>()
+  const mounted = visible && contentReady
+  const placeholder = observe && !mounted
+
+  useLayoutEffect(() => {
+    const element = ref.current
+    if (!observe || !mounted || !element) return
+
+    const measure = () => {
+      // offsetWidth / offsetHeight 不受设计器缩放影响。
+      const width = element.offsetWidth
+      const height = element.offsetHeight
+      if (width <= 0 || height <= 0) return
+
+      const data = getData()
+      const canvases = data._canvas ??= {}
+      const canvas = canvases[canvasId] ??= {}
+      const previous: CanvasSize | undefined = canvas.cachedSize
+      if (previous?.width !== width || previous?.height !== height) {
+        canvas.cachedSize = { width, height }
+      }
+    }
+
+    measureRef.current = measure
+    measure()
+    const resizeObserver = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(() => {
+      if (measureRef.current === measure) measure()
+    }) : undefined
+    resizeObserver?.observe(element)
+
+    return () => {
+      measureRef.current = undefined
+      resizeObserver?.disconnect()
+    }
+  }, [ref, observe, mounted, getData, canvasId])
 
   useEffect(() => {
     const element = ref.current
@@ -44,13 +86,8 @@ function useCanvasVisibility(ref: React.RefObject<HTMLElement>, enabled: boolean
       }
     })
 
-    let wasVisible = false
     canvasVisibilityListeners.set(element, (nextVisible) => {
-      if (preserveHeight && wasVisible && !nextVisible && element.offsetHeight > 0) {
-        // offsetHeight 不包含设计器缩放，卸载内容后用它保持原有占位。
-        lastHeight.current = element.offsetHeight
-      }
-      wasVisible = nextVisible
+      if (!nextVisible) measureRef.current?.()
       setVisible(nextVisible)
     })
     canvasVisibilityObserver.observe(element)
@@ -63,9 +100,22 @@ function useCanvasVisibility(ref: React.RefObject<HTMLElement>, enabled: boolean
         canvasVisibilityObserver = undefined
       }
     }
-  }, [ref, observe, preserveHeight])
+  }, [ref, observe])
 
-  return { visible, lastHeight: lastHeight.current }
+  const cachedSize: CanvasSize | undefined = placeholder ? getData()._canvas?.[canvasId]?.cachedSize : undefined
+  return { mounted, placeholder, cachedSize }
+}
+
+function resolveCanvasDimension(
+  configured: React.CSSProperties['width'],
+  fallback: React.CSSProperties['width'],
+  placeholderSize?: number,
+): React.CSSProperties['width'] {
+  // 自适应尺寸在没有内容时无法撑开画布，使用占位尺寸。
+  if (placeholderSize != null && (configured == null || /^(auto|fit-content|min-content|max-content)$/.test(String(configured)))) {
+    return placeholderSize
+  }
+  return configured ?? fallback
 }
 
 const useBreakpoints = (path, mixContext: RuntimeContext, prototypeEvents: ProtoType['events']) => {
@@ -75,8 +125,6 @@ const useBreakpoints = (path, mixContext: RuntimeContext, prototypeEvents: Proto
     if (!path) {
       return
     }
-
-    const data = mixContext.component?.params.data
 
     const getViewports = () => {
       const event = prototypeEvents.getEvent('appConfig')
@@ -104,6 +152,11 @@ const useBreakpoints = (path, mixContext: RuntimeContext, prototypeEvents: Proto
     }
 
     const updateBreakpoint = (params) => {
+      const data = mixContext.component?.params.data
+      if (!data) return
+      data._canvas ??= {}
+      data._canvas[path] ??= {}
+
       const { id, type, value } = params && typeof params === 'object'
         ? params
         : { id: params }
@@ -115,6 +168,7 @@ const useBreakpoints = (path, mixContext: RuntimeContext, prototypeEvents: Proto
         if (type === 'id') {
           const height = data._canvas[path]?.style?.height
           data._canvas[path] = {
+            ...data._canvas[path],
             viewportId: nextBreakpoint.id,
             style: height == null ? {} : { height }
           }
@@ -147,12 +201,11 @@ const useBreakpoints = (path, mixContext: RuntimeContext, prototypeEvents: Proto
       updateBreakpoint(params)
     }
 
-    data._canvas[path] ||= {}
-    updateBreakpoint(data._canvas[path]?.viewportId)
+    updateBreakpoint(mixContext.component?.params.data._canvas?.[path]?.viewportId)
     prototypeEvents.on(path, fn)
 
     const off = prototypeEvents.on('appConfig', (appConfig) => {
-      updateBreakpoint(data._canvas[path]?.viewportId)
+      updateBreakpoint(mixContext.component?.params.data._canvas?.[path]?.viewportId)
     })
 
     return () => {
@@ -201,6 +254,7 @@ const createMyBricks = (props: CreateMyBricksProps) => {
   const { width: canvasWidth = 1440, height: canvasHeight = 900, update } = window._sandbox_.config.componentRuntime?.canvas || {}
   
   const { comId, runtimeMode, env, data, logger, showCanvasToolbar, context: mixContext } = props;
+  const getCanvasData = () => mixContext.component?.params.data ?? data
   const prototypeEvents = mixContext.runtimeKey === undefined ? prototype.events : new ProtoType().events
 
 if (frontendMode === 'prototype') {
@@ -538,16 +592,14 @@ if (frontendMode === 'prototype') {
     const theme = mixContext.resolveActiveTheme();
     const envCssVariables = useEnvCssVariables();
     const containerRef = useRef<HTMLDivElement>(null);
-    const { visible, lastHeight } = useCanvasVisibility(containerRef, isDesign(), true);
-    useElementResizeObserver(containerRef);
     const [container, setContainer] = useState<PageContextValue | null>(null);
+    const { mounted, placeholder, cachedSize } = useCanvasVisibility(containerRef, isDesign(), getCanvasData, path, !!container);
+    useElementResizeObserver(containerRef);
     const [resolvedTitle, setResolvedTitle] = useState<string>();
     const debugging = debugTarget?.type === 'page'
     const debugTitle = debugging && debugTarget.pageIndex === path ? debugTarget.title : undefined
     const canvasTitle = resolvedTitle || (showCanvasToolbar && debugTitle) || (isDesign() && getCanvasTitle(fallbackParams)) || commonLang.page
-    const [style, setStyle] = useState<React.CSSProperties>({      
-      width: canvasWidth,
-    });
+    const [style, setStyle] = useState<React.CSSProperties>({});
     const lessRef = useRef<{ filename: string, off: () => void }>({
       filename: '',
       off: () => {}
@@ -613,8 +665,7 @@ if (frontendMode === 'prototype') {
                       const { file, type } = event
                       if (['create', 'update'].includes(type)) {
                         const lessCode = typeof file?.source === 'string' ? decodeURIComponent(file.source) : ""
-                        const style = {
-                          width: canvasWidth,
+                        const style: React.CSSProperties = {
                           minHeight: canvasHeight
                         }
                         const { width, height } = parseFrameSize(lessCode);
@@ -655,10 +706,10 @@ if (frontendMode === 'prototype') {
     }, [])
 
     useEffect(() => {
-      if (isDesign() && visible && container && containerRef.current) {
+      if (isDesign() && mounted && containerRef.current) {
         notifyMountedCanvas()
       }
-    }, [visible, container])
+    }, [mounted, container])
 
     const breakpoint = useBreakpoints(path, mixContext, prototypeEvents)
 
@@ -739,13 +790,9 @@ if (frontendMode === 'prototype') {
             ['data-zone-show-type']: breakpoint.id,
           } : {})}
           style={{
-            width: 'fit-content',
-            height: visible ? 'fit-content' : lastHeight ?? canvasHeight,
             ...style,
-            ...(breakpoint ? {
-              ...(breakpoint.width != null ? { width: breakpoint.width } : {}),
-              ...(breakpoint.height != null ? { height: breakpoint.height } : {}),
-            } : {}),
+            width: resolveCanvasDimension(breakpoint?.width ?? style.width, canvasWidth, placeholder ? cachedSize?.width ?? canvasWidth : undefined),
+            height: resolveCanvasDimension(breakpoint?.height ?? style.height, 'fit-content', placeholder ? cachedSize?.height ?? canvasHeight : undefined),
             transform: 'scale(1)',
             ...env._debugTarget?.style,
             ...theme?.vars?.reduce((pre, cur) => {
@@ -757,7 +804,7 @@ if (frontendMode === 'prototype') {
           }}
         >
           <div data-container style={{ width: '100%', height: '100%', position: 'relative', transform: 'translate(0)' }}>
-            {visible && container && (
+            {mounted && container && (
               <Wrapper container={containerRef.current!.querySelector('[data-container]')!}>
                 <PageContext.Provider value={container}>
                   {children}
@@ -1159,15 +1206,12 @@ if (frontendMode === 'prototype') {
 
       if (isDesign()) {
         const containerRef = useRef<HTMLDivElement>(null);
-        const { visible } = useCanvasVisibility(containerRef, true);
-        useElementResizeObserver(containerRef);
         const [container, setContainer] = useState<HTMLDivElement | null>(null);
+        const { mounted, placeholder, cachedSize } = useCanvasVisibility(containerRef, true, getCanvasData, popupCanvasPath, !!container);
+        useElementResizeObserver(containerRef);
         const [resolvedTitle, setResolvedTitle] = useState<string>();
         const canvasTitle = resolvedTitle || getCanvasTitle(params) || commonLang.popup
-        const [style, setStyle] = useState<React.CSSProperties>({
-          width: canvasWidth,
-          height: canvasHeight
-        });
+        const [style, setStyle] = useState<React.CSSProperties>({});
         const lessRef = useRef<{ filename: string, off: () => void }>({
           filename: '',
           off: () => {}
@@ -1196,7 +1240,7 @@ if (frontendMode === 'prototype') {
             color: getDesignParentColor()
           })
           try {
-            if (visible && containerRef.current && container) {
+            if (mounted && containerRef.current && container) {
               let widgetName = params?.widgetName
               if (!widgetName) {
                 const firstWidget = containerRef.current?.querySelector('[data-widget-name]');
@@ -1231,10 +1275,7 @@ if (frontendMode === 'prototype') {
                       const { file, type } = event
                       if (['create', 'update'].includes(type)) {
                         const lessCode = typeof file?.source === 'string' ? decodeURIComponent(file.source) : ""
-                        const style: React.CSSProperties = {
-                          width: canvasWidth,
-                          height: canvasHeight
-                        }
+                        const style: React.CSSProperties = {}
                         const { width, height } = parseFrameSize(lessCode);
                         if (width) {
                           const numberWidth = parseInt(width)
@@ -1267,7 +1308,7 @@ if (frontendMode === 'prototype') {
           } catch (e) {
             // console.error(`[@动态解析]`, e)
           }
-        }, [container, visible])
+        }, [container, mounted])
 
         return (
           <CanvasWrapper showCanvasToolbar={showCanvasToolbar} title={canvasTitle}>
@@ -1286,10 +1327,8 @@ if (frontendMode === 'prototype') {
               } : {})}
               style={{
                 ...style,
-                ...(breakpoint ? {
-                  ...(breakpoint.width != null ? { width: breakpoint.width } : {}),
-                  ...(breakpoint.height != null ? { height: breakpoint.height } : {}),
-                } : {}),
+                width: resolveCanvasDimension(breakpoint?.width ?? style.width, canvasWidth, placeholder ? cachedSize?.width ?? canvasWidth : undefined),
+                height: resolveCanvasDimension(breakpoint?.height ?? style.height, canvasHeight, placeholder ? cachedSize?.height ?? canvasHeight : undefined),
                 display: 'inline-block',
                 transform: 'scale(1)',
                 ...theme?.vars?.reduce((pre, cur) => {
@@ -1300,7 +1339,7 @@ if (frontendMode === 'prototype') {
                 containerType: 'inline-size',
               }}>
               <div data-container style={{ width: '100%', height: '100%', overflow: 'auto', position: 'relative', ...popupStyle }}>
-                {visible && container && (
+                {mounted && container && (
                   <Wrapper container={containerRef.current!.querySelector('[data-container]')!}>
                     <PageContext.Provider value={{ container, onPageInfo: () => {} }}>
                       <ErrorView>
