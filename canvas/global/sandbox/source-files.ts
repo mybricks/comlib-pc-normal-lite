@@ -3,6 +3,8 @@ import { updateComponentFiles } from '../../../src/mix/agent/vibeCoding/tools/ut
 import canvasContext from '../canvasContext';
 
 type File = Parameters<Context['updateSourceFiles']>[0][number];
+type FileUpdate = Parameters<Context['updateFile']>[0];
+type SourceFile = ReturnType<Context['getSourceFiles']>[number];
 
 /** 项目文件先独立保存，再交给已就绪的组件编译和通知。 */
 export class CanvasSourceFiles {
@@ -29,22 +31,7 @@ export class CanvasSourceFiles {
       updateFile: file => pending.push(file),
     }, options);
     if (!result.mergeSuccess) return result;
-    const before = canvasContext.snapshotManifests();
-    for (const file of pending) this.persist(file);
-    const switched = canvasContext.selectManifests(pending.filter(file => file.type !== 'delete').map(file => file.fileName));
-    canvasContext.reconcileDeletedManifests(before);
-    if (pending.length) canvasContext.createManifestComponents(pending.map(file => file.fileName));
-    const dispatchErrors: typeof result.compileErrors = [];
-    for (const file of pending) {
-      try { this.dispatch(file, options); }
-      catch (error) { dispatchErrors.push({ file: file.fileName, message: String(error), type: 'compile' }); }
-    }
-    for (const id of switched) {
-      try { this.refreshCanvas(id, options); }
-      catch (error) { dispatchErrors.push({ file: id, message: String(error), type: 'compile' }); }
-    }
-    if (pending.length) this.notifyEdited();
-    const names = new Set(pending.map(file => file.fileName));
+    const { errors: dispatchErrors, names } = this.applyUpdates(pending, options);
     result.compileErrors = canvasContext.getComponentContexts().flatMap(([, context]) =>
       (context.component?.params?.data?._errors ?? []).filter(error => names.has(error.file)));
     result.compileErrors.push(...dispatchErrors, ...canvasContext.getFileDiagnostics());
@@ -53,11 +40,43 @@ export class CanvasSourceFiles {
     return result;
   }
 
-  private persist(file: Parameters<Context['updateFile']>[0]): void {
-    const files = this.getSourceFiles();
+  /** 先确定整批文件的最终归属，再对就绪组件进行编译。 */
+  private applyUpdates(pending: FileUpdate[], options?: any) {
+    const errors: Array<{ file: string; message: string; type: 'compile' }> = [];
+    const names = new Set<string>(pending.map(file => file.fileName));
+    if (!pending.length) return { errors, names };
+    const before = canvasContext.snapshotManifests();
+    const deleted = new Map<string, SourceFile>();
+    for (const file of pending) {
+      const removed = this.persist(file);
+      if (removed) deleted.set(file.fileName, removed);
+    }
+    try {
+      const switched = canvasContext.selectManifests(pending.filter(file => file.type !== 'delete').map(file => file.fileName));
+      canvasContext.reconcileDeletedManifests(before);
+      canvasContext.createManifestComponents(pending.map(file => file.fileName));
+      canvasContext.reconcileFileOwnership();
+      const refresh = new Set([...switched, ...this.getPendingRefreshCanvasIds()]);
+      for (const file of pending) {
+        const canvasId = canvasContext.getCanvasId(file.fileName);
+        if (canvasId && refresh.has(canvasId)) continue;
+        try { this.dispatch(file, options, deleted.get(file.fileName)); }
+        catch (error) { errors.push({ file: file.fileName, message: String(error), type: 'compile' }); }
+      }
+      for (const id of refresh) {
+        try {
+          for (const file of this.refreshCanvas(id, options)) names.add(file.fileName);
+        } catch (error) { errors.push({ file: id, message: String(error), type: 'compile' }); }
+      }
+    } finally { this.notifyEdited(); }
+    return { errors, names };
+  }
+
+  private persist(file: FileUpdate): SourceFile | undefined {
+    const files = canvasContext.getFileStorage(file.fileName);
     const index = files.findIndex(item => item.fileName === file.fileName);
     if (file.type === 'delete') {
-      if (index !== -1) files.splice(index, 1);
+      if (index !== -1) return files.splice(index, 1)[0];
     } else if (index === -1) {
       files.push({ fileName: file.fileName, source: encodeURIComponent(file.content ?? '') });
     } else {
@@ -65,23 +84,46 @@ export class CanvasSourceFiles {
     }
   }
 
-  private dispatch(file: Parameters<Context['updateFile']>[0], options?: any): void {
+  private dispatch(file: FileUpdate, options?: any, deleted?: SourceFile): void {
     if (!canvasContext.isActiveFile(file.fileName)) return;
     const canvasId = canvasContext.getCanvasId(file.fileName);
     if (!canvasId || canvasContext.getFileDiagnostics().some(error => canvasContext.isActiveFile(error.file)
       && canvasContext.getCanvasId(error.file) === canvasId)) return;
     let context: Context;
     try { context = canvasContext.getComponentContextByCanvasId(canvasId); }
-    catch { return; } // 文件保存不依赖宿主组件的初始化时序。
-    if (context.component) context.updateFile(file, options);
+    catch {
+      canvasContext.markPendingRefresh(canvasId);
+      return;
+    }
+    if (!context.component) {
+      canvasContext.markPendingRefresh(canvasId);
+      return;
+    }
+    // Context.updateFile 删除时需要原文件的元数据来同步运行时和 graph 文档。
+    if (deleted) {
+      const files = context.getSourceFiles();
+      files.push(deleted);
+      try { context.updateFile(file, options); }
+      finally {
+        const index = files.indexOf(deleted);
+        if (index !== -1) files.splice(index, 1);
+      }
+    } else context.updateFile(file, options);
+  }
+
+  private getPendingRefreshCanvasIds(): string[] {
+    return canvasContext.getComponentContexts().flatMap(([id, context]) => {
+      const canvasId = canvasContext.getCanvasIdByComponentId(id);
+      return context.component && canvasId && canvasContext.takePendingRefresh(id) ? [canvasId] : [];
+    });
   }
 
   /** 目录切换时重编译完整新目录，包含在清单之前写入的文件。 */
-  private refreshCanvas(canvasId: string, options?: any): void {
+  private refreshCanvas(canvasId: string, options?: any): SourceFile[] {
     let context: Context;
     try { context = canvasContext.getComponentContextByCanvasId(canvasId); }
-    catch { return; }
-    if (!context.component) return;
+    catch { canvasContext.markPendingRefresh(canvasId); return []; }
+    if (!context.component) { canvasContext.markPendingRefresh(canvasId); return []; }
     const files = [...context.getSourceFiles()];
     const names = new Set(files.map(file => file.fileName));
     for (const fileSystem of context.getRuntimeFileSystems?.() ?? (context.fileSystem ? [context.fileSystem] : [])) {
@@ -107,6 +149,7 @@ export class CanvasSourceFiles {
     } finally {
       canvasContext.notifyDirectoryChange(canvasId);
     }
+    return files;
   }
 
   private notifyEdited(): void {
@@ -115,15 +158,7 @@ export class CanvasSourceFiles {
 
   updateFile(file: Parameters<Context['updateFile']>[0], options?: any): void {
     const normalized = { ...file, fileName: this.normalize(file.fileName) };
-    const before = canvasContext.snapshotManifests();
-    this.persist(normalized);
-    const switched = canvasContext.selectManifests(normalized.type === 'delete' ? [] : [normalized.fileName]);
-    canvasContext.reconcileDeletedManifests(before);
-    canvasContext.createManifestComponents([normalized.fileName]);
-    try {
-      this.dispatch(normalized, options);
-      for (const id of switched) this.refreshCanvas(id, options);
-    }
-    finally { this.notifyEdited(); }
+    const { errors } = this.applyUpdates([normalized], options);
+    if (errors.length) throw new Error(errors.map(error => error.message).join('\n'));
   }
 }

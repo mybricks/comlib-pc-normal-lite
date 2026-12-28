@@ -7,6 +7,17 @@ import canvasContext from '../../../global/canvasContext'
 import styles from './runtime.less'
 
 export default function PrototypeRuntime({ runtimeProps, context }: any) {
+  // Hack: 兼容旧版原型数据，清理 app 目录和 canvas.yaml 之外的文件。
+  const files = runtimeProps.data.files
+  const manifest = files.find((file: any) => isCanvasManifest(file.fileName))
+  const directory = manifest ? manifest.fileName.slice(0, -'canvas.yaml'.length) : ''
+  for (let i = files.length - 1; i >= 0; i--) {
+    const { fileName } = files[i]
+    if (fileName !== `${directory}canvas.yaml` && !fileName.startsWith(`${directory}app/`)) {
+      files.splice(i, 1)
+    }
+  }
+
   const componentId = runtimeProps.id
   const runtimeConfig = useMemo(() => {
     const canvasConfig = Object.create(config)

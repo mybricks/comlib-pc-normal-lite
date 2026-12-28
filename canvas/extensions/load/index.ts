@@ -9,8 +9,8 @@ export type { CanvasSkill, CanvasSkillFile } from './skill-plugin';
 export { createCallSkillFuncsTool, toSkillFile } from './skill-plugin';
 
 export interface CanvasData {
-  /** 项目完整文件系统，source 使用 URI 编码，路径相对项目根目录。 */
-  files: Array<{ fileName: string; source: string; [key: string]: any }>;
+  /** 尚未归属组件的项目文件。 */
+  unassignedFiles: Array<{ fileName: string; source: string; [key: string]: any }>;
   /** key：组件 ID；集中保存归属和双向连接。 */
   components: Record<string, ComponentRecord>;
   /** 响应式对象允许按需扩展其他字段。 */
@@ -38,7 +38,11 @@ export interface LoadParams {
 
 /** 迁移旧存档中的画布关联和连接，清理历史组件数据缓存。 */
 export function migrateCanvasData(data: Partial<CanvasData>): CanvasData {
-  data.files ??= [];
+  data.unassignedFiles ??= [];
+  for (const file of data.files ?? []) {
+    if (!data.unassignedFiles!.some(item => item.fileName === file.fileName)) data.unassignedFiles!.push(file);
+  }
+  delete data.files;
   data.components ??= {};
   const legacyCanvasIds = data.componentCanvasIds ?? {};
   for (const id of Object.keys(legacyCanvasIds)) {

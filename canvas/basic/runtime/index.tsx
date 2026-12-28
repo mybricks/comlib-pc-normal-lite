@@ -19,18 +19,26 @@ export default function BasicRuntime(props: any) {
     components,
     files: {
       read(path: string) {
-        const files = context.component!.params.data.files
+        const files = context.component?.params.data.files ?? props.data.files
         const manifest = files.find(file => isCanvasManifest(file.fileName))
-        const directory = manifest?.fileName.slice(0, -'canvas.yaml'.length)
+        if (!manifest) return undefined
+        const directory = manifest.fileName.slice(0, -'canvas.yaml'.length)
         const file = files.find(file => file.fileName === directory + path)
         return file ? decodeURIComponent(file.source) : undefined
       },
       write(path: string, content: string) {
-        const files = context.component!.params.data.files
+        const files = context.component?.params.data.files ?? props.data.files
         const manifest = files.find(file => isCanvasManifest(file.fileName))
         if (!manifest) throw new Error('当前节点目录尚未初始化。')
         const directory = manifest.fileName.slice(0, -'canvas.yaml'.length)
-        getCanvasSandboxContext().updateFile({ fileName: directory + path, content })
+        if (typeof path !== 'string' || !path || /^[a-zA-Z]:/.test(path) || /[\\\u0000]/.test(path)
+          || path.split('/').some(part => !part || part === '.' || part === '..')) {
+          throw new Error(`无效的节点文件路径：${path}`)
+        }
+        const fileName = directory + path
+        if (!context.component || isCanvasManifest(fileName)) {
+          getCanvasSandboxContext().updateFile({ fileName, content })
+        } else context.updateFile({ fileName, content })
       },
       watch(_path: string, update: () => void) {
         let cancelFileChange: (() => void) | undefined

@@ -20,6 +20,7 @@ test('目录切换通知重挂载运行时，固定入口随新目录更新且�
   const context = { component: {}, events: { on: () => () => {} } }
   const source = name => resolve(projectRoot, name)
   const load = createSourceLoader(new Map([
+    [source('canvas/default-nodes/prototype/ui/runtime.less'), () => ({ default: {} })],
     [source('src/mix/runtime.tsx'), () => ({ default: () => null })],
     [source('src/mix/context/config.ts'), () => ({ default: { getEntryFile: () => 'index.tsx' } })],
     [source('canvas/global/canvasContext/index.ts'), () => ({ default: {
@@ -36,15 +37,15 @@ test('目录切换通知重挂载运行时，固定入口随新目录更新且�
   ]))
   const root = createRoot(document.getElementById('root'))
   try {
-    const Runtime = load(source('canvas/default-nodes/prototype/ui/editor.tsx')).default
+    const Runtime = load(source('canvas/default-nodes/prototype/ui/runtime.tsx')).default
     await React.act(async () => root.render(React.createElement(Runtime, {
       runtimeProps: { id: 'u_Hygtb', data },
       context,
     })))
     await React.act(async () => { directory = 'helloworld'; listener() })
-    assert.deepEqual(mounts, ['untitled-u_Hygtb/index.tsx', 'helloworld/index.tsx'])
-    assert.deepEqual(unmounts, ['untitled-u_Hygtb/index.tsx'])
-    assert.equal(document.querySelector('span').textContent, 'helloworld/index.tsx')
+    assert.deepEqual(mounts, ['untitled-u_Hygtb/app/index.tsx', 'helloworld/app/index.tsx'])
+    assert.deepEqual(unmounts, ['untitled-u_Hygtb/app/index.tsx'])
+    assert.equal(document.querySelector('span').textContent, 'helloworld/app/index.tsx')
   } finally {
     await React.act(async () => root.unmount())
     assert.equal(listener, undefined)
