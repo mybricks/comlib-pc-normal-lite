@@ -1,3 +1,5 @@
+import { generate, parse } from 'css-tree'
+
 const insets = ['top', 'right', 'bottom', 'left'] as const
 const margins = [
   'marginTop',
@@ -15,6 +17,8 @@ export type FreeLayoutStyle = {
   position: string
   parentDisplay: string
   blockInFlow: boolean
+  blockFlowParent?: Element
+  hasOrderDependentBlockLayout?: () => boolean
   values: Partial<Record<OffsetProperty, string>>
   canUseRelativePosition?: () => boolean
   canUseTransform?: () => boolean
@@ -22,9 +26,38 @@ export type FreeLayoutStyle = {
   canOmitRelativePosition?: () => boolean
 }
 
-function hasPositioningRule(element: Element) {
+const structuralPseudo =
+  /:(?:(?:first|last|only)-(?:child|of-type)|nth-(?:last-)?(?:child|of-type))\b/i
+
+function orderDependentSelectorScope(selectorText: string) {
+  const scopes: string[] = []
+  const { children } = parse(selectorText, { context: 'selectorList' })
+  for (const selector of children) {
+    let orderDependent = false
+    let scope = ''
+    for (const part of selector.children) {
+      const text = generate(part)
+      if (part.type === 'PseudoClassSelector' && structuralPseudo.test(text)) {
+        // 保留同一 compound 的范围；即使是裸 :first-child 或嵌套在 :not() 里也有效。
+        scope += ':is(*)'
+        orderDependent = true
+      } else {
+        scope += text
+      }
+    }
+    if (orderDependent) scopes.push(scope)
+  }
+  return scopes.join(',')
+}
+
+function hasLayoutRule(
+  element: Element,
+  properties: RegExp,
+  orderedChildren = false,
+) {
   const root = element.getRootNode() as Document | ShadowRoot
   const sheets = new Set<CSSStyleSheet>()
+  const siblings = orderedChildren ? Array.from(element.children) : []
   function matches(rules: CSSRuleList): boolean {
     return Array.from(rules).some(rule => {
       if ('styleSheet' in rule && hasRule((rule as CSSImportRule).styleSheet))
@@ -33,16 +66,21 @@ function hasPositioningRule(element: Element) {
         const { selectorText, style } = rule as CSSStyleRule
         // 删除 style 时也要保留依赖该属性的 CSS 规则。
         const usesStyleAttr = /\[\s*style\b/i.test(selectorText)
-        const setsPosition = Array.from(style).some(
-          key => /^(?:all|position|left|right|top|bottom|inset(?:-.+)?)$/.test(key),
-        )
-        if (usesStyleAttr || setsPosition) {
-          const selector = selectorText
-            .replace(/:(?:hover|active|focus-visible|focus-within|focus)\b/g, '')
-            .replace(/\[\s*style\b[^\]]*\]/gi, '')
+        if (
+          (!orderedChildren || structuralPseudo.test(selectorText)) &&
+          (usesStyleAttr || Array.from(style).some(key => properties.test(key)))
+        ) {
           try {
-            if (element.matches(selectorText) || element.matches(selector || '*'))
-              return true
+            if (orderedChildren) {
+              const scope = orderDependentSelectorScope(selectorText)
+              if (scope && siblings.some(child => child.matches(scope))) return true
+            } else {
+              const selector = selectorText
+                .replace(/:(?:hover|active|focus-visible|focus-within|focus)\b/g, '')
+                .replace(/\[\s*style\b[^\]]*\]/gi, '')
+              if (element.matches(selectorText) || element.matches(selector || '*'))
+                return true
+            }
           } catch {
             return true
           }
@@ -57,7 +95,7 @@ function hasPositioningRule(element: Element) {
     try {
       return matches(sheet.cssRules)
     } catch {
-      // 无法读取样式表时无法证明零值不会覆盖其他定位声明。
+      // 无法读取样式表时不能证明改写不受其他规则影响。
       return true
     }
   }
@@ -110,12 +148,29 @@ export function readFreeLayoutStyle(
     element.isConnected &&
     style.position === 'relative' &&
     !element.getAnimations?.().length &&
-    !hasPositioningRule(element)
+    !hasLayoutRule(element, /^(?:all|position|left|right|top|bottom|inset(?:-.+)?)$/)
+  const blockFlowParent =
+    parent &&
+    parent === element.parentElement &&
+    /^(block|flow-root)$/.test(parentDisplay) &&
+    !element.childElementCount &&
+    style.clear === 'none' &&
+    view?.getComputedStyle(parent).writingMode === 'horizontal-tb' &&
+    [style.rotate, style.scale].every(value => !value || value === 'none')
+      ? parent
+      : undefined
   return {
     position: style.position,
     blockInFlow:
       /^(block|flow-root)$/.test(style.display) && style.cssFloat === 'none',
     parentDisplay,
+    blockFlowParent,
+    hasOrderDependentBlockLayout: blockFlowParent && (() =>
+      hasLayoutRule(
+        blockFlowParent,
+        /^(?:all|display|position|float|clear|(?:min-|max-)?(?:height|width|block-size|inline-size)|(?:margin|padding|border|font)(?:-.+)?|line-height)$/,
+        true,
+      )),
     values,
     canUseRelativePosition: () =>
       element.isConnected && !!view && !hasExternalAbsolute(),

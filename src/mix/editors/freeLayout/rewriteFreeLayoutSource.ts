@@ -41,23 +41,39 @@ export function hasFreeLayoutMovement({
   )
 }
 
-function readDefinitionListFlow(children: LayoutChild[]) {
-  const rows = new Map<LayoutChild, { marginAfter: number; offset: number }>()
+function readBlockFlow(children: LayoutChild[], definitionList: boolean) {
+  const parent = children[0].position.style?.blockFlowParent
+  // 普通块流只处理完整的一组直接子节点，避免漏算匿名行盒或未捕获的兄弟节点。
+  if (
+    !definitionList &&
+    (!parent ||
+      parent.children.length !== children.length ||
+      [...parent.childNodes].some(node => node.nodeType === 3 && node.textContent?.trim()))
+  ) return
+  const rows = new Map<
+    LayoutChild,
+    { marginBefore: number; marginAfter: number; offset: number }
+  >()
   let start: number | undefined
   let next = 0
-  let hasTrailingMargin = false
+  let previousMargin = 0
+  let hasMargin = false
   for (const child of children) {
     const { before, style, transform } = child.position
     if (
       !style?.blockInFlow ||
       !/^(block|flow-root)$/.test(style.parentDisplay) ||
       !/^(static|relative)$/.test(style.position) ||
+      (!definitionList && (style.blockFlowParent !== parent || before.height <= tolerance)) ||
       (transform && transform !== 'none') ||
       (style.values.translate && style.values.translate !== 'none')
     ) return
     const marginBefore = pixelOffset(style.values.marginTop ?? '')
     const marginAfter = pixelOffset(style.values.marginBottom ?? '')
-    if (marginBefore !== 0 || marginAfter === undefined || marginAfter < 0) return
+    if (
+      marginBefore === undefined || marginAfter === undefined ||
+      marginBefore < 0 || marginAfter < 0 || (definitionList && marginBefore !== 0)
+    ) return
 
     // 相对定位改变可见坐标，不改变后续行的流式位置。
     const { top = 'auto', bottom = 'auto' } = style.values
@@ -66,17 +82,15 @@ function readDefinitionListFlow(children: LayoutChild[]) {
     if (offset === undefined) return
     const visualOffset = style.position === 'relative' && top === 'auto' ? -offset : offset
     const flowTop = before.y - visualOffset
-    if (start === undefined) {
-      start = flowTop
-      next = flowTop
-    }
     // 只有模型与真实原布局一致时才用它推算换序，未知布局保留原有策略。
-    if (Math.abs(flowTop - next) > tolerance) return
-    rows.set(child, { marginAfter, offset: visualOffset })
-    hasTrailingMargin ||= marginAfter > 0
-    next = flowTop + before.height + marginAfter
+    if (start === undefined) start = flowTop
+    else if (Math.abs(flowTop - next - Math.max(previousMargin, marginBefore)) > tolerance) return
+    rows.set(child, { marginBefore, marginAfter, offset: visualOffset })
+    hasMargin ||= marginBefore > 0 || marginAfter > 0
+    previousMargin = marginAfter
+    next = flowTop + before.height
   }
-  if (start !== undefined && hasTrailingMargin) return { start, rows }
+  if (start !== undefined && hasMargin) return { start, rows }
 }
 
 function reorderChildren(children: LayoutChild[], definitionList = false) {
@@ -114,8 +128,8 @@ function reorderChildren(children: LayoutChild[], definitionList = false) {
     }
   }
   // 先从原布局识别同一行或列。居中的图标和文字宽度不同，左边缘差不能用来判断方向。
-  const flow = definitionList ? readDefinitionListFlow(children) : undefined
-  const track = flow
+  const flow = readBlockFlow(children, definitionList)
+  const track = definitionList && flow
     ? {
         axis: 'y' as const,
         size: 'height' as const,
@@ -142,10 +156,29 @@ function reorderChildren(children: LayoutChild[], definitionList = false) {
   })
   if (sorted.every((child, index) => child === children[index])) return
 
-  let start = flow?.start ?? leading(original[0])
+  // 普通块流只补偿内部换序；首尾的边距还可能与容器外折叠。
+  const keepsOuterMargins =
+    flow &&
+    flow.rows.get(sorted[0])?.marginBefore ===
+      flow.rows.get(children[0])?.marginBefore &&
+    flow.rows.get(sorted[sorted.length - 1])?.marginAfter ===
+      flow.rows.get(children[children.length - 1])?.marginAfter
+  const blockFlow =
+    flow &&
+    axis === 'y' &&
+    direction === 1 &&
+    (definitionList ||
+      (keepsOuterMargins &&
+        !children[0].position.style?.hasOrderDependentBlockLayout?.()))
+      ? flow
+      : undefined
+  let start = blockFlow?.start ?? leading(original[0])
+  let previousMargin = 0
   return sorted.map((child, index) => {
     const { position } = child
-    const row = flow?.rows.get(child)
+    const row = blockFlow?.rows.get(child)
+    // 同一块流里相邻的非负垂直 margin 折叠为较大值，边距跟随节点而不是槽位。
+    if (row && index > 0) start += Math.max(previousMargin, row.marginBefore)
     const origin = {
       ...position.before,
       [axis]:
@@ -153,7 +186,8 @@ function reorderChildren(children: LayoutChild[], definitionList = false) {
         (direction < 0 ? position.before[size] : 0) +
         (row?.offset ?? 0),
     }
-    start += position.before[size] + (row?.marginAfter ?? gaps[index] ?? 0)
+    previousMargin = row?.marginAfter ?? 0
+    start += position.before[size] + (row ? 0 : (gaps[index] ?? 0))
     return { ...child, origin }
   })
 }
