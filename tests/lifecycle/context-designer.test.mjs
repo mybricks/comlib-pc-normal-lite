@@ -110,6 +110,28 @@ test('原型节点通过入口注入 Context 策略，实例缓存和刷新后�
   const actions = { notifyChanged() {}, addUserAction() {}, removeUserAction() {} }
   mix.setComponent({ params: { data: { files: [] } }, actions })
   assert.match(await mix.getDesigner().exportDesignerToMessage(), /页面渲染/)
+  const { registerExtensionSkills, getExtensionSkills } = load(path('canvas/global/extension-nodes.ts'))
+  registerExtensionSkills([...getExtensionSkills()], [{
+    name: 'card', ui: {
+      type: 'app.card', title: '卡片', runtime: () => null,
+      config: () => ({ getFrontendMode: () => 'gui_card', getEntryFile: () => 'card/index.tsx' }),
+    },
+  }])
+  const cardProps = { id: 'card', env: { slot: { type: 'app.card' } }, data: { files: [], _errors: [] } }
+  const card = getBasicContext(cardProps)
+  card.setComponent({ params: cardProps, actions })
+  assert.equal(getBasicContext(cardProps), card)
+  assert.equal(mix.config.getFrontendMode(), 'prototype')
+  assert.equal(card.config.getFrontendMode(), 'gui_card')
+  assert.equal(context.config.getFrontendMode(), 'default')
+  assert.equal(card.config.getEntryFile(), 'card/index.tsx')
+  assert.notEqual(mix.config, card.config)
+  mix.component.params.data._errors = []
+  for (const node of [mix, card]) {
+    node.updateFile({ fileName: 'skills/example/SKILL.md', content: 'missing frontmatter' }, { init: true })
+  }
+  assert.equal(mix.component.params.data._errors.length, 0)
+  assert.equal(card.component.params.data._errors.length, 1)
 })
 
 test('非原型节点初始化前后均返回固定的设计器摘要', async t => {

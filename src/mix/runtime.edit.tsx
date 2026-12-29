@@ -1,14 +1,14 @@
 import React, { useLayoutEffect, useState } from 'react';
 import Runtime from './runtime';
 import RuntimeEditView from './runtime.edit.view';
-import context, { config } from './context';
+import context from './context';
 import { registerSandbox } from './sandbox';
 import RuntimeIframe from '../platforms/local-iframe/runtime'
 import globalContext from './global-context';
 
 
 function Component(props) {
-  if (config.getFrontendMode() === 'local-iframe') {
+  if (context.config.getFrontendMode() === 'local-iframe') {
     return <RuntimeIframe {...props} />
   }
 
@@ -46,7 +46,6 @@ function Component(props) {
       runtimeProps={props}
       ready={render}
       context={context}
-      config={config}
     />
   );
 }

@@ -38,8 +38,8 @@ function createRuntimeLogger(mode: string, bindings: LoggerBindings = {}) {
 }
 
 export const RuntimeCard = genAIRuntime({
-  getDependencies: () => {
-    return config.getAllDependencies()
+  getDependencies: (context) => {
+    return (context.config ?? config).getAllDependencies()
   },
   wrapper: ({ children, env, canvasContainer }) => {
     return (

@@ -6,7 +6,7 @@ import type { MyBricksTesting } from './mybricks-testing'
 import { createMyBricks } from '../mybricks'
 import createMyBricksForKdsWeb from '../mybricks/kds-web'
 import createMyBricksForGuiCardNext from '../mybricks/gui-card-next'
-import { config } from '../../../../mix/context'
+import { config as defaultConfig } from '../../../../mix/context'
 import { DYNAMIC_MODULE } from '../../../../mix/context/config'
 import createMyBricksReactNative from '../mybricks/react-native'
 import { setWindowProxyDesignMode, useWindowProxy } from './windowProxyStore'
@@ -38,10 +38,12 @@ interface Params {
 const useDependencies = (params: Params) => {
 
   // [TODO]
+  const config = params.context.config ?? defaultConfig
   const reload = params.activeEnv + "_" + params.reload
 
   return useMemo(() => {
     const { id, env, data, activeEnv, runtimeMode, logger, context } = params;
+    const frontendMode = config.getFrontendMode()
 
     setWindowProxyDesignMode(!env.runtime)
     const frontEndDataSouce = config.getFrontEndDataSouce()
@@ -49,7 +51,9 @@ const useDependencies = (params: Params) => {
     
     class DataSourceWithProxy extends BaseDataSource {
       constructor(params) {
-        super({...params, pushLog: (method, data) => globalContext.pushLog(method, data)});
+        const sourceParams = { ...params, pushLog: (method, data) => globalContext.pushLog(method, data) };
+        // 宿主自定义 DataSource 继续使用原有构造参数，内置实现单独接收节点 mode。
+        super(...(frontEndDataSouce ? [sourceParams] : [sourceParams, frontendMode]));
         // 保持方法引用稳定，避免作为 React effect 依赖时反复触发。
         const methodCache = new Map<PropertyKey, { original: Function; wrapped: Function }>();
         return new Proxy(this, {
@@ -79,7 +83,6 @@ const useDependencies = (params: Params) => {
       }
     }
 
-    const frontendMode = config.getFrontendMode()
     const createMyBricksProps = { comId: id, runtimeMode, logger, env, data, context, showCanvasToolbar: params.showCanvasToolbar }
     let mybricks: any = {}
 
@@ -157,7 +160,7 @@ const useDependencies = (params: Params) => {
       ['mybricks/testing']: MyBricksTesting
       [key: string]: any
     };
-  }, [reload, params.context, params.entryFile, params.showCanvasToolbar]);
+  }, [reload, params.context, params.entryFile, params.showCanvasToolbar, config]);
 }
 
 export { useDependencies }

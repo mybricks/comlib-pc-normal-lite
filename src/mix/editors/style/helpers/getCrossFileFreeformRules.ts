@@ -9,7 +9,7 @@ export function getCrossFileFreeformRules(ele: HTMLElement, lessFile: string, sh
   if (!parent.dataset.loc) return []
   const parentLess = resolveLessFilePath(
     JSON.parse(parent.dataset.loc).files.less,
-    context.component!.params.data.files, config.getEntryFile(),
+    context.component!.params.data.files, (context.config ?? config).getEntryFile(),
   )
   if (parentLess === lessFile) return []
 

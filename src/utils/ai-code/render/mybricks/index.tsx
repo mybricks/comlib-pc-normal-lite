@@ -14,7 +14,7 @@ import React, {
 import { parseFrameSize } from "./utils";
 import css from './index.less';
 import { debugLogs } from '../../../../mix/context/debugLogs';
-import { config } from '../../../../mix/context';
+import { config as defaultConfig } from '../../../../mix/context';
 import {
   isLoggerMethod,
   mergeLoggerBindings,
@@ -246,6 +246,7 @@ function unwrapIfCustomWrapper(el: React.ReactElement): React.ReactElement {
 // ─────────────────────────────────────────────────────────────────────────────
 
 const createMyBricks = (props: CreateMyBricksProps) => {
+  const config = props.context.config ?? defaultConfig
   const frontendMode = config.getFrontendMode()
 
   const Wrapper = config.getFrontendWrapper() || (({ children }) => children)

@@ -37,7 +37,7 @@ export function createFreedomPlanWithInline({
         return;
       }
       // 混合计划中的 Less 项仍复用同一套规则定位、属性删除与序列化。
-      const path = resolveLessFilePath(lessFile, files, config.getEntryFile());
+      const path = resolveLessFilePath(lessFile, files, (context.config ?? config).getEntryFile());
       if (!lessDrafts.has(path)) lessDrafts.set(path, parseLess(readDraft(path).previous));
       patchLessChange(lessDrafts.get(path)!, change);
     });

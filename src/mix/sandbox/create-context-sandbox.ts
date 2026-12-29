@@ -78,7 +78,7 @@ export interface DesignerLoadingOptions {
 type SandboxContext = Pick<Context,
   'component' | 'getCanvasList' | 'updateFile' | 'getDesigner' | 'refreshDesigner' |
   'visualEditSession' | 'saveManualVersion' | 'notifyGraphDocuments' |
-  'getSourceFiles' | 'getSourceSnapshot' | 'updateSourceFiles'>;
+  'getSourceFiles' | 'getSourceSnapshot' | 'updateSourceFiles'> & Partial<Pick<Context, 'config'>>;
 
 type SandboxTaskContext = Pick<Context,
   'getTaskFileContent' | 'setTaskVersionIds' | 'setTasksContent' | 'notifyUserTaskInfo'>;
@@ -960,7 +960,7 @@ export function createContextSandbox(dependencies: SandboxDependencies) {
    */
   function registerSandbox(comId: string): Promise<void> {
     registerDomChipInfoExtension(
-      ['default', 'prototype'].includes(config.getFrontendMode()) ? formatDomCanvasInfo : undefined,
+      ['default', 'prototype'].includes((context.config ?? config).getFrontendMode()) ? formatDomCanvasInfo : undefined,
     );
     const existing = REGISTER_COMIDS.get(comId)
     if (existing) {

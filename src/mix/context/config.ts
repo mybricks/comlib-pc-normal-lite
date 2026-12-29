@@ -92,7 +92,7 @@ class Config {
 
     if (modules) {
       const frontend: any = Object.entries(modules).find(([key, module]: any) => module.type === MODULE_FRONTEND_TYPE)?.[1]
-      return frontend?.[frontend.mode] || {}
+      return frontend?.[this.getFrontendMode()] || {}
     } else {
       return {}
     }

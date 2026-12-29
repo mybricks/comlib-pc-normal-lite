@@ -27,8 +27,8 @@ test('目录切换通知重挂载运行时，固定入口随新目录更新且�
     [source('canvas/global/canvasContext/index.ts'), () => ({ default: {
       onDirectoryChange(id, callback) { listener = callback; return () => { listener = undefined } },
     } })],
-    [source('src/mix/runtime.edit.view.tsx'), () => ({ default: ({ config }) => {
-      const entry = config.getEntryFile()
+    [source('src/mix/runtime.edit.view.tsx'), () => ({ default: ({ context }) => {
+      const entry = context.config.getEntryFile()
       React.useLayoutEffect(() => {
         mounts.push(entry)
         return () => { unmounts.push(entry) }
@@ -39,6 +39,10 @@ test('目录切换通知重挂载运行时，固定入口随新目录更新且�
   const root = createRoot(document.getElementById('root'))
   try {
     const Runtime = load(source('canvas/default-nodes/prototype/ui/runtime.tsx')).default
+    const node = load(source('canvas/default-nodes/prototype/ui/index.ts')).default
+    context.config = node.config(() => context.data.files)
+    context.data = data
+    assert.equal(context.config.getFrontendMode(), 'prototype')
     await React.act(async () => root.render(React.createElement(Runtime, {
       runtimeProps: { id: 'u_Hygtb', data },
       context,
@@ -54,6 +58,7 @@ test('目录切换通知重挂载运行时，固定入口随新目录更新且�
     assert.deepEqual(unmounts, ['untitled-u_Hygtb/app/index.tsx'])
     assert.equal(document.querySelector('span').textContent, 'helloworld/app/index.tsx')
     const restoredData = { files: [{ fileName: 'restored/canvas.yaml' }, { fileName: 'restored/notes.md', source: 'restored' }] }
+    context.data = restoredData
     await React.act(async () => root.render(React.createElement(Runtime, {
       runtimeProps: { id: 'u_Hygtb', data: restoredData }, context,
     })))

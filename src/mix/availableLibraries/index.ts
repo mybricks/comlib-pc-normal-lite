@@ -40,11 +40,11 @@ const BUILTIN_LIBS: import('./types').LibraryMeta[] = [
  * - publicValidator 使用当前生效的库名白名单
  * - 各库自带的 validator 仅包含基础库和当前生效的附加库
  */
-function getEffectiveValidators(ctx: import('./types').ValidateContext): import('./types').LibraryValidator[] {
+function getEffectiveValidators(ctx: import('./types').ValidateContext, runtimeConfig: typeof config): import('./types').LibraryValidator[] {
   const { fileName } = ctx;
-  const effectiveNames = getAllLibraryNames({ fileName })
-  const addonNames = getAddonLibraryNames({ fileName })
-  let addonValidators = config.getAddonValidators({ fileName })
+  const effectiveNames = getAllLibraryNames({ fileName }, runtimeConfig)
+  const addonNames = getAddonLibraryNames({ fileName }, runtimeConfig)
+  let addonValidators = runtimeConfig.getAddonValidators({ fileName })
 
   if (!addonValidators) {
     addonValidators = PRESET_ADDON_LIBS
@@ -54,7 +54,7 @@ function getEffectiveValidators(ctx: import('./types').ValidateContext): import(
 
   return [
     createPublicValidator(effectiveNames, {
-      disableDataSourceValidation: config.getDisableDataSourceValidation(),
+      disableDataSourceValidation: runtimeConfig.getDisableDataSourceValidation(),
     }),
     ...BASE_LIBS.map((lib) => lib.validator).filter(Boolean) as import('./types').LibraryValidator[],
     ...addonValidators,
@@ -78,12 +78,13 @@ function getEffectiveValidators(ctx: import('./types').ValidateContext): import(
  * ]
  */
 export function getValidatorPlugins(
-  ctx: import('./types').ValidateContext
+  ctx: import('./types').ValidateContext,
+  runtimeConfig = config
 ): Array<(babel: any) => { visitor: Record<string, any> }> {
   const { fileName } = ctx;
   const plugins: Array<(babel: any) => { visitor: Record<string, any> }> = []
 
-  for (const validator of getEffectiveValidators({ fileName })) {
+  for (const validator of getEffectiveValidators({ fileName }, runtimeConfig)) {
     if (!validator.validatePlugin) continue
     try {
       plugins.push(validator.validatePlugin(ctx))
@@ -97,16 +98,16 @@ export function getValidatorPlugins(
 
 // ── Library Doc ────────────────────────────────────────────────────────────────
 
-function getLibraryUsage(library: { name: string; version: string; usage: string | (() => string); usagenext?: string }): string {
+function getLibraryUsage(runtimeConfig: typeof config, library: { name: string; version: string; usage: string | (() => string); usagenext?: string }): string {
   // @ts-ignore [TODO] 临时usagenext
   if (library.name === 'mybricks') {
-    const usage = config.getMyBricksUsage()
+    const usage = runtimeConfig.getMyBricksUsage()
 
     if (usage) {
       return usage
     }
 
-    return library.usage()
+    return (library.usage as (mode: string) => string)(runtimeConfig.getFrontendMode())
   }
 
   return library.usage
@@ -115,9 +116,9 @@ function getLibraryUsage(library: { name: string; version: string; usage: string
 /**
  * 获取全部有效库的结构化文档（基础库 + 附加库），由 plugin 侧决定如何拼接提示词。
  */
-export function getEffectiveLibraries(): EffectiveLibrary[] {
-  const effectiveLibraries = config.getEffectiveLibraries()
-  const addonLibs = effectiveLibraries.length > 0 || config.hasConfiguredDependencies()
+export function getEffectiveLibraries(runtimeConfig = config): EffectiveLibrary[] {
+  const effectiveLibraries = runtimeConfig.getEffectiveLibraries()
+  const addonLibs = effectiveLibraries.length > 0 || runtimeConfig.hasConfiguredDependencies()
     ? effectiveLibraries.map((lib) => toLibraryMeta(lib))
     : PRESET_ADDON_LIBS
 
@@ -134,7 +135,7 @@ export function getEffectiveLibraries(): EffectiveLibrary[] {
   return [...BASE_LIBS, ...addonLibrariesByName.values()].map((lib) => ({
     name: lib.name,
     version: lib.version ?? '',
-    usage: getLibraryUsage(lib),
+    usage: getLibraryUsage(runtimeConfig, lib),
   }))
 }
 
@@ -182,16 +183,16 @@ function toLibraryMeta(lib: { name: string; version: string; readme: string; val
 /**
  * 获取有效的附加库名称列表（第二层）：
  */
-export function getAddonLibraryNames({ fileName }): string[] {
-  return config.getAddonLibraryNames({ fileName })
+export function getAddonLibraryNames({ fileName }, runtimeConfig = config): string[] {
+  return runtimeConfig.getAddonLibraryNames({ fileName })
 }
 
 /**
  * 获取所有可用库的名称列表（基础库 + 附加库），去重。
  * 分层逻辑见 getAddonLibraryNames。
  */
-export function getAllLibraryNames({ fileName }): string[] {
-  return getAddonLibraryNames({ fileName })
+export function getAllLibraryNames({ fileName }, runtimeConfig = config): string[] {
+  return getAddonLibraryNames({ fileName }, runtimeConfig)
   // const baseNames = BASE_LIBS.map((l) => l.name)
   // const addonNames = getAddonLibraryNames({ fileName }).filter((n) => !baseNames.includes(n))
   // return [...baseNames, ...addonNames]

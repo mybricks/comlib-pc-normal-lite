@@ -1912,7 +1912,7 @@ export function genStyleValue(props: StyleContextProps & { id: string }) {
     const drafts = new Map<string, { previous: string; cssObj: Record<string, any> }>();
 
     for (const { target, selector, lessFile, style } of plan.changes) {
-      const path = resolveLessFilePath(lessFile, files, config.getEntryFile());
+      const path = resolveLessFilePath(lessFile, files, (context.config ?? config).getEntryFile());
       // 同一文件只读取、解析一次，父子元素的修改累计到同一个 Less 对象。
       if (!drafts.has(path)) {
         const file = files.find((file: { fileName: string; source: string }) => file.fileName === path)!;
@@ -2003,7 +2003,7 @@ export function genStyleValue(props: StyleContextProps & { id: string }) {
       let lessPath = resolveLessFilePath(
         cn.files?.less,
         aiComParams?.data?.files,
-        config.getEntryFile(),
+        (context.config ?? config).getEntryFile(),
       );
       const ele: Element | null = params.focusArea?.ele ?? null;
       // 编辑器已按属性选好写入位置。例：开启「减少动态效果」后，同时改按钮的时长和缩放。

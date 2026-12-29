@@ -18,8 +18,9 @@ function ProjectActionsBar({ comId, props }: { comId: string; props: ExportCodeP
   const { context } = props;
   const [prdVisible, setPrdVisible] = useState(false);
   const [iconLibVisible, setIconLibVisible] = useState(false);
-  const showPrdDocumentButton = config.getShowPrdDocumentButton();
-  const showSettingIconLibraryButton = config.getShowSettingIconLibraryButton()
+  const runtimeConfig = context.config ?? config
+  const showPrdDocumentButton = runtimeConfig.getShowPrdDocumentButton();
+  const showSettingIconLibraryButton = runtimeConfig.getShowSettingIconLibraryButton()
 
   const compiled = React.useMemo(() => {
     const files = context.component?.params?.data?.files;
@@ -67,7 +68,7 @@ export function buildExportCodeConfig(props: ExportCodeProps) {
   const { context } = props;
   const expand: any[] = []
 
-  const mode = config.getFrontendMode()
+  const mode = (context.config ?? config).getFrontendMode()
 
   if (mode !== 'gui_card') {
     expand.push({

@@ -7,13 +7,13 @@ import { ensureGuiCard, getGuiCardField, setGuiCardField } from './guiCard';
 import lang from './i18n';
 
 export interface PagePanelProps extends Props {
-  context: Pick<Context, 'getCanvasList'> & FigmaSyncContext;
+  context: Pick<Context, 'getCanvasList'> & FigmaSyncContext & Partial<Pick<Context, 'config'>>;
 }
 
 export function buildPagePanel(props: PagePanelProps) {
   const { context } = props;
   const comId = props.model?.runtime?.id || props.id;
-  const frontendMode = config.getFrontendMode();
+  const frontendMode = (context?.config ?? config).getFrontendMode();
 
   return {
     items: (pageProps: any, cate1: any, _cate2: any) => {

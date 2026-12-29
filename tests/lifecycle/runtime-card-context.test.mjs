@@ -61,12 +61,13 @@ test('runtime-card 使用各自注入的 context 和入口配置，宿主通知�
     return { __esModule: true, ...mocks[name] }
   }, module, module.exports)
   const Runtime = module.exports.genAIRuntime({ logger: {} })
-  const makeHost = () => {
+  const makeHost = (entryFile) => {
     const calls = []
     const fileSystems = new Set()
     const runtimeErrors = new Map()
     const listeners = new Set()
     return { calls, fileSystems, runtimeErrors, listeners, context: {
+      config: entryFile ? { getEntryFile: () => entryFile, getFrontendMode: () => 'default' } : undefined,
       reportRuntimeError(key, error) {
         if (error) runtimeErrors.set(key, error)
         else runtimeErrors.delete(key)
@@ -84,11 +85,12 @@ test('runtime-card 使用各自注入的 context 和入口配置，宿主通知�
       emit: (...args) => calls.push(['event', ...args]),
     } } } }
   }
-  const a = makeHost(), b = makeHost(), empty = makeHost(), customEmpty = makeHost()
+  const a = makeHost('a.tsx'), b = makeHost('b.tsx'), empty = makeHost(), customEmpty = makeHost()
   const root = createRoot(document.getElementById('root'))
   try {
     const element = (host, id, files, renderEmpty) => React.createElement(Runtime, {
-      key: id, id, context: host.context, config: { getEntryFile: () => `${id}.tsx` },
+      key: id, id, context: host.context,
+      entryFile: host.context.config ? undefined : `${id}.tsx`,
       env: { edit: true }, data: { files }, activeEnv: 'mock', runtimeMode: `${id}_edit`, renderEmpty,
     })
     React.act(() => root.render(React.createElement(React.Fragment, null,
@@ -224,7 +226,7 @@ test('runtime-card 使用各自注入的 context 和入口配置，宿主通知�
     const renderMix = (files, env = { edit: true }) => {
       mixData.files = files
       React.act(() => root.render(React.createElement(mixModule.exports.default, {
-        id: 'mix', context: mixContext, config: { getEntryFile: () => 'mix.tsx' },
+        id: 'mix', context: mixContext, entryFile: 'mix.tsx',
         env, data: mixData,
       })))
     }

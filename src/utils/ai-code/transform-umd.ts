@@ -17,7 +17,7 @@ import config from '../../mix/context/config'
 import { generate as generateCss, parse as parseCss, walk as walkCss } from 'css-tree'
 import { isInteractionMediaQuery, normalizeContainerCondition } from './css'
 
-export function transformTsx(code, ctx: import('../../mix/availableLibraries/types').ValidateContext & { files: Array<{ fileName: string }> }): { transformCode: string, jsDocMap: any } {
+export function transformTsx(code, ctx: import('../../mix/availableLibraries/types').ValidateContext & { files: Array<{ fileName: string }> }, runtimeConfig = config): { transformCode: string, jsDocMap: any } {
   let transformCode
   const errors: Error[] = []
   const onError = (error: Error) => {
@@ -27,11 +27,11 @@ export function transformTsx(code, ctx: import('../../mix/availableLibraries/typ
   }
   const { fileName } = ctx
   const jsDocMap = new Map()
-  const frontendMode = config.getFrontendMode()
+  const frontendMode = runtimeConfig.getFrontendMode()
   const reactNative = frontendMode === 'react-native'
 
   try {
-    const validatorPlugins = getValidatorPlugins({ ...ctx, fileName, onError })
+    const validatorPlugins = getValidatorPlugins({ ...ctx, fileName, onError }, runtimeConfig)
 
     const babelPlugins = window._sandbox_.config.componentRuntime?.babelPlugins?.map((babelPlugin) => {
       return babelPlugin({ filename: fileName, onError, reactNative })
@@ -49,7 +49,7 @@ export function transformTsx(code, ctx: import('../../mix/availableLibraries/typ
         'react'
       ],
       plugins: [
-        eslintCheckPlugin(code, config.getESLint(), onError),
+        eslintCheckPlugin(code, runtimeConfig.getESLint(), onError),
         esmPreCheckPlugin(onError),
         windowProxyPlugin,
         ['proposal-decorators', {legacy: true}],

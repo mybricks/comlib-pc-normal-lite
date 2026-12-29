@@ -44,7 +44,7 @@ export default function Preview({ sdk, runtimeProps, context }) {
     key={JSON.stringify(files.map(file => file.fileName).sort())}
     {...runtimeProps}
     context={context}
-    config={{ getEntryFile: () => entryFile }}
+    entryFile={entryFile}
     activeEnv={'mock'}
     runtimeMode={'edit'}
     vibing={vibing}

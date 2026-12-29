@@ -38,6 +38,6 @@ export function createSDK({ context }: CreateMyBricksProps): SkillSDK {
     sendToAgent(params) {
       return globalContext.sendToAgent(params)
     },
-    ...config.getSdk(),
+    ...(context.config ?? config).getSdk(),
   }
 }

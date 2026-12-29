@@ -4,7 +4,7 @@ import { debugLogs } from './debugLogs';
 import { verify as eslintVerify, RULE_IDS } from '../eslint';
 import { checkVisibility } from '../../utils/ai-code/render/mybricks/checkVisibility-polyfill';
 
-type DesignerHost = Pick<Context, 'component' | 'fileSystem' | 'getCanvasList' | 'getSourceFiles'> & Partial<Pick<Context, 'getRuntimeFileSystems' | 'getRuntimeErrors'>>;
+type DesignerHost = Pick<Context, 'component' | 'fileSystem' | 'getCanvasList' | 'getSourceFiles'> & Partial<Pick<Context, 'getRuntimeFileSystems' | 'getRuntimeErrors' | 'config'>>;
 
 export interface ContextDesignerOptions {
   exportDesignerToMessage?: (context: DesignerHost) => Promise<string>
@@ -23,6 +23,7 @@ export function createContextDesigner(context: DesignerHost, options: ContextDes
     })
 
     return createProject({
+      runtimeConfig: context.config,
       getFiles: () => context.getSourceFiles(),
       getDesignerState: () => {
         const canvasList = context.getCanvasList() as HTMLDivElement[]

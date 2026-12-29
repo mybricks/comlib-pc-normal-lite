@@ -57,8 +57,7 @@ export class DataSource {
   /** 每个实例独立的 axios 实例 */
   axios: any;
 
-  constructor(params) {
-    const frontendMode = config.getFrontendMode()
+  constructor(params, frontendMode = config.getFrontendMode()) {
     const prefix = frontendMode === 'gui_card' ? `/api/${params.path.replace('/dataSource.ts', '').replace(/^\//, '')}` : ''
     const axiosLib = typeof window !== 'undefined' ? (window as any).axios : undefined;
     const vsCodeMessage = typeof window !== 'undefined' ? (window as any).webViewMessageApi : undefined;

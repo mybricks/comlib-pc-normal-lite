@@ -36,6 +36,7 @@ test('useDependencies 向全部模式注入 context，同模式更换 context �
     [path('src/mix/context/config.ts'), () => ({ DYNAMIC_MODULE: Symbol('dynamic') })],
     [path('src/utils/ai-code/render/useDependencies/windowProxyStore.ts'), () => ({ setWindowProxyDesignMode() {}, useWindowProxy() {} })],
     [path('src/utils/ai-code/render/useDependencies/mybricks-testing.ts'), () => ({ createMyBricksTesting: () => ({}) })],
+    [path('src/utils/ai-code/render/mybricks/lingstyle-skill/index.tsx'), () => ({ default: () => ({}) })],
   ])
   const modes = ['default', 'kds_web', 'gui_card', 'react-native', 'lingstyle-extension']
   const files = ['index.tsx', 'kds-web/index.tsx', 'gui-card-next/index.tsx', 'react-native/index.tsx', 'lingstyle-extension/index.ts']
@@ -46,8 +47,13 @@ test('useDependencies 向全部模式注入 context，同模式更换 context �
   const { useDependencies } = createSourceLoader(overrides)(path('src/utils/ai-code/render/useDependencies/index.ts'))
   const a = {}, b = {}
   const root = createRoot(document.getElementById('root'))
+  let dependencies
+  const sourceCalls = []
+  class BuiltinDataSource {
+    constructor(...args) { sourceCalls.push(args) }
+  }
   function Probe({ context, reload }) {
-    useDependencies({ context, reload, id: 'test', env: {}, data: {}, activeEnv: 'mock', dependencies: {} })
+    dependencies = useDependencies({ context, reload, id: 'test', env: {}, data: {}, activeEnv: 'mock', dependencies: {}, DataSource: BuiltinDataSource })
     return null
   }
   try {
@@ -60,6 +66,27 @@ test('useDependencies 向全部模式注入 context，同模式更换 context �
       assert.equal(calls.length, count + 1)
       assert.deepEqual(calls.at(-1), { mode: name, context: b })
     })
+    const local = { config: { getFrontendMode: () => 'gui_card', getFrontEndDataSouce: () => null } }
+    React.act(() => root.render(React.createElement(Probe, { context: local, reload: 0 })))
+    assert.deepEqual(calls.at(-1), { mode: 'gui_card', context: local })
+    new dependencies.mybricks.DataSource({ path: 'dataSource.ts' })
+    assert.equal(sourceCalls.at(-1)[1], 'gui_card')
+    assert.deepEqual(Object.keys(sourceCalls.at(-1)[0]).sort(), ['path', 'pushLog'])
+    const customCalls = []
+    class CustomDataSource {
+      constructor(...args) { customCalls.push(args) }
+    }
+    const custom = { config: { getFrontendMode: () => 'gui_card', getFrontEndDataSouce: () => CustomDataSource } }
+    React.act(() => root.render(React.createElement(Probe, { context: custom, reload: 0 })))
+    new dependencies.mybricks.DataSource({ path: 'dataSource.ts' })
+    assert.equal(customCalls.at(-1).length, 1)
+    assert.deepEqual(Object.keys(customCalls.at(-1)[0]).sort(), ['path', 'pushLog'])
+    React.act(() => root.render(React.createElement(Probe, { context: local, reload: 0 })))
+    const native = { config: { getFrontendMode: () => 'react-native', getFrontEndDataSouce: () => null } }
+    React.act(() => root.render(React.createElement(Probe, { context: native, reload: 0 })))
+    assert.deepEqual(calls.at(-1), { mode: 'react-native', context: native })
+    React.act(() => root.render(React.createElement(Probe, { context: a, reload: 0 })))
+    assert.deepEqual(calls.at(-1), { mode: 'lingstyle-extension', context: a })
   } finally { React.act(() => root.unmount()) }
 }))
 

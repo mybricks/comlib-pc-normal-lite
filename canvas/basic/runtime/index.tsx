@@ -101,7 +101,7 @@ export default function BasicRuntime(props: any) {
         meta: { ...params.meta, chips: [...(params.meta?.chips ?? []), ...chips.values()] },
       }, options)
     },
-    ...config.getSdk(),
+    ...(context.config ?? config).getSdk(),
   }), [components, context, props.id, props.data])
 
   return (

@@ -34,6 +34,7 @@ type LogDetail = LogListItem & {
 };
 
 export interface ProjectConfig {
+  runtimeConfig?: typeof config;
   getFiles: () => any[];
   getDesignerState?: () => { pages: Array<{ name: string; visible: boolean }>; popups: Array<{ name: string; visible: boolean }> } | undefined;
   getErrors?: () => Array<{ message: string; type: string; file?: string }> | undefined;
@@ -162,7 +163,7 @@ export class Project {
 
   async exportDesignerToMessage(): Promise<string> {
 
-    const mode = config.getFrontendMode()
+    const mode = (this.config.runtimeConfig ?? config).getFrontendMode()
 
     if (mode === 'gui_card') {
       const errors = this.config.getErrors?.() ?? [];
@@ -301,7 +302,7 @@ ${canvasStatus}
   }
 
   getEffectiveLibraries(): EffectiveLibrary[] {
-    return getEffectiveLibraries();
+    return getEffectiveLibraries(this.config.runtimeConfig);
   }
 
   async exportResourceCode(): Promise<string> {

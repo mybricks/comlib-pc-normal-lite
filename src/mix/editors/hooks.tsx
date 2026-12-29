@@ -74,7 +74,7 @@ function createLowcodeViewServices(context: HooksProps['context']): LowcodeViewS
     saveManualVersion: files => context.saveManualVersion(files),
     saveVisualEditVersion: (files, type) => context.saveVisualEditVersion(files, type),
     rollback: id => globalContext.rollback?.(id),
-    getWorkspace: () => config.getWorkSpace(),
+    getWorkspace: () => (context.config ?? config).getWorkSpace(),
     createTaskPanelHost: createMyBricksHost,
   };
 }
@@ -84,13 +84,14 @@ export interface HooksProps extends Props {
   context: Pick<typeof import('../context').default,
     'component' | 'notifyChanged' | 'audit' | 'updateFile' |
     'setTasksContent' | 'saveManualVersion' | 'saveVisualEditVersion' |
-    'tasksContent' | 'tasksEvents' | 'notifyUserTaskInfo'>;
+    'tasksContent' | 'tasksEvents' | 'notifyUserTaskInfo'> & Partial<Pick<typeof import('../context').default, 'config'>>;
 }
 
 export function buildHooks(props: HooksProps) {
   const { context } = props;
   const lowcodeViewServices = createLowcodeViewServices(context);
-  const frontendMode = config.getFrontendMode()
+  const runtimeConfig = context.config ?? config
+  const frontendMode = runtimeConfig.getFrontendMode()
   const hooks = {}
   if (frontendMode === 'gui_card') {
     Object.assign(hooks, buildGuiCardHooks())
@@ -252,7 +253,7 @@ export function buildHooks(props: HooksProps) {
 
     '@debug'(params: any, stop: any) {
       const events = context.component!.events;
-      const onDebug = config.getOnDebug()
+      const onDebug = runtimeConfig.getOnDebug()
       if (stop) {
         events.emit('debugTarget', undefined);
         onDebug(false)
@@ -296,9 +297,9 @@ export function buildHooks(props: HooksProps) {
       }
 
       const data = context.component!.params?.data;
-      const debugEnvOptions = getDebugEnvOptions(data, config);
+      const debugEnvOptions = getDebugEnvOptions(data, runtimeConfig);
       // 默认使用第一个可用环境
-      data._activeDebugEnv = getDefaultDebugEnv(data, config)
+      data._activeDebugEnv = getDefaultDebugEnv(data, runtimeConfig)
       const defaultEnvIndex = debugEnvOptions.findIndex((item) => item.value === data._activeDebugEnv)
       const defaultEnv = debugEnvOptions[defaultEnvIndex]
       debugEnvOptions.splice(defaultEnvIndex, 1)
@@ -310,8 +311,8 @@ export function buildHooks(props: HooksProps) {
     '@setDebugEnv'(ctx: any, option: { label: string; value: string }) {
       const aiComParams = context.component!.params;
       if (!aiComParams?.data) return;
-      const debugEnvOptions = getDebugEnvOptions(aiComParams.data, config);
-      const fallbackEnv = getDefaultDebugEnv(aiComParams.data, config);
+      const debugEnvOptions = getDebugEnvOptions(aiComParams.data, runtimeConfig);
+      const fallbackEnv = getDefaultDebugEnv(aiComParams.data, runtimeConfig);
       const nextEnv = debugEnvOptions.some(({value}) => value === option?.value) ? option.value : fallbackEnv;
 
       aiComParams.data._activeDebugEnv = nextEnv;

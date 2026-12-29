@@ -7,24 +7,16 @@ type DebugTarget = {
   pageIndex?: number;
 };
 
-export interface RuntimeEditConfig {
-  getFrontendMode: () => string;
-  getFrontendModeConfig: () => any;
-  getVersion: () => any;
-  getInitialFiles: () => any;
-  getEntryFile: () => string;
-}
-
 export interface RuntimeEditViewProps {
   runtimeComponent: React.ComponentType<any>;
   runtimeProps: { env?: any; [key: string]: any };
   context: typeof MixContext;
-  config: RuntimeEditConfig;
   ready?: boolean;
   showCanvasToolbar?: boolean;
 }
 
-const dataCompatible = (props, context: typeof MixContext, config: RuntimeEditConfig) => {
+const dataCompatible = (props, context: typeof MixContext) => {
+  const { config } = context;
   try {
     const { data } = props;
 
@@ -230,12 +222,11 @@ export default function RuntimeEditView({
   runtimeComponent: RuntimeComponent,
   runtimeProps,
   context,
-  config,
   ready = true,
   showCanvasToolbar,
 }: RuntimeEditViewProps) {
   // 在宿主的 layout effect 注册沙箱前完成数据兼容。
-  dataCompatible(runtimeProps, context, config);
+  dataCompatible(runtimeProps, context);
 
   const [debugTarget, setDebugTarget] = useState<DebugTarget | null>(null);
   const [fileChangeKey, setFileChangeKey] = useState(0);
@@ -279,5 +270,5 @@ export default function RuntimeEditView({
     ? `page-debug-${debugTarget.pageIndex}`
     : 'component-edit'}` + fileChangeKey;
 
-  return ready ? <RuntimeComponent key={runtimeKey} {...runtimeProps} context={context} config={config} env={effectiveEnv} showCanvasToolbar={showCanvasToolbar} /> : null;
+  return ready ? <RuntimeComponent key={runtimeKey} {...runtimeProps} context={context} env={effectiveEnv} showCanvasToolbar={showCanvasToolbar} /> : null;
 }

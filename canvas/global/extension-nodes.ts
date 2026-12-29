@@ -6,6 +6,7 @@ export interface ExtensionNode {
   type: string
   title: string
   runtime: ComponentType<any>
+  config?: (getFiles: () => Array<{ fileName: string }>) => Partial<typeof import('../../src/mix/context/config').default>
   /** 原型画布的说明会单列在 Agent 的开发指南里。 */
   isPrototypeCanvas?: boolean
 }

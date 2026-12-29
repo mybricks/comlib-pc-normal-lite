@@ -1000,7 +1000,7 @@ export default function createSetStyleHandler(
           lessFile = resolveLessFilePath(
             loc?.files?.less,
             context.component?.params?.data?.files,
-            config.getEntryFile(),
+            (context.config ?? config).getEntryFile(),
           )
           // styleID 计算规则需与 index.tsx 中 canvas.css.set 保持一致：
           // prototype 模式下：`${componentID}_${path}_${lessFile}`.replace(/[^0-9a-zA-Z]/g, '_')

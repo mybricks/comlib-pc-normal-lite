@@ -26,7 +26,7 @@ export type { EditorsDependencies } from './createEditors';
 export function createContextEditors(context: EditorsDependencies['context']) {
   const getEditors = createEditors({
     context,
-    getFrontendMode: () => config.getFrontendMode(),
+    getFrontendMode: () => (context.config ?? config).getFrontendMode(),
     buildExportCodeConfig,
     buildPagePanel,
     buildGuiCardPromptItems,

@@ -75,7 +75,7 @@ export const RuntimeCardErrorView = ({ title = copy.error(), desc = '', errors =
 
 interface AIRuntimeProps {
   /** 组件运行时的依赖 */
-  getDependencies?: () => Record<string, any>,
+  getDependencies?: (context: RuntimeCardContext) => Record<string, any>,
   wrapper?: FunctionComponent<{ children: ReactElement, env: any, canvasContainer: any }>,
   /** logger 对象或 logger 工厂函数（接受组件 id 返回 logger 对象） */
   logger: any | ((id: string) => any);
@@ -91,7 +91,6 @@ interface RuntimeCardProps {
   data: any;
   id: string;
   context: RuntimeCardContext;
-  config?: { getEntryFile: () => string };
   /** 同一节点中稳定且唯一的实例标识，省略时沿用组件 data。 */
   runtimeKey?: string;
   entryFile?: string;
@@ -106,10 +105,10 @@ interface RuntimeCardProps {
 }
 
 export const genAIRuntime = ({getDependencies, wrapper, logger}: AIRuntimeProps) =>
-  ({env, showCanvasToolbar, data, id, context, config, runtimeKey, entryFile: requestedEntry, fileNames, activeEnv: requestedEnv, runtimeMode: requestedMode, renderEmpty, vibing = false, reload = 0, onFileChange = noop}: RuntimeCardProps) => {
+  ({env, showCanvasToolbar, data, id, context, runtimeKey, entryFile: requestedEntry, fileNames, activeEnv: requestedEnv, runtimeMode: requestedMode, renderEmpty, vibing = false, reload = 0, onFileChange = noop}: RuntimeCardProps) => {
 
     const scoped = runtimeKey !== undefined
-    const entry = requestedEntry ?? config?.getEntryFile() ?? 'index.tsx'
+    const entry = requestedEntry ?? context.config?.getEntryFile() ?? 'index.tsx'
     const state = getRuntimeState(data, runtimeKey)
     const activeEnv = requestedEnv ?? (env.edit ? 'mock' : state._activeDebugEnv ?? 'prod')
     const runtimeMode = requestedMode ?? createRuntimeMode(scoped ? `${id}:${runtimeKey}` : id, env.edit, activeEnv)
@@ -172,6 +171,7 @@ export const genAIRuntime = ({getDependencies, wrapper, logger}: AIRuntimeProps)
     // 页面内部的依赖和监听只使用本次渲染实例的文件系统。
     const runtimeContext = useMemo<RuntimeCardContext>(() => ({
       fileSystem: undefined,
+      config: context.config,
       runtimeKey,
       get component() {
         const component = context.component
@@ -195,7 +195,7 @@ export const genAIRuntime = ({getDependencies, wrapper, logger}: AIRuntimeProps)
       reload,
       dependencies: {
         'dayjs': dayjs,
-        ...(getDependencies?.() ?? {}),
+        ...(getDependencies?.(context) ?? {}),
         'react': React,
         'react-dom': ReactDom,
         '@ant-design/icons': icons,

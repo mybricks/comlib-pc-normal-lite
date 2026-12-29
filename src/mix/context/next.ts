@@ -78,10 +78,12 @@ export interface ContextOptions {
   getCanvasContainer?: (root: ShadowRoot) => ParentNode | null
   getVisualEditStyleRoot?: () => ShadowRoot
   designer?: ContextDesignerOptions
+  config?: Partial<typeof config> | ((context: Context) => Partial<typeof config>)
 }
 
 export class Context {
   private readonly options: ContextOptions
+  readonly config: typeof config
   private designerService?: ReturnType<typeof createContextDesigner>
 
   private getDesignerService() {
@@ -144,6 +146,8 @@ export class Context {
 
   constructor(options: ContextOptions | (() => ShadowRoot) = {}) {
     this.options = typeof options === 'function' ? { getVisualEditStyleRoot: options } : options
+    const overrides = typeof this.options.config === 'function' ? this.options.config(this) : this.options.config
+    this.config = Object.assign(Object.create(config), overrides)
   }
   /** 组件 */
   component: {
@@ -430,7 +434,7 @@ export class Context {
           try {
             // 先检查固定目录；目录不存在时完全跳过 YAML 文档查找。
             const hasGraphFiles = hasMybricksGraphDirectory(files, configDirName) && hasMybricksGraphFile(files, configDirName)
-            const { transformCode, jsDocMap } = transformTsx(content, { fileName, files });
+            const { transformCode, jsDocMap } = transformTsx(content, { fileName, files }, this.config);
             const transformJsDoc = Object.fromEntries(jsDocMap)
             const graphEntry = hasGraphFiles
               ? findGraphForSourceFile(fileName, files, configDirName)
@@ -541,7 +545,7 @@ export class Context {
         case 'js':
         case 'ts':
           try {
-            const { transformCode } = transformTsx(content, { fileName, files })
+            const { transformCode } = transformTsx(content, { fileName, files }, this.config)
             updateFileContent({
               fileName,
               files,
@@ -661,7 +665,7 @@ export class Context {
             }
           });
 
-          const frontendMode = config.getFrontendMode()
+          const frontendMode = this.config.getFrontendMode()
           if (frontendMode === 'gui_card' && fileName.endsWith('/SKILL.md')) {
             const skillMdErrors = validateSkillMd(fileName, content)
             aiComParams.data._errors = [
