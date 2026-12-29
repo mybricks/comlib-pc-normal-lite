@@ -6,10 +6,7 @@
   "extensions": {
     "@load": "./canvas/extensions/load",
     "@codeview": "./canvas/extensions/codeview",
-    "@deleteSlot": "./canvas/extensions/deleteSlot",
-    "@getAddItems": "./canvas/extensions/getAddItems",
-    "@connectionCreate": "./canvas/extensions/connectionCreate",
-    "@connectionDelete": "./canvas/extensions/connectionDelete"
+    "@getAddItems": "./canvas/extensions/getAddItems"
   },
   "domain": "",
   "sceneType": "PC",

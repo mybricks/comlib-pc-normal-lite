@@ -1,7 +1,6 @@
 {
   "comAry": [
-    "./src/mix/com.json",
-    "./src/comAry/markdown/com.json"
+    "./src/mix/com.json"
   ],
   "@load": "./load.ts",
   "domain": "",
