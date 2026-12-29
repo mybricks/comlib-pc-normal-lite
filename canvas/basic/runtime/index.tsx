@@ -13,7 +13,8 @@ import styles from './index.less'
 
 export default function BasicRuntime(props: any) {
   const context = getBasicContext(props)
-  const Runtime = getExtensionNode(props.env.slot.type)?.runtime
+  const extensionNode = getExtensionNode(props.env.slot.type)
+  const Runtime = extensionNode?.runtime
   const components = useMemo(() => ({
     Markdown({ content, path }: { content: string; path?: string }) {
       const manifest = path && canvasContext.getActiveManifestPath(props.id)
@@ -103,15 +104,15 @@ export default function BasicRuntime(props: any) {
     ...config.getSdk(),
   }), [components, context, props.id, props.data])
 
-  return Runtime ? (
-    <div className={styles.container} style={props.env.slot.type === 'app.prototype' ? {
-      minWidth: 320,
-      width: '100%',
-      maxHeight: 'unset'
-    } : {}}>
+  return (
+    <div className={styles.container}>
       <div className={styles.content}>
-        <Runtime sdk={sdk} runtimeProps={props} context={context} />
+        {Runtime ? <Runtime sdk={sdk} runtimeProps={props} context={context} /> : (
+          <div className={styles.empty}>
+            {extensionNode ? '该扩展节点未提供运行界面' : '当前环境未加载该扩展节点'}
+          </div>
+        )}
       </div>
     </div>
-  ) : null
+  )
 }
