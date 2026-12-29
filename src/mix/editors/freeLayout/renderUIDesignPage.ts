@@ -1018,6 +1018,8 @@ export function renderUIDesignPage(
     surface.style.boxSizing = 'border-box'
 
     if (surface !== box) {
+      if (hasBorder && !media && !transformed && surface.localName === 'div')
+        surface.setAttribute('data-ui-box-surface', '')
       Object.assign(surface.style, {
         position: 'absolute',
         left: '0',

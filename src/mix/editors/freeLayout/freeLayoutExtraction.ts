@@ -8,6 +8,12 @@ export type FreeLayoutDrop = {
 
 type Point = { x: number; y: number }
 type Layer = { box: HTMLElement; source: Element; parent: HTMLElement }
+type ExtractedWrapper = {
+  boundary: HTMLElement
+  parent: Node
+  next: ChildNode | null
+  leaves: HTMLElement[]
+}
 
 const dragHooks = new WeakMap<HTMLElement, (state: string) => void>()
 const zone = '[data-zone-selector][data-loc]'
@@ -91,7 +97,7 @@ function inside(target: DOMRectReadOnly, dragged: DOMRectReadOnly, point: Point)
   )
 }
 
-/** 不修改源 DOM；包装测量盒留在原位，只有实际拖拽盒换父级。 */
+/** 不修改源 DOM；编辑层移除透明包装，只在同步测量时临时挂回。 */
 export function createFreeLayoutExtraction(
   content: HTMLElement,
   getSourceNode: (node: Node) => Node | undefined,
@@ -120,7 +126,7 @@ export function createFreeLayoutExtraction(
     css.set(source, view.getComputedStyle(source))
   }
   const originalRects = new Map(boxes.map((box) => [box, box.getBoundingClientRect()]))
-  const ghost = new Set<HTMLElement>()
+  const extracted = new Map<HTMLElement, ExtractedWrapper>()
   const ownerOf = new Map<HTMLElement, HTMLElement>()
   const handles = new Set<HTMLElement>()
   const trims = new Map<HTMLElement, { left: number; width: number }>()
@@ -128,7 +134,7 @@ export function createFreeLayoutExtraction(
     HTMLElement,
     { owner: HTMLElement; handle: HTMLElement; x: number; y: number }
   >()
-  const dropHistory = new Map<HTMLElement, Map<string, FreeLayoutDrop | null>>()
+  const releaseHistory = new Map<HTMLElement, Map<string, Point | null>>()
   const restore: Array<() => void> = []
 
   function scale() {
@@ -157,7 +163,7 @@ export function createFreeLayoutExtraction(
     const rect = canonicalRect(box, ratio)
     const follower = followers.get(box)
     if (!follower || !content.contains(follower.handle)) return rect
-    const head = follower.owner.getBoundingClientRect()
+    const head = canonicalRect(follower.owner, ratio)
     const actual = canonicalRect(follower.handle, ratio)
     return new DOMRect(
       rect.x + actual.x - head.x - follower.x * ratio.x,
@@ -165,6 +171,25 @@ export function createFreeLayoutExtraction(
       rect.width,
       rect.height,
     )
+  }
+
+  function withMeasurement<T>(measure: () => T): T {
+    const mounted: HTMLElement[] = []
+    try {
+      // 先挂回内层和后面的兄弟，使原来的 nextSibling 仍可作为锚点。
+      for (const [box, { boundary, parent, next, leaves }] of [...extracted].reverse()) {
+        if (
+          box.parentNode ||
+          !content.contains(boundary) ||
+          !leaves.some(leaf => content.contains(leaf))
+        ) continue
+        parent.insertBefore(box, next?.parentNode === parent ? next : null)
+        mounted.push(box)
+      }
+      return measure()
+    } finally {
+      mounted.reverse().forEach(box => box.remove())
+    }
   }
 
   const canLift = new Map<HTMLElement, boolean>()
@@ -221,6 +246,18 @@ export function createFreeLayoutExtraction(
     )
   }
 
+  function isPlainText(source: Element) {
+    return (
+      /^(div|span|p|h[1-6])$/.test(source.localName) &&
+      !source.childElementCount &&
+      !!source.textContent?.trim() &&
+      !source.hasAttribute('role') &&
+      !source.hasAttribute('tabindex') &&
+      !(source as HTMLElement).isContentEditable &&
+      !hasVisualBoundary(source, css.get(source)!)
+    )
+  }
+
   function visit(boundary: HTMLElement) {
     for (const child of [...boundary.children]) {
       const root = child as HTMLElement
@@ -242,14 +279,24 @@ export function createFreeLayoutExtraction(
         )
       }
       collect(root, [])
-      // 提层可能影响跨包装层的遮挡关系；有交叠时保留原结构。
+      const singleLeaf = plan.length === 1 && byBox.get(plan[0].leaf)?.source
+      const plainText = singleLeaf && isPlainText(singleLeaf)
+      const canKeepPaintOrder = (other: HTMLElement) => {
+        if (!plainText) return false
+        if (other.hasAttribute('data-ui-box-surface')) return true
+        const layer = byBox.get(other)
+        return !!layer && isPlainText(layer.source)
+      }
+      // 单分支纯文字占用原包装的绘制顺序位置，可与底板、其它普通文字交叠。
       if (
         plan.some(({ leaf }, index) => {
           const rect = originalRects.get(leaf)!
           return (
             [...boundary.children].some(
               (other) =>
-                other !== root && overlap(rect, other.getBoundingClientRect()) > 0.5,
+                other !== root &&
+                overlap(rect, other.getBoundingClientRect()) > 0.5 &&
+                !canKeepPaintOrder(other as HTMLElement),
             ) ||
             plan
               .slice(index + 1)
@@ -260,6 +307,14 @@ export function createFreeLayoutExtraction(
         continue
       const bounds = boundary.getBoundingClientRect()
       const ref = root.nextSibling
+      for (const wrapper of removed) {
+        extracted.set(wrapper, {
+          boundary,
+          parent: wrapper.parentNode!,
+          next: wrapper.nextSibling,
+          leaves: [],
+        })
+      }
       for (const { leaf, chain } of plan) {
         let owner = leaf
         for (let i = chain.length - 1; i >= 0; i--) {
@@ -267,6 +322,7 @@ export function createFreeLayoutExtraction(
           owner = chain[i]
         }
         ownerOf.set(leaf, owner)
+        chain.forEach(wrapper => extracted.get(wrapper)!.leaves.push(leaf))
         const rect = originalRects.get(leaf)!
         const oldParent = leaf.parentNode!
         const oldNext = leaf.nextSibling
@@ -288,17 +344,16 @@ export function createFreeLayoutExtraction(
         }
       }
       for (const wrapper of removed) {
-        saveAttributes(wrapper, ['data-ui-visual', 'inert', 'style'])
-        wrapper.setAttribute('data-ui-visual', '')
-        wrapper.setAttribute('inert', '')
-        wrapper.style.setProperty('pointer-events', 'none', 'important')
-        ghost.add(wrapper)
+        const parent = wrapper.parentNode!
+        const next = wrapper.nextSibling
+        restore.push(() => parent.insertBefore(wrapper, next))
+        wrapper.remove()
       }
     }
   }
 
   function tighten({ box, source }: Layer) {
-    if (ghost.has(box) || source.childElementCount) return
+    if (extracted.has(box) || source.childElementCount) return
     const style = css.get(source)!
     if (
       !/^(static|relative|absolute)$/.test(style.position) ||
@@ -382,6 +437,13 @@ export function createFreeLayoutExtraction(
     return
   }
   if (!handles.size) return
+  for (const wrapper of extracted.keys()) {
+    // 先完成初始化校验：回退时不改变原编辑层的属性。
+    wrapper.removeAttribute('data-zone-selector')
+    wrapper.removeAttribute('data-loc')
+    wrapper.setAttribute('data-ui-visual', '')
+    wrapper.setAttribute('inert', '')
+  }
 
   function visibleHit(
     box: HTMLElement,
@@ -431,10 +493,7 @@ export function createFreeLayoutExtraction(
       ({ source, box }) =>
         !owner.source.contains(source) &&
         content.contains(box) &&
-        hasPoint(
-          ghost.has(box) ? rectOf(box, ratio) : box.getBoundingClientRect(),
-          point,
-        ) &&
+        hasPoint(extracted.has(box) ? rectOf(box, ratio) : box.getBoundingClientRect(), point) &&
         visibleHit(box, point, elementsAtPoint),
     )
     // 不在两个重叠、无父子关系的分支之间猜一个结构目标。
@@ -457,7 +516,7 @@ export function createFreeLayoutExtraction(
       !layer.source.closest('a,button,table,[contenteditable="true"]')
     while (item) {
       if (
-        !ghost.has(item.box) &&
+        !extracted.has(item.box) &&
         !item.source.contains(owner.source) &&
         eligible(item) &&
         inside(rectOf(item.box, ratio), dragged, point)
@@ -536,16 +595,18 @@ export function createFreeLayoutExtraction(
         previewNext = handle.nextSibling
       } else if (state === 'finish' && active === handle) {
         const rect = handle.getBoundingClientRect()
-        let drop: FreeLayoutDrop | null = null
+        let release: Point | null = null
         if (
+          point &&
           gestureStart &&
           (Math.abs(rect.x - gestureStart.x) > 0.5 ||
             Math.abs(rect.y - gestureStart.y) > 0.5)
         ) {
-          try {
-            if (point) drop = resolveDrop(handle, point)
-          } catch {
-            /* 克制回退：保留原父级，不升级为结构修改。 */
+          const origin = content.getBoundingClientRect()
+          const ratio = scale()
+          release = {
+            x: (point.x - origin.x) / ratio.x,
+            y: (point.y - origin.y) / ratio.y,
           }
         }
         if (
@@ -563,23 +624,37 @@ export function createFreeLayoutExtraction(
           handle.style.left = `${(rect.x - parent.x) / ratio.x - previewParent.clientLeft + previewParent.scrollLeft}px`
           handle.style.top = `${(rect.y - parent.y) / ratio.y - previewParent.clientTop + previewParent.scrollTop}px`
         }
-        const history = dropHistory.get(handle)!
-        history.set(handle.style.cssText, drop)
+        const history = releaseHistory.get(handle)!
+        history.set(handle.style.cssText, release)
         if (history.size > 32) history.delete(history.keys().next().value!)
         cancel()
       }
     })
 
-  for (const handle of handles) dropHistory.set(handle, new Map())
+  for (const handle of handles) releaseHistory.set(handle, new Map())
   return {
+    withMeasurement,
     rectOf,
     getDrops() {
-      // 原有撤销栈重放 cssText，仅使用与当前预览状态一致的放置意图。
+      // 提交时才判定目标；撤销重做仍按 cssText 找当时的松手点。
+      const origin = content.getBoundingClientRect()
+      const ratio = scale()
       return new Map(
-        [...handles].map((handle) => [
-          ownerOf.get(handle) ?? handle,
-          dropHistory.get(handle)?.get(handle.style.cssText) ?? null,
-        ]),
+        [...handles].map(handle => {
+          const release = releaseHistory.get(handle)?.get(handle.style.cssText)
+          let drop: FreeLayoutDrop | null = null
+          if (release && content.contains(handle)) {
+            try {
+              drop = resolveDrop(handle, {
+                x: origin.left + release.x * ratio.x,
+                y: origin.top + release.y * ratio.y,
+              })
+            } catch {
+              // 不能可靠判定时维持原父级。
+            }
+          }
+          return [ownerOf.get(handle) ?? handle, drop] as const
+        }),
       )
     },
     dispose() {

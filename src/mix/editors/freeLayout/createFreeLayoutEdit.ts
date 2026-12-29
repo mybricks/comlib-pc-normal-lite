@@ -109,6 +109,12 @@ export function createFreeLayoutEdit(
   }
 
   function capturePositions() {
+    return extraction
+      ? extraction.withMeasurement(readPositions)
+      : readPositions()
+  }
+
+  function readPositions() {
     const bounds = measure()
     const byFile = new Map<string, {
       positions: FreeLayoutPosition[]
@@ -124,10 +130,7 @@ export function createFreeLayoutEdit(
     }
     let skipped = 0
     const nodes = baseline
-      .filter(
-        ({ box, parentBox }) =>
-          content.contains(box) && content.contains(parentBox),
-      )
+      .filter(({ box, parentBox }) => content.contains(box) && content.contains(parentBox))
       .map(node => ({ ...node, after: bounds(node.box, node.parentBox) }))
     const byElement = new Map(nodes.map(node => [node.element, node]))
     type CapturedNode = (typeof nodes)[number]
