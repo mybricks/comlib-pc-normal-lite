@@ -35,6 +35,48 @@ test('扩展节点添加菜单仅返回创建组件所需的字段', () => {
   assert.deepEqual(getAddItems(), [{ type: 'test', comNS: 'basic', title: '测试节点' }])
 })
 
+test('源码面板先于节点注册时，自动收到持久化源码', async () => {
+  const { registry } = setup('existing')
+  const snapshots = []
+  const unsubscribe = registry.onSourceFilesChange(() => {
+    snapshots.push(registry.getSourceFiles().map(file => file.fileName))
+  })
+  const data = { files: [
+    { fileName: 'late/canvas.yaml', source: encodeURIComponent('id: late\ntype: app.prototype') },
+    { fileName: 'late/index.tsx', source: 'source' },
+  ], _errors: [] }
+  registry.ensureComponentCanvas('late', 'app.prototype', data)
+  await Promise.resolve()
+  assert.equal(snapshots.length, 1)
+  assert.ok(snapshots[0].includes('late/index.tsx'))
+  registry.ensureComponentCanvas('late', 'app.prototype', data)
+  await Promise.resolve()
+  assert.equal(snapshots.length, 1)
+  unsubscribe()
+})
+
+test('同一批节点注册只通知源码面板一次，下一批仍会刷新', async () => {
+  const { registry } = setup('existing')
+  const snapshots = []
+  const unsubscribe = registry.onSourceFilesChange(() => {
+    snapshots.push(registry.getSourceFiles().map(file => file.fileName))
+  })
+  for (const id of ['first', 'second', 'third']) {
+    registry.ensureComponentCanvas(id, 'app.prototype', { files: [], _errors: [] })
+  }
+  assert.equal(snapshots.length, 0)
+  await Promise.resolve()
+  assert.equal(snapshots.length, 1)
+  for (const id of ['first', 'second', 'third']) {
+    assert.ok(snapshots[0].includes(`untitled-${id}/canvas.yaml`))
+  }
+  registry.ensureComponentCanvas('fourth', 'app.prototype', { files: [], _errors: [] })
+  await Promise.resolve()
+  assert.equal(snapshots.length, 2)
+  assert.ok(snapshots[1].includes('untitled-fourth/canvas.yaml'))
+  unsubscribe()
+})
+
 test('先创建正式目录再删除未命名目录，复用原组件且不混合文件', () => {
   const s = setup('untitled-u_abc12')
   s.router.updateFile({ fileName: '正式目录/index.tsx', content: 'new source' })

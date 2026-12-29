@@ -132,7 +132,13 @@ function CodeViewPanel(params: CodeViewParams) {
 
   const services = useMemo(() => createCanvasLowcodeViewServices(), [])
   const [, setSourceFilesVersion] = useState(0)
-  useEffect(() => canvasContext.onSourceFilesChange(() => setSourceFilesVersion(version => version + 1)), [])
+  useEffect(() => {
+    const refresh = () => setSourceFilesVersion(version => version + 1)
+    const unsubscribe = canvasContext.onSourceFilesChange(refresh)
+    // 补齐首次渲染到订阅建立之间注册的节点文件。
+    refresh()
+    return unsubscribe
+  }, [])
 
   // codeview 的宿主将原 plugins 参数平铺传入。
   globalContext.plugins = params

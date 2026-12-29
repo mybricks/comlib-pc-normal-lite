@@ -39,6 +39,7 @@ export class CanvasContext {
   private readonly activeManifests = new Map<string, string>();
   private readonly writtenSelections = new Set<string>();
   private readonly sourceFilesListeners = new Set<() => void>();
+  private sourceFilesNotificationPending = false;
   private readonly directoryListeners = new Map<string, Set<() => void>>();
 
   hasComponent(comId: string): boolean {
@@ -230,6 +231,15 @@ export class CanvasContext {
   onSourceFilesChange(listener: () => void): () => void {
     this.sourceFilesListeners.add(listener);
     return () => { this.sourceFilesListeners.delete(listener); };
+  }
+
+  private scheduleSourceFilesChange(): void {
+    if (this.sourceFilesNotificationPending || !this.sourceFilesListeners.size) return;
+    this.sourceFilesNotificationPending = true;
+    queueMicrotask(() => {
+      this.sourceFilesNotificationPending = false;
+      this.sourceFilesListeners.forEach(listener => listener());
+    });
   }
 
   onDirectoryChange(componentId: string, listener: () => void): () => void {
@@ -598,6 +608,8 @@ export class CanvasContext {
     data.files ??= [];
     data._errors ??= [];
     const pending = this.pendingComponentIds.delete(componentId);
+    const dataChanged = this.nodeData.get(componentId) !== data;
+    let sourceFilesChanged = dataChanged;
     this.nodeData.set(componentId, data);
     const deletedContext = this.deletedComponentContexts.get(componentId);
     if (deletedContext) {
@@ -629,7 +641,7 @@ export class CanvasContext {
         if (!document.errors.length && !document.has('type')) {
           document.set('type', canvasType);
           file.source = encodeURIComponent(String(document));
-          queueMicrotask(() => this.sourceFilesListeners.forEach(listener => listener()));
+          sourceFilesChanged = true;
         }
       }
     }
@@ -637,13 +649,9 @@ export class CanvasContext {
       // runtime 渲染时注册文件，通知监听器延后到当前渲染结束。
       queueMicrotask(() => this.flushConnectionEvents());
     }
-    if (deletedContext) {
-      // runtime 渲染中恢复节点，延后通知已挂载的源码面板。
-      queueMicrotask(() => {
-        if (this.componentContexts.get(componentId) === deletedContext) {
-          this.sourceFilesListeners.forEach(listener => listener());
-        }
-      });
+    if (sourceFilesChanged || deletedContext) {
+      // 同一批 runtime 注册或恢复节点时，合并源码面板的刷新通知。
+      this.scheduleSourceFilesChange();
     }
   }
 
