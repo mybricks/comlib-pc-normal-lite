@@ -41,7 +41,45 @@ export function hasFreeLayoutMovement({
   )
 }
 
-function reorderChildren(children: LayoutChild[]) {
+function readDefinitionListFlow(children: LayoutChild[]) {
+  const rows = new Map<LayoutChild, { marginAfter: number; offset: number }>()
+  let start: number | undefined
+  let next = 0
+  let hasTrailingMargin = false
+  for (const child of children) {
+    const { before, style, transform } = child.position
+    if (
+      !style?.blockInFlow ||
+      !/^(block|flow-root)$/.test(style.parentDisplay) ||
+      !/^(static|relative)$/.test(style.position) ||
+      (transform && transform !== 'none') ||
+      (style.values.translate && style.values.translate !== 'none')
+    ) return
+    const marginBefore = pixelOffset(style.values.marginTop ?? '')
+    const marginAfter = pixelOffset(style.values.marginBottom ?? '')
+    if (marginBefore !== 0 || marginAfter === undefined || marginAfter < 0) return
+
+    // 相对定位改变可见坐标，不改变后续行的流式位置。
+    const { top = 'auto', bottom = 'auto' } = style.values
+    const inset = style.position === 'static' ? '0' : top === 'auto' ? bottom : top
+    const offset = inset === 'auto' ? 0 : pixelOffset(inset)
+    if (offset === undefined) return
+    const visualOffset = style.position === 'relative' && top === 'auto' ? -offset : offset
+    const flowTop = before.y - visualOffset
+    if (start === undefined) {
+      start = flowTop
+      next = flowTop
+    }
+    // 只有模型与真实原布局一致时才用它推算换序，未知布局保留原有策略。
+    if (Math.abs(flowTop - next) > tolerance) return
+    rows.set(child, { marginAfter, offset: visualOffset })
+    hasTrailingMargin ||= marginAfter > 0
+    next = flowTop + before.height + marginAfter
+  }
+  if (start !== undefined && hasTrailingMargin) return { start, rows }
+}
+
+function reorderChildren(children: LayoutChild[], definitionList = false) {
   if (children.length < 2) return
   const original = children.map(({ position }) => position.before)
   const last = original[original.length - 1]
@@ -76,7 +114,16 @@ function reorderChildren(children: LayoutChild[]) {
     }
   }
   // 先从原布局识别同一行或列。居中的图标和文字宽度不同，左边缘差不能用来判断方向。
-  const track = findAxis('x') ?? findAxis('y')
+  const flow = definitionList ? readDefinitionListFlow(children) : undefined
+  const track = flow
+    ? {
+        axis: 'y' as const,
+        size: 'height' as const,
+        direction: 1,
+        leading: (box: Box) => box.y,
+        gaps: [],
+      }
+    : findAxis('x') ?? findAxis('y')
   if (!track) return
   const { axis, size, direction, leading, gaps } = track
 
@@ -95,14 +142,18 @@ function reorderChildren(children: LayoutChild[]) {
   })
   if (sorted.every((child, index) => child === children[index])) return
 
-  let start = leading(original[0])
+  let start = flow?.start ?? leading(original[0])
   return sorted.map((child, index) => {
     const { position } = child
+    const row = flow?.rows.get(child)
     const origin = {
       ...position.before,
-      [axis]: direction * start - (direction < 0 ? position.before[size] : 0),
+      [axis]:
+        direction * start -
+        (direction < 0 ? position.before[size] : 0) +
+        (row?.offset ?? 0),
     }
-    start += position.before[size] + (gaps[index] ?? 0)
+    start += position.before[size] + (row?.marginAfter ?? gaps[index] ?? 0)
     return { ...child, origin }
   })
 }
@@ -510,11 +561,21 @@ export function rewriteFreeLayoutSource(
 
   t.traverseFast(ast, node => {
     if (t.isJSXElement(node) || t.isJSXFragment(node)) {
+      const definitionRows =
+        t.isJSXElement(node) && t.isJSXIdentifier(node.openingElement.name, { name: 'dl' })
+          ? node.children.filter(child => !t.isJSXText(child) || child.value.trim())
+          : []
       let group: LayoutChild[] = []
       const reorder = () => {
+        const completeDefinitionList =
+          definitionRows.length === group.length &&
+          definitionRows.every(child =>
+            t.isJSXElement(child) && t.isJSXIdentifier(child.openingElement.name) &&
+            /^(dt|dd)$/.test(child.openingElement.name.name),
+          )
         const result =
           group.some(({ position }) => pending.has(position)) &&
-          reorderChildren(group)
+          reorderChildren(group, completeDefinitionList)
         const offsets: SourceEdit[] = []
         const canReorder =
           result &&
