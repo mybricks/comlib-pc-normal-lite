@@ -415,6 +415,8 @@ export class CanvasContext {
   /** 文件已保存后创建缺少组件的画布；重复写入或重新加载复用已有关联。 */
   createManifestComponents(fileNames?: string[]): void {
     if (!this.apiSet) return;
+    // 宿主已有节点的清单可能先于组件注册被推送。
+    const hostComponentIds = new Set(this.loadParams.canvas?.slots.map(slot => slot.comId));
     const manifests = this.getSourceFiles().filter(file => isCanvasManifest(file.fileName));
     const diagnostics = this.getManifestDiagnostics();
     const candidates = new Map<string, typeof manifests[number]>();
@@ -426,7 +428,7 @@ export class CanvasContext {
       if (diagnostics.some(error => error.file === file.fileName)
         || this.creatingManifests.has(file.fileName)) continue;
       const id = this.getCanvasId(file.fileName);
-      if (!id || this.hasComponent(id)) continue;
+      if (!id || this.hasComponent(id) || hostComponentIds.has(id)) continue;
       candidates.set(id, file);
     }
     const created = new Map<string, string>();
@@ -438,6 +440,7 @@ export class CanvasContext {
         const extension = getExtensionNode(manifest.type);
         if (!extension) throw new Error(`不支持的画布类型：${String(manifest.type)}`);
         const slot = { type: extension.type, comNS: BASIC_COM_NS, title };
+        console.log("创建", fileNames)
         const { comId } = this.apiSet.nodeCreate(slot);
         if (typeof comId !== 'string' || !comId) throw new Error('nodeCreate 未返回有效的 comId。');
         if (!this.nodeData.has(comId)) this.pendingComponentIds.add(comId);

@@ -38,6 +38,12 @@ export interface LoadParams {
       toComId: string
     }) => void
   }
+  /** 画布的一些信息 */
+  canvas: {
+    slots: Array<{
+      comId: string
+    }>
+  }
   lock: (...args: any) => any
   unlock: (...args: any) => any
   listen?: (callback: (type: string, params: unknown) => void) => void;

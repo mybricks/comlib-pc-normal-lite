@@ -35,6 +35,23 @@ test('扩展节点添加菜单仅返回创建组件所需的字段', () => {
   assert.deepEqual(getAddItems(), [{ type: 'test', comNS: 'basic', title: '测试节点' }])
 })
 
+test('宿主已有节点的清单先于组件注册被推送时不创建节点', () => {
+  const { registry, router, content, created } = setup('existing')
+  registry.setLoadParams({
+    ...registry.getLoadParams(),
+    canvas: { slots: [{ comId: 'u_abc12' }] },
+  })
+  const result = router.updateSourceFiles([
+    { fileName: 'existing/canvas.yaml', language: 'write', content },
+  ])
+  assert.equal(result.success, true)
+  assert.deepEqual(created, [])
+
+  const nodeData = { files: [], _errors: [] }
+  registry.ensureComponentCanvas('u_abc12', 'app.prototype', nodeData)
+  assert.deepEqual(nodeData.files.map(file => file.fileName), ['existing/canvas.yaml'])
+})
+
 test('源码面板先于节点注册时，自动收到持久化源码', async () => {
   const { registry } = setup('existing')
   const snapshots = []
