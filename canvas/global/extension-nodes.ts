@@ -1,11 +1,13 @@
 import type { ComponentType } from 'react'
-import { getSkillDescription, type CanvasSkill } from '../extensions/load/skill-plugin'
+import type { CanvasSkill } from '../extensions/load/skill-plugin'
 import prototype from '../default-nodes/prototype'
 
 export interface ExtensionNode {
   type: string
   title: string
   runtime: ComponentType<any>
+  /** 原型画布的说明会单列在 Agent 的开发指南里。 */
+  isPrototypeCanvas?: boolean
 }
 
 export const BASIC_COM_NS = 'basic'
@@ -21,8 +23,8 @@ export function registerExtensionSkills(skills: ExtensionSkill[] = defaultSkills
   extensionSkills = [...skills, ...additionalSkills]
 }
 
-export function getExtensionSkills(): CanvasSkill[] {
-  return extensionSkills.map(({ ui, ...skill }) => skill)
+export function getExtensionSkills(): readonly ExtensionSkill[] {
+  return extensionSkills
 }
 
 export function getExtensionNode(type: string) {
@@ -30,9 +32,5 @@ export function getExtensionNode(type: string) {
 }
 
 export function getExtensionNodes() {
-  return extensionSkills.flatMap(skill => skill.ui ? [{
-    ...skill.ui,
-    whenToUse: getSkillDescription(skill),
-    content: skill.description ?? '',
-  }] : [])
+  return extensionSkills.flatMap(skill => skill.ui ? [skill.ui] : [])
 }

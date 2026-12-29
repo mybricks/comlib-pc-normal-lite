@@ -1,4 +1,5 @@
-import { getExtensionNodes } from '../extension-nodes';
+import { getExtensionSkills } from '../extension-nodes';
+import { getSkillDescription, toSkillFile } from '../../extensions/load/skill-plugin';
 import { CanvasSourceFiles } from './source-files';
 import { buildCanvasDomChipInfo } from './dom-chip-info';
 import canvasContext from '../canvasContext';
@@ -93,18 +94,20 @@ class SandboxContext extends Context implements CanvasSandboxContext {
       console.log('designer.getRuntimeMode')
       return undefined;
      },
-     getMultiCanvasesList() {
-      const res = getExtensionNodes().map(({ type, title, whenToUse, content }) => ({
+    getMultiCanvasesList() {
+      return getExtensionSkills().flatMap(skill => {
+        if (!skill.ui) return [];
+        const { type, title, isPrototypeCanvas } = skill.ui;
+        const { name, files } = toSkillFile(skill);
+        return [{
           type,
-          name: title,
-          whenToUse,
-          content,
-        }));
-
-      console.log('getMultiCanvasesList', res)
-
-      return res
-     }
+          title,
+          whenToUse: getSkillDescription(skill),
+          isPrototypeCanvas,
+          skill: { name, files },
+        }];
+      });
+    },
   };
 
   getDesigner(): ReturnType<Context['getDesigner']> {

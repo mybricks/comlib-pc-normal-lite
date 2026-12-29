@@ -5,6 +5,59 @@ import { createSourceLoader, projectRoot } from './helpers/source-loader.mjs'
 
 const { Events } = createSourceLoader(new Map())(resolve(projectRoot, 'src/utils/events.ts'))
 
+test('画布 Skill 经 Designer 提供，脚本工具经插件提供并读取最新注册', async () => {
+  const source = name => resolve(projectRoot, name)
+  const load = createSourceLoader(new Map([
+    [source('canvas/default-nodes/prototype/ui/runtime.tsx'), () => ({ default() {} })],
+    [source('canvas/global/sandbox/source-files.ts'), () => ({ CanvasSourceFiles: class {} })],
+    [source('canvas/global/sandbox/dom-chip-info.ts'), () => ({})],
+    [source('canvas/global/canvasContext/index.ts'), () => ({
+      default: { setLoadParams() {}, createManifestComponents() {} },
+    })],
+    [source('src/mix/context/next.ts'), () => ({ Context: class {} })],
+    [source('src/mix/global-context.ts'), () => ({ default: { agentId: 'canvas' } })],
+    [source('src/mix/availableLibraries/index.ts'), () => ({})],
+    [source('src/mix/sandbox/create-context-sandbox.ts'), () => ({
+      createContextSandbox(options) {
+        plugin = options.plugins[0]
+        return { registerSandbox() {} }
+      },
+    })],
+  ]))
+  let plugin
+  const initialize = load(source('canvas/extensions/load/index.ts')).default
+  const designer = load(source('canvas/global/sandbox/index.ts')).getCanvasSandboxContext().getDesigner()
+  await initialize({ data: {} })
+  const defaults = designer.getMultiCanvasesList()
+  assert.deepEqual(defaults.map(node => node.type), ['app.prototype'])
+  assert.equal(defaults[0].isPrototypeCanvas, true)
+  assert.match(defaults[0].skill.files[0].content, /app\/index.tsx/)
+  assert.equal(plugin.skills, undefined)
+  const [tool] = plugin.tools
+
+  await initialize({ data: {}, skills: [
+    {
+      name: 'report',
+      ui: { type: 'report-view', title: '报告', runtime() {} },
+      files: [{ path: 'references/task.md', content: '任务说明' }],
+      scripts: { count: () => 3 },
+    },
+    { name: 'headless', files: [{ path: 'references/task.md', content: '任务说明' }] },
+  ] })
+  const updated = designer.getMultiCanvasesList()
+  assert.deepEqual(updated.map(node => node.type), ['report-view'])
+  assert.equal(updated.some(node => node.isPrototypeCanvas), false)
+  const { getExtensionNode } = load(source('canvas/global/extension-nodes.ts'))
+  assert.equal(getExtensionNode('report-view').title, '报告')
+  assert.equal(updated[0].skill.name, 'report')
+  assert.match(updated[0].skill.files[0].content, /call_skill_func/)
+  assert.equal(updated[0].skill.files[1].content, '任务说明')
+  assert.deepEqual(tool.parameters.properties.skill.enum, ['report', 'headless'])
+  const params = { skill: 'report', func: 'count' }
+  tool.validate(params)
+  assert.equal((await tool.execute(params)).output, '3')
+})
+
 test('canvas designer 聚合组件状态，保持顺序并动态读取 designer', async () => {
   const source = name => resolve(projectRoot, name)
   const load = createSourceLoader(new Map([

@@ -86,26 +86,31 @@ export function toSkillFile(skill: CanvasSkill) {
   };
 }
 
-export function createCallSkillFuncsTool(skills: CanvasSkill[]) {
-  const skillMap = new Map(skills.map(skill => [skill.name, skill]));
-  const catalog = skills.map(skill => {
-    const funcs = Object.keys(skill.scripts ?? {});
-    return `- ${skill.name}：${funcs.length ? funcs.join('、') : '（无）'}`;
-  }).join('\n');
+export function createCallSkillFuncsTool(source: readonly CanvasSkill[] | (() => readonly CanvasSkill[])) {
+  const getSkills = typeof source === 'function' ? source : () => source;
+  const getSkill = (name: string) => new Map(getSkills().map(skill => [skill.name, skill])).get(name);
 
   return [
     {
       name: 'call_skill_func',
       title: '调用 Skill 内方法',
-      description: `可以通过参数调用 Skill 内方法。可用的方法：\n${catalog || '（无）'}`,
-      parameters: {
-        type: 'object',
-        properties: {
-          skill: { type: 'string', description: 'Skill 名称', enum: skills.map(skill => skill.name) },
-          func: { type: 'string', description: '要调用的方法名' },
-          args: { type: 'object', description: '方法参数，按顺序或对象传入' },
-        },
-        required: ['skill', 'func'],
+      get description() {
+        const catalog = getSkills().map(skill => {
+          const funcs = Object.keys(skill.scripts ?? {});
+          return `- ${skill.name}：${funcs.length ? funcs.join('、') : '（无）'}`;
+        }).join('\n');
+        return `可以通过参数调用 Skill 内方法。可用的方法：\n${catalog || '（无）'}`;
+      },
+      get parameters() {
+        return {
+          type: 'object',
+          properties: {
+            skill: { type: 'string', description: 'Skill 名称', enum: getSkills().map(skill => skill.name) },
+            func: { type: 'string', description: '要调用的方法名' },
+            args: { type: 'object', description: '方法参数，按顺序或对象传入' },
+          },
+          required: ['skill', 'func'],
+        };
       },
       validate(params: any) {
         if (!params || typeof params.skill !== 'string' || !params.skill) {
@@ -114,14 +119,14 @@ export function createCallSkillFuncsTool(skills: CanvasSkill[]) {
         if (typeof params.func !== 'string' || !params.func) {
           throw createValidationError('func 必须是非空字符串');
         }
-        const skill = skillMap.get(params.skill);
+        const skill = getSkill(params.skill);
         if (!skill) throw createValidationError(`未知 Skill：${params.skill}`);
         if (!skill.scripts?.[params.func]) {
           throw createValidationError(`Skill ${params.skill} 中不存在方法：${params.func}`);
         }
       },
       async execute(params: any) {
-        const skill = skillMap.get(params.skill)!;
+        const skill = getSkill(params.skill)!;
         try {
           const result = await skill.scripts![params.func](...normalizeArgs(params.args));
           return {
@@ -139,11 +144,10 @@ export function createCallSkillFuncsTool(skills: CanvasSkill[]) {
   ];
 }
 
-export function createCanvasSkillPlugin(skills: CanvasSkill[]) {
+export function createCanvasSkillPlugin(getSkills: () => readonly CanvasSkill[]) {
   return {
     name: 'canvas-nodes',
-    description: '画布节点 Skill 插件',
-    tools: createCallSkillFuncsTool(skills),
-    skills: skills.map(toSkillFile),
+    description: '画布节点 Skill 脚本工具',
+    tools: createCallSkillFuncsTool(getSkills),
   };
 }

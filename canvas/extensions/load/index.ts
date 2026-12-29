@@ -63,10 +63,7 @@ export default async function(params: LoadParams) {
   // 宿主节点随后注册自身文件，避免把尚未注册的节点清单误当成新画布创建。
   canvasContext.setLoadParams({ ...params, data: initializeCanvasData(params.data) });
 
-  const skills = getExtensionSkills();
-  console.log('registerSandbox:skills', skills)
-  const plugin = createCanvasSkillPlugin(skills);
-  console.log('registerSandbox:plugin', plugin)
+  const plugin = createCanvasSkillPlugin(getExtensionSkills);
   console.log("@load:finish")
 
   return registerSandbox({ plugins: [plugin] });

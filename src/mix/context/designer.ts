@@ -192,14 +192,17 @@ export function createContextDesigner(context: DesignerHost, options: ContextDes
   return { designer, refresh, dispose, getProject: () => projectRef.current };
 }
 
-export interface MultiCanvasItem {
+export interface CanvasNodeContext {
   type: string;
-  name: string;
+  title: string;
   whenToUse: string;
-  content: string;
+  isPrototypeCanvas?: boolean;
+  skill: {
+    name: string;
+    files: Array<{ path: string; content: string }>;
+  };
 }
 
 export type ContextDesigner = ReturnType<typeof createContextDesigner>['designer'] & {
-  /** 多画布环境中可用的画布类型。 */
-  getMultiCanvasesList?: () => MultiCanvasItem[];
+  getMultiCanvasesList?: () => CanvasNodeContext[];
 };
