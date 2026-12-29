@@ -38,6 +38,10 @@ function createRuntimeLogger() {
 }
 
 class Config {
+  getSdk() {
+    return typeof window !== 'undefined' ? window._sandbox_?.config?.componentRuntime?.sdk : undefined
+  }
+
   getEntryFile() {
     const componentRuntime = window._sandbox_.config.componentRuntime
 

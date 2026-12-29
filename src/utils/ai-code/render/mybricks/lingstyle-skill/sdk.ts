@@ -1,4 +1,5 @@
 import globalContext from '../../../../../mix/global-context'
+import config from '../../../../../mix/context/config'
 import Markdown from '../../../../../../canvas/components/markdown'
 import type { CreateMyBricksProps } from '../type'
 
@@ -37,5 +38,6 @@ export function createSDK({ context }: CreateMyBricksProps): SkillSDK {
     sendToAgent(params) {
       return globalContext.sendToAgent(params)
     },
+    ...config.getSdk(),
   }
 }

@@ -3,6 +3,7 @@ import { getBasicContext } from '../context'
 import { getExtensionNode } from '../../global/extension-nodes'
 import canvasContext from '../../global/canvasContext'
 import globalContext from '../../../src/mix/global-context'
+import config from '../../../src/mix/context/config'
 import { isCanvasManifest } from '../../global/source-path'
 import { getCanvasSandboxContext } from '../../global/sandbox'
 import { randomUUID } from '../../../src/mix/utils/uuid'
@@ -94,6 +95,7 @@ export default function BasicRuntime(props: any) {
         meta: { ...params.meta, chips: [...(params.meta?.chips ?? []), ...chips.values()] },
       }, options)
     },
+    ...config.getSdk(),
   }), [context, props.id, props.data])
 
   return Runtime ? (
