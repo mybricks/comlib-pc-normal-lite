@@ -13,7 +13,6 @@ function setup(path) {
   const data = {
     unassignedFiles: [{ fileName: `${path}/canvas.yaml`, source: encodeURIComponent(content) },
       { fileName: `${path}/index.tsx`, source: 'source' }],
-    components: { u_abc12: { canvasId: 'u_abc12', data: {}, inputs: {}, outputs: {} } },
   }
   const deleted = [], created = []
   registry.setComponentDataSource(data, {
@@ -42,7 +41,7 @@ test('先创建正式目录再删除未命名目录，复用原组件且不混�
   s.router.updateFile({ fileName: '正式目录/canvas.yaml', content: s.content })
   s.router.updateFile({ fileName: 'untitled-u_abc12/canvas.yaml', type: 'delete' })
   assert.deepEqual(s.deleted, [])
-  assert.equal(s.data.components.u_abc12.canvasId, 'u_abc12')
+  assert.equal(s.registry.hasComponent('u_abc12'), true)
   assert.deepEqual(s.created, [])
   assert.deepEqual(s.nodeData.files.map(f => f.fileName),
     ['正式目录/index.tsx', '正式目录/canvas.yaml'])
@@ -52,11 +51,11 @@ test('删除正式清单会删除宿主组件，重入回调保留源码；后�
   const s = setup('正式目录')
   s.router.updateFile({ fileName: '正式目录/canvas.yaml', type: 'delete' })
   assert.deepEqual(s.deleted, ['u_abc12'])
-  assert.deepEqual(s.data.components, {})
+  assert.equal(s.registry.hasComponent('u_abc12'), false)
   assert.equal(s.data.unassignedFiles[0].fileName, '正式目录/index.tsx')
   s.router.updateFile({ fileName: '新目录/canvas.yaml', content: s.content })
   assert.equal(s.created.length, 1)
-  assert.equal(s.data.components.new.canvasId, 'u_abc12')
+  assert.equal(s.registry.getCanvasId('新目录/canvas.yaml'), 'new')
 })
 
 test('同批目录迁移保留组件；无效清单不删除组件', () => {
@@ -137,16 +136,16 @@ test('重复提示与组件 messages 一起导出，清理后自动消失', asyn
   ]))
   const registry = load(source('canvas/global/canvasContext/index.ts')).default
   registry.setComponentDataSource({
-    files: ['old', 'new'].map(dir => ({ fileName: `${dir}/canvas.yaml`, source: encodeURIComponent('id: u_abc12') })),
-    components: { a: { canvasId: 'u_abc12', data: {}, inputs: {}, outputs: {} } },
+    unassignedFiles: ['old', 'new'].map(dir => ({ fileName: `${dir}/canvas.yaml`, source: encodeURIComponent('id: u_abc12') })),
   })
-  registry.setComponentContext('a', { getDesigner: () => ({ exportDesignerToMessage: async () => '组件内容' }) })
+  registry.setComponentContext('u_abc12', { getDesigner: () => ({ exportDesignerToMessage: async () => '组件内容' }) })
+  registry.selectManifests()
   const designer = load(source('canvas/global/sandbox/index.ts')).getCanvasSandboxContext().getDesigner()
   const message = await designer.exportDesignerToMessage()
   assert.match(message, /组件内容/)
   assert.match(message, /当前使用 old\/canvas.yaml/)
   registry.getFileStorage('new/canvas.yaml').pop()
-  assert.equal(await designer.exportDesignerToMessage(), '# Canvas a\n\n组件内容')
+  assert.equal(await designer.exportDesignerToMessage(), '# Canvas u_abc12\n\n组件内容')
 })
 
 
@@ -178,15 +177,12 @@ test('无效清单留在原节点，删除后释放剩余源码并清理组件',
   assert.deepEqual(s.data.unassignedFiles.map(file => file.fileName), ['old/index.tsx'])
 })
 
-test('清单 ID 变化时旧节点释放目录并创建新节点，源码保持可读', () => {
+test('已有生效清单被旧 ID 覆盖时保留宿主节点和文件', () => {
   const s = setup('old')
-  s.router.updateFile({ fileName: 'old/canvas.yaml', content: 'id: replacement\ntype: app.prototype' })
-  assert.deepEqual(s.deleted, ['u_abc12'])
-  assert.equal(s.created.length, 1)
-  assert.equal(s.data.components.new.canvasId, 'replacement')
-  assert.equal(s.registry.getSourceFiles().length, 2)
-  const nodeData = { files: [], _errors: [] }
-  s.registry.ensureComponentCanvas('new', 'app.prototype', nodeData)
-  assert.equal(nodeData.files.length, 2)
+  s.router.updateFile({ fileName: 'old/canvas.yaml', content: 'id: replacement\ntype: app.prototype\ntitle: updated' })
+  assert.deepEqual(s.deleted, [])
+  assert.deepEqual(s.created, [])
+  assert.equal(s.registry.getCanvasId('old/canvas.yaml'), 'u_abc12')
+  assert.equal(s.nodeData.files.length, 2)
   assert.deepEqual(s.data.unassignedFiles, [])
 })

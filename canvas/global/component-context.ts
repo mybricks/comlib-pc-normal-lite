@@ -14,7 +14,7 @@ export function getComponentContext(props: any, options?: ContextOptions): Conte
           for (const file of [...componentContext.getSourceFiles()]) {
             componentContext.updateFile({ fileName: file.fileName, content: decodeURIComponent(file.source) }, { init: true })
           }
-          canvasContext.notifyDirectoryChange(canvasContext.getCanvasIdByComponentId(props.id)!)
+          canvasContext.notifyDirectoryChange(props.id)
         }
         componentContext.refreshDesigner(props.id)
       }

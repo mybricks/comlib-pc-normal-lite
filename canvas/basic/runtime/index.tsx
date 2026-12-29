@@ -94,7 +94,7 @@ export default function BasicRuntime(props: any) {
         meta: { ...params.meta, chips: [...(params.meta?.chips ?? []), ...chips.values()] },
       }, options)
     },
-  }), [context, props.id])
+  }), [context, props.id, props.data])
 
   return Runtime ? (
     <div className={styles.container} style={props.env.slot.type === 'app.prototype' ? {

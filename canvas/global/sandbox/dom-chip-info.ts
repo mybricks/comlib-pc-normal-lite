@@ -6,15 +6,14 @@ import canvasContext from '../canvasContext';
 /** 使用当前生效清单中的标题作为宿主 slot chip 的显示名称。 */
 export function getCanvasDomChipTitle(data?: Record<string, unknown>): string | undefined {
   if (data?.type !== 'slot' || typeof data.comId !== 'string') return;
-  const canvasId = canvasContext.getCanvasIdByComponentId(data.comId);
-  if (canvasId) return canvasContext.getCanvasTitle(canvasId);
+  if (canvasContext.hasComponent(data.comId)) return canvasContext.getCanvasTitle(data.comId);
 }
 
 /** 仅由 canvas sandbox 注入；未识别的选区交回共享 DOM 描述。 */
 export const buildCanvasDomChipInfo: DomChipInfoOverride = (element, data) => {
   if (data?.type === 'slot' && typeof data.comId === 'string') {
-    const canvasId = canvasContext.getCanvasIdByComponentId(data.comId);
-    if (!canvasId) return;
+    const canvasId = data.comId;
+    if (!canvasContext.hasComponent(canvasId)) return;
     const manifestPath = canvasContext.getActiveManifestPath(canvasId);
     const manifestInfo = manifestPath ? `，对应项目中 ${manifestPath} 的 id 字段` : '，当前没有关联的有效画布清单';
     return `这是多场景中一个画布的外层宿主节点，代表整个画布。画布 ID 为 ${canvasId}${manifestInfo}。`;
@@ -24,11 +23,11 @@ export const buildCanvasDomChipInfo: DomChipInfoOverride = (element, data) => {
   const componentId = container?.getAttribute('data-canvas-markdown-component-id');
   const file = container?.getAttribute('data-canvas-markdown-file');
   if (!componentId || !file) return;
-  const canvasId = canvasContext.getCanvasIdByComponentId(componentId);
+  const canvasId = componentId;
   const files = canvasContext.getComponentContext(componentId)?.getSourceFiles();
   // 目录切换或文件删除后，旧 DOM 不应继续指向已经失效的文件。
   const sourceFile = files?.find(item => item.fileName === file);
-  if (!canvasId || !/\.md$/i.test(file) || !sourceFile) return;
+  if (!/\.md$/i.test(file) || !sourceFile) return;
   const source = decodeURIComponent(sourceFile.source);
   let anchor: Element | null = element;
   let range: MarkdownPosition | undefined;

@@ -146,5 +146,6 @@ function CodeViewPanel(params: CodeViewParams) {
     getFiles={() => canvasContext.getSourceFiles()}
     services={services}
     tasksEnabled={false}
+    versionsEnabled={false}
   />
 }

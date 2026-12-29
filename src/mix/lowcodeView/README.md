@@ -18,3 +18,5 @@
 sandbox 能力通过 `services.canGetAgentSandbox()`、`services.getAgentSandbox()` 注入，发送消息通过 `services.sendToAgent` 注入。能力检查在操作时执行，以支持宿主延迟就绪。
 
 `tasksEnabled={false}` 显式关闭任务面板及任务内容同步，此时无需提供 `services.createTaskPanelHost`。
+
+`versionsEnabled={false}` 隐藏版本页签及面板，选择版本页时回退到源代码，版本列表仍在后台初始化。

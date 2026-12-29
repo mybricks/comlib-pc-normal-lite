@@ -24,12 +24,14 @@ test('canvas 注入通过 comId 查询当前关联；未命中保留默认描述
     })],
   ]))
   const registry = load(source('canvas/global/canvasContext/index.ts')).default
-  const data = { files: [
-    { fileName: 'old/canvas.yaml', source: encodeURIComponent('id: canvas-old\ntitle: 旧画布') },
-    { fileName: 'new/canvas.yaml', source: encodeURIComponent('id: canvas-new\ntitle: 新画布') },
-    { fileName: 'renamed/canvas.yaml', source: encodeURIComponent('id: canvas-new\ntitle: 迁移画布') },
-  ], components: { host: { canvasId: 'canvas-old', data: {}, inputs: {}, outputs: {} } } }
+  const data = { unassignedFiles: [
+    { fileName: 'old/canvas.yaml', source: encodeURIComponent('id: host\ntitle: 旧画布') },
+    { fileName: 'new/canvas.yaml', source: encodeURIComponent('id: host\ntitle: 新画布') },
+    { fileName: 'renamed/canvas.yaml', source: encodeURIComponent('id: host\ntitle: 迁移画布') },
+  ] }
   registry.setComponentDataSource(data)
+  registry.setComponentContext('host', {})
+  registry.selectManifests()
   await load(source('canvas/global/sandbox/index.ts')).registerSandbox()
   const dom = new JSDOM('<div>hello</div>')
   const previousNode = globalThis.Node
@@ -39,12 +41,12 @@ test('canvas 注入通过 comId 查询当前关联；未命中保留默认描述
     const element = dom.window.document.querySelector('div')
     registerDomChipInfoExtension(() => 'existing-extension')
     const describe = chip => build(element, chip, dependencies.buildDomChipInfo)
-    assert.match(describe({ type: 'slot', comId: 'host' }), /canvas-old.*old\/canvas\.yaml/)
-    data.components.host.canvasId = 'canvas-new'
-    assert.match(describe({ type: 'slot', comId: 'host' }), /canvas-new.*new\/canvas\.yaml/)
+    assert.match(describe({ type: 'slot', comId: 'host' }), /host.*old\/canvas\.yaml/)
+    registry.selectManifests(['new/canvas.yaml'])
+    assert.match(describe({ type: 'slot', comId: 'host' }), /host.*new\/canvas\.yaml/)
     registry.selectManifests(['renamed/canvas.yaml'])
-    assert.match(describe({ type: 'slot', comId: 'host' }), /canvas-new.*renamed\/canvas\.yaml/)
-    data.unassignedFiles[2].source = encodeURIComponent('id: canvas-new\ntitle: 修改标题')
+    assert.match(describe({ type: 'slot', comId: 'host' }), /host.*renamed\/canvas\.yaml/)
+    data.unassignedFiles[2].source = encodeURIComponent('id: host\ntitle: 修改标题')
     for (const chip of [undefined, { type: 'slot' }, { type: 'slot', comId: 'missing' }, { type: 'dom', comId: 'host' }]) {
       assert.equal(describe(chip), build(element, chip))
       assert.match(describe(chip), /existing-extension/)
@@ -76,16 +78,15 @@ test('sendToAgent 发送触发节点和目标节点的当前清单标题', async
   ]))
   const registry = load(source('canvas/global/canvasContext/index.ts')).default
   const files = [
-    { fileName: 'trigger/canvas.yaml', source: encodeURIComponent('id: trigger-canvas\ntitle: 触发画布') },
-    { fileName: 'target/canvas.yaml', source: encodeURIComponent('id: target-canvas\ntitle: 目标画布') },
+    { fileName: 'trigger/canvas.yaml', source: encodeURIComponent('id: trigger\ntitle: 触发画布') },
+    { fileName: 'target/canvas.yaml', source: encodeURIComponent('id: target\ntitle: 目标画布') },
   ]
   registry.setComponentDataSource({
-    files,
-    components: {
-      trigger: { canvasId: 'trigger-canvas', inputs: [], outputs: [] },
-      target: { canvasId: 'target-canvas', inputs: [], outputs: [] },
-    },
+    unassignedFiles: files,
   })
+  registry.setComponentContext('trigger', {})
+  registry.setComponentContext('target', {})
+  registry.selectManifests()
   registry.createConnection({ from: { comId: 'trigger' }, to: { comId: 'target' } })
   const dom = new JSDOM('<div id="_mybricks-geo-webview_"></div>')
   const previousDocument = globalThis.document
@@ -100,7 +101,7 @@ test('sendToAgent 发送触发节点和目标节点的当前清单标题', async
     assert.deepEqual(sent.meta.chips.map(chip => chip.label), ['触发画布', '目标画布'])
     for (const chip of sent.meta.chips) assert.ok(sent.message.includes(`[[chip:${chip.id}]]`))
     assert.deepEqual(sent.meta.chips.map(chip => chip.data.comId), ['trigger', 'target'])
-    files[1].source = encodeURIComponent('id: target-canvas\ntitle: 新目标标题')
+    files[1].source = encodeURIComponent('id: target\ntitle: 新目标标题')
     const attachments = [
       { type: 'image', content: 'data:image/png;base64,c2NyZWVuc2hvdA==' },
       { type: 'image', url: 'https://example.com/image.png' },

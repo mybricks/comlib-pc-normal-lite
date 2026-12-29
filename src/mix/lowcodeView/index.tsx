@@ -41,6 +41,7 @@ export interface LowcodeViewProps {
   /** 在渲染期间读取宿主响应式数据，也可组合多个实例的文件。 */
   getFiles: () => LowcodeFile[];
   tasksEnabled?: boolean;
+  versionsEnabled?: boolean;
   getTaskVersionIds?: () => Record<string, string> | undefined;
 }
 
@@ -342,7 +343,9 @@ export function LowcodeView(params: LowcodeViewProps) {
 
   const debugState = services.getDebugState();
   const isDebugging = debugState?.isDebugging ?? false;
-  const bottomTab = debugState?.bottomTab ?? 'version';
+  const hasVersionPanel = params.versionsEnabled !== false;
+  const requestedBottomTab = debugState?.bottomTab ?? 'version';
+  const bottomTab = !hasVersionPanel && requestedBottomTab === 'version' ? 'source' : requestedBottomTab;
   const consoleLogs = debugState?.logs ?? [];
 
   const setBottomTab = useCallback((tab: 'task' | 'source' | 'console' | 'version' | 'domain') => {
@@ -350,18 +353,18 @@ export function LowcodeView(params: LowcodeViewProps) {
   }, [services]);
 
   useEffect(() => {
-    if (!domainPanel && bottomTab === 'domain') setBottomTab('version');
-  }, [domainPanel, bottomTab, setBottomTab]);
+    if (!domainPanel && requestedBottomTab === 'domain') setBottomTab('version');
+  }, [domainPanel, requestedBottomTab, setBottomTab]);
 
   useEffect(() => {
-    if (!hasTaskPanel && bottomTab === 'task') setBottomTab('version');
-  }, [bottomTab, hasTaskPanel, setBottomTab]);
+    if (!hasTaskPanel && requestedBottomTab === 'task') setBottomTab('version');
+  }, [requestedBottomTab, hasTaskPanel, setBottomTab]);
 
   useEffect(() => {
     if (!hasTaskPanel || hasAutoSelectedTaskRef.current) return;
     hasAutoSelectedTaskRef.current = true;
-    if (bottomTab === 'version') setBottomTab('task');
-  }, [bottomTab, hasTaskPanel, setBottomTab]);
+    if (requestedBottomTab === 'version') setBottomTab('task');
+  }, [requestedBottomTab, hasTaskPanel, setBottomTab]);
 
   const coderOptions = useMemo(() => {
     if (!selectFile) {
@@ -1055,12 +1058,14 @@ export function LowcodeView(params: LowcodeViewProps) {
                 {domainCopy.tab()}
               </div>
             )}
-            <div
-              className={`${css['lowcode-view-toolbar-tab']} ${bottomTab === 'version' ? css['lowcode-view-toolbar-tab-active'] : ''}`}
-              onClick={() => setBottomTab('version')}
-            >
-              {commonLang.version}
-            </div>
+            {hasVersionPanel && (
+              <div
+                className={`${css['lowcode-view-toolbar-tab']} ${bottomTab === 'version' ? css['lowcode-view-toolbar-tab-active'] : ''}`}
+                onClick={() => setBottomTab('version')}
+              >
+                {commonLang.version}
+              </div>
+            )}
             <div
               className={`${css['lowcode-view-toolbar-tab']} ${bottomTab === 'source' ? css['lowcode-view-toolbar-tab-active'] : ''}`}
               onClick={() => setBottomTab('source')}
@@ -1212,7 +1217,7 @@ export function LowcodeView(params: LowcodeViewProps) {
           <DomainPanel content={safeDecodeSource(files.find(file => file.fileName.replace(/^\.\//, '') === domainPanel.documentPath)?.source)} />
         </div>
       )}
-      {/* 版本面板 */}
+      {/* 版本面板保持挂载，以初始化共享版本列表。 */}
       <div className={css['lowcode-view']} style={{ display: bottomTab === 'version' ? 'flex' : 'none' }}>
         <VersionPanel services={services} render={bottomTab === 'version'} />
       </div>

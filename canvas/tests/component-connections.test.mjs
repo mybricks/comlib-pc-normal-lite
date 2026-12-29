@@ -1,9 +1,10 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import YAML from 'yaml'
 import { resolve } from 'node:path'
 import { createSourceLoader, projectRoot } from '../../tests/lifecycle/helpers/source-loader.mjs'
 
-function setup(data = { files: [], components: {} }, apiSet, listen) {
+function setup(data = { unassignedFiles: [] }, apiSet, listen) {
   const load = createSourceLoader(new Map([
     [resolve(projectRoot, 'canvas/default-nodes/prototype/ui/runtime.tsx'), () => ({ default: () => null })],
     [resolve(projectRoot, 'canvas/global/sandbox/index.ts'), () => ({ registerSandbox() {} })],
@@ -14,98 +15,152 @@ function setup(data = { files: [], components: {} }, apiSet, listen) {
 }
 const edge = (a, out, b, input) => ({ from: { comId: a, pinId: out }, to: { comId: b, pinId: input } })
 
-test('完整端点数据在组件级连接及存档往返中保留', () => {
-  const { registry, data } = setup()
-  const connection = {
-    from: { comId: 'a', metadata: { name: 'source' } },
-    to: { comId: 'b', custom: ['target'] },
-  }
-  registry.createConnection(connection)
-  registry.createConnection(edge('a', 'other', 'b', 'other'))
-  assert.deepEqual(registry.getConnectedInputs('a'), [connection.to])
-  assert.deepEqual(registry.getConnectedOutputs('b'), [connection.from])
-  registry.setComponentDataSource(JSON.parse(JSON.stringify(data)))
-  assert.deepEqual(registry.getConnectedInputs('a'), [connection.to])
-  assert.deepEqual(registry.getConnectedOutputs('b'), [connection.from])
-  registry.deleteConnection({ from: { comId: 'a' }, to: { comId: 'b' } })
-  assert.deepEqual(registry.getConnectedInputs('a'), [])
-  assert.deepEqual(registry.getConnectedOutputs('b'), [])
+const manifest = (registry, id) => {
+  const path = registry.getActiveManifestPath(id)
+  const file = registry.getSourceFiles().find(file => file.fileName === path)
+  return YAML.parse(decodeURIComponent(file.source))
+}
+const addNode = (registry, id) => {
+  const data = { files: [], _errors: [] }
+  registry.ensureComponentCanvas(id, 'app.prototype', data)
+  return data
+}
+
+test('宿主事件写入双向清单，支持多连接、自连接及重复事件', () => {
+  let emit
+  const { registry, data } = setup(undefined, undefined, listener => { emit = listener })
+  for (const id of ['a', 'b', 'c']) addNode(registry, id)
+  const ab = edge('a', 'out', 'b', 'in')
+  emit('connectionCreate', ab)
+  emit('connectionCreate', ab)
+  emit('connectionCreate', edge('a', 'out', 'c', 'in'))
+  emit('connectionCreate', edge('c', 'out', 'b', 'in'))
+  emit('connectionCreate', edge('a', 'loop', 'a', 'loop'))
+  assert.deepEqual(manifest(registry, 'a').outputs, [{ canvasId: 'b' }, { canvasId: 'c' }, { canvasId: 'a' }])
+  assert.deepEqual(manifest(registry, 'b').inputs, [{ canvasId: 'a' }, { canvasId: 'c' }])
+  assert.deepEqual(registry.getConnectedInputs('a'), [{ comId: 'b' }, { comId: 'c' }, { comId: 'a' }])
+  assert.equal('components' in data, false)
+  emit('connectionDelete', ab)
+  emit('connectionDelete', ab)
+  assert.deepEqual(registry.getConnectedOutputs('b'), [{ comId: 'c' }])
+  registry.deleteComponent('a')
+  assert.deepEqual(manifest(registry, 'c').inputs, [])
 })
 
-test('旧端口索引迁移保留两端的扩展字段', () => {
-  const from = { comId: 'a', pinId: 'out', custom: 'source' }
-  const to = { comId: 'b', pinId: 'in', custom: 'target' }
-  const { registry, data } = setup({
-    files: [],
-    components: {
-      a: { inputs: {}, outputs: { out: [to] } },
-      b: { inputs: { in: [from] }, outputs: {} },
+test('宿主连接事件早于节点注册时，在节点清单就绪后补写', async () => {
+  let emit
+  const { registry } = setup(undefined, undefined, listener => { emit = listener })
+  emit('connectionCreate', edge('a', 'out', 'b', 'in'))
+  addNode(registry, 'a')
+  addNode(registry, 'b')
+  await Promise.resolve()
+  assert.deepEqual(manifest(registry, 'a').outputs, [{ canvasId: 'b' }])
+  assert.deepEqual(manifest(registry, 'b').inputs, [{ canvasId: 'a' }])
+})
+
+test('编辑任一端清单同步宿主及另一端，宿主回调不重复创建', () => {
+  let emit, registry
+  const calls = []
+  const result = setup(undefined, {
+    relationCreate(params) {
+      calls.push(['create', params])
+      emit('connectionCreate', { from: { comId: params.fromComId }, to: { comId: params.toComId } })
+    },
+    relationDelete(params) {
+      calls.push(['delete', params])
+      emit('connectionDelete', { from: { comId: params.fromComId }, to: { comId: params.toComId } })
+    },
+  }, listener => { emit = listener })
+  registry = result.registry
+  addNode(registry, 'a')
+  addNode(registry, 'b')
+  const { CanvasSourceFiles } = result.load(resolve(projectRoot, 'canvas/global/sandbox/source-files.ts'))
+  const router = new CanvasSourceFiles()
+  router.updateFile({ fileName: 'untitled-a/canvas.yaml', content: 'id: a\noutputs:\n  - canvasId: b' })
+  assert.deepEqual(manifest(registry, 'b').inputs, [{ canvasId: 'a' }])
+  router.updateFile({ fileName: 'untitled-b/canvas.yaml', content: 'id: b\ninputs: []' })
+  assert.deepEqual(manifest(registry, 'a').outputs, [])
+  assert.deepEqual(calls, [
+    ['create', { fromComId: 'a', toComId: 'b' }],
+    ['delete', { fromComId: 'a', toComId: 'b' }],
+  ])
+})
+
+test('同批创建两个清单并声明同一条连接，只调用一次宿主接口', () => {
+  const calls = []
+  let registry, serial = 0
+  const result = setup(undefined, {
+    nodeCreate() { return { comId: 'host-' + ++serial } },
+    relationCreate(params) { calls.push(params) },
+  })
+  registry = result.registry
+  const { CanvasSourceFiles } = result.load(resolve(projectRoot, 'canvas/global/sandbox/source-files.ts'))
+  const router = new CanvasSourceFiles()
+  const update = router.updateSourceFiles([
+    { fileName: 'a/canvas.yaml', language: 'write', content: 'id: a\ntype: app.prototype\noutputs:\n  - canvasId: b' },
+    { fileName: 'b/canvas.yaml', language: 'write', content: 'id: b\ntype: app.prototype\ninputs:\n  - canvasId: a' },
+  ])
+  assert.equal(update.success, true)
+  assert.deepEqual(calls, [{ fromComId: 'host-1', toComId: 'host-2' }])
+  assert.deepEqual(manifest(registry, 'host-1').outputs, [{ canvasId: 'host-2' }])
+  assert.deepEqual(manifest(registry, 'host-2').inputs, [{ canvasId: 'host-1' }])
+})
+
+test('先声明尚未创建的目标，目标清单创建后补齐连线', () => {
+  const calls = []
+  const { registry, load } = setup(undefined, {
+    nodeCreate: () => ({ comId: 'b-host' }),
+    relationCreate: params => calls.push(params),
+  })
+  addNode(registry, 'a')
+  const { CanvasSourceFiles } = load(resolve(projectRoot, 'canvas/global/sandbox/source-files.ts'))
+  const router = new CanvasSourceFiles()
+  router.updateFile({ fileName: 'untitled-a/canvas.yaml', content: 'id: a\noutputs:\n  - canvasId: b\n  - canvasId: b' })
+  assert.deepEqual(calls, [])
+  assert.deepEqual(manifest(registry, 'a').outputs, [{ canvasId: 'b' }])
+  router.updateFile({ fileName: 'b/canvas.yaml', content: 'id: b\ntype: app.prototype' })
+  assert.deepEqual(calls, [{ fromComId: 'a', toComId: 'b-host' }])
+  assert.deepEqual(manifest(registry, 'b-host').inputs, [{ canvasId: 'a' }])
+  assert.deepEqual(manifest(registry, 'a').outputs, [{ canvasId: 'b-host' }])
+  assert.deepEqual(registry.getConnectedInputs('a'), [{ comId: 'b-host' }])
+})
+
+test('宿主创建连接失败时恢复清单，重复编辑可以重试', () => {
+  let fail = true
+  const { registry, load } = setup(undefined, {
+    relationCreate() {
+      if (fail) throw new Error('relation failed')
     },
   })
-  assert.deepEqual(data.components.a.outputs, [to])
-  assert.deepEqual(data.components.b.inputs, [from])
-  assert.deepEqual(registry.getConnectedOutputs('b'), [from])
+  addNode(registry, 'a')
+  addNode(registry, 'b')
+  const { CanvasSourceFiles } = load(resolve(projectRoot, 'canvas/global/sandbox/source-files.ts'))
+  const router = new CanvasSourceFiles()
+  const update = { fileName: 'untitled-a/canvas.yaml', content: 'id: a\noutputs:\n  - canvasId: b' }
+  assert.throws(() => router.updateFile(update), /relation failed/)
+  assert.deepEqual(manifest(registry, 'a').outputs, [])
+  assert.deepEqual(registry.getConnectedOutputs('b'), [])
+  fail = false
+  router.updateFile(update)
+  assert.deepEqual(manifest(registry, 'b').inputs, [{ canvasId: 'a' }])
 })
 
-test('旧存档文件迁移到节点本身，节点数据引用及连接保留', () => {
-  const ownData = { title: 'saved', files: [], _errors: [] }
-  const { registry, data } = setup({
-    files: [{ fileName: 'page/canvas.yaml', source: encodeURIComponent('id: canvas-a') }],
-    componentCanvasIds: { a: 'canvas-a' }, componentDataSources: { a: ownData },
-  })
-  registry.ensureComponentCanvas('a', 'app.prototype', ownData)
-  assert.equal(data.components.a.canvasId, 'canvas-a')
-  assert.equal('componentCanvasIds' in data, false)
-  assert.equal('componentDataSources' in data, false)
-  assert.equal('files' in data, false)
-  registry.createConnection(edge('a', 'out', 'b', 'in'))
-  ownData.files.push({ fileName: 'page/index.tsx', source: 'source' })
-  assert.equal(registry.getSourceFiles().length, 2)
-  assert.deepEqual(data.unassignedFiles, [])
-  assert.deepEqual(data.components.a.outputs, [{ comId: 'b', pinId: 'in' }])
-  assert.equal(JSON.parse(JSON.stringify(ownData)).files.length, 2)
-})
-
-test('扩展创建和删除双向连接，去重、分支、多来源、自连接和重复删除', () => {
-  const { registry, data, load } = setup()
-  const create = load(resolve(projectRoot, 'canvas/extensions/connectionCreate/index.ts')).default
-  const remove = load(resolve(projectRoot, 'canvas/extensions/connectionDelete/index.ts')).default
-  const ab = edge('a', 'out', 'b', 'in')
-  assert.equal(create(ab), true)
-  create(ab)
-  create(edge('a', 'out', 'c', 'in'))
-  create(edge('c', 'out', 'b', 'in'))
-  create(edge('a', 'loop', 'a', 'loop'))
-  ab.to.comId = 'changed'
-  assert.equal(registry.getConnectedInputs('a').length, 3)
-  assert.equal(registry.getConnectedOutputs('b').length, 2)
-  registry.getConnectedInputs('a')[0].comId = 'changed'
-  assert.equal(registry.getConnectedInputs('a')[0].comId, 'b')
-  assert.equal(remove(edge('a', 'out', 'b', 'in')), true)
-  remove(edge('a', 'out', 'b', 'in'))
-  assert.deepEqual(registry.getConnectedOutputs('b'), [{ comId: 'c', pinId: 'out' }])
-  registry.deleteComponent('a')
-  assert.equal(data.components.a, undefined)
-  assert.deepEqual(registry.getConnectedOutputs('c'), [])
-  assert.deepEqual(data.components.c.inputs, [])
-  assert.equal(registry.getConnectedOutputs('b').length, 1)
-})
-
-test('存档往返重建双向连接，修复重复、悬空和过时的反向索引', () => {
+test('重新注册节点数据后从清单恢复查询', () => {
   const { registry, data } = setup()
+  const a = addNode(registry, 'a')
+  const b = addNode(registry, 'b')
   registry.createConnection(edge('a', 'out', 'b', 'in'))
-  const restored = JSON.parse(JSON.stringify(data))
-  restored.components.a.outputs.push({ comId: 'b', pinId: 'in' }, { comId: 'missing', pinId: 'in' })
-  restored.components.b.inputs.push({ comId: 'missing', pinId: 'out' })
-  registry.setComponentDataSource(restored)
-  assert.deepEqual(restored.components.a.outputs, [{ comId: 'b', pinId: 'in' }])
-  assert.deepEqual(restored.components.b.inputs, [{ comId: 'a', pinId: 'out' }])
+  registry.setComponentDataSource(JSON.parse(JSON.stringify(data)))
+  registry.ensureComponentCanvas('a', 'app.prototype', JSON.parse(JSON.stringify(a)))
+  registry.ensureComponentCanvas('b', 'app.prototype', JSON.parse(JSON.stringify(b)))
+  assert.deepEqual(registry.getConnectedInputs('a'), [{ comId: 'b' }])
+  assert.deepEqual(registry.getConnectedOutputs('b'), [{ comId: 'a' }])
 })
 
 test('清单删除同时清除其他组件上的连接，nodeCreate 同步初始化保留数据', () => {
   let registry
   const ownData = { initialized: true, files: [], _errors: [] }
-  const result = setup({ unassignedFiles: [], components: {} }, {
+  const result = setup({ unassignedFiles: [] }, {
     nodeCreate(slot) {
       assert.deepEqual(Object.keys(slot).sort(), ['comNS', 'title', 'type'])
       registry.ensureComponentCanvas('a', 'app.prototype', ownData)
@@ -120,16 +175,17 @@ test('清单删除同时清除其他组件上的连接，nodeCreate 同步初始
   assert.equal(ownData.initialized, true)
   assert.deepEqual(ownData.files.map(file => file.fileName), ['page/canvas.yaml'])
   assert.deepEqual(result.data.unassignedFiles, [])
+  addNode(registry, 'b')
   registry.createConnection(edge('a', 'out', 'b', 'in'))
   const before = registry.snapshotManifests()
   ownData.files.length = 0
   registry.reconcileDeletedManifests(before)
-  assert.equal(result.data.components.a, undefined)
-  assert.deepEqual(result.data.components.b.inputs, [])
+  assert.equal(registry.hasComponent('a'), false)
+  assert.deepEqual(manifest(registry, 'b').inputs, [])
 })
 
 test('延迟注册组件时，文件仍可展示并在注册后转移', () => {
-  const { registry, data } = setup({ unassignedFiles: [], components: {} }, {
+  const { registry, data } = setup({ unassignedFiles: [] }, {
     nodeCreate() { return { comId: 'a' } },
   })
   data.unassignedFiles.push({ fileName: 'page/canvas.yaml', source: encodeURIComponent('id: canvas-a\ntype: app.prototype') })
@@ -141,14 +197,14 @@ test('延迟注册组件时，文件仍可展示并在注册后转移', () => {
   assert.equal(ownData.saved, true)
   assert.equal(ownData.files.length, 1)
   assert.deepEqual(data.unassignedFiles, [])
-  assert.equal(registry.getCanvasIdByComponentId('a'), 'canvas-a')
+  assert.equal(manifest(registry, 'a').id, 'a')
 })
 
 test('手动添加节点直接初始化自身清单，根目录文件保持无归属', () => {
   const { registry, data } = setup()
   const ownData = { files: [], _errors: [] }
   registry.ensureComponentCanvas('a', 'app.prototype', ownData)
-  assert.equal(registry.getCanvasIdByComponentId('a'), 'a')
+  assert.equal(manifest(registry, 'a').id, 'a')
   assert.equal(ownData.files[0].fileName, 'untitled-a/canvas.yaml')
   data.unassignedFiles.push({ fileName: 'untitled-a', source: 'root' })
   registry.reconcileFileOwnership()
@@ -176,8 +232,8 @@ test('slotDelete 监听清除组件、连接及所属文件，并通知源代码
     snapshots.push(registry.getSourceFiles().map(file => file.fileName))
   })
   emit('slotDelete', { comId: 'a' })
-  assert.equal(data.components.a, undefined)
-  assert.deepEqual(data.components.b.inputs, [])
+  assert.equal(registry.hasComponent('a'), false)
+  assert.deepEqual(manifest(registry, 'b').inputs, [])
   assert.equal(registry.getComponentContext('a'), undefined)
   assert.deepEqual(snapshots, [['untitled-b/canvas.yaml', 'README.md']])
   assert.deepEqual(data.unassignedFiles.map(file => file.fileName), ['README.md'])
@@ -243,6 +299,145 @@ test('undo 复用宿主缓存 editors 对应的 context，恢复节点数据和�
   deleteSlot({ comId: 'a' })
   assert.equal(getBasicContext({ ...props, data: restoredData }), original)
   deleteSlot({ comId: 'a' })
-  registry.setLoadParams({ data: { unassignedFiles: [], components: {} } })
+  registry.setLoadParams({ data: { unassignedFiles: [] } })
   assert.notEqual(getBasicContext({ ...props, data: restoredData }), original)
+})
+
+test('创建后重复写入和重载时，清单复用宿主 ID', () => {
+  let serial = 0
+  const apiSet = { nodeCreate() { return { comId: 'host-' + ++serial } } }
+  const { registry, data, load } = setup(undefined, apiSet)
+  const { CanvasSourceFiles } = load(resolve(projectRoot, 'canvas/global/sandbox/source-files.ts'))
+  const router = new CanvasSourceFiles()
+  router.updateFile({ fileName: 'page/canvas.yaml', content: 'id: temporary\ntype: app.prototype' })
+  assert.equal(manifest(registry, 'host-1').id, 'host-1')
+  registry.createManifestComponents()
+  assert.equal(serial, 1)
+  const originalData = addNode(registry, 'host-1')
+  router.updateFile({ fileName: 'new/canvas.yaml', content: 'id: host-1\ntype: app.prototype' })
+  assert.equal(serial, 1)
+  const restored = JSON.parse(JSON.stringify(data))
+  load(resolve(projectRoot, 'canvas/extensions/load/index.ts')).default({ data: restored, apiSet })
+  assert.equal(serial, 1)
+  const ownData = JSON.parse(JSON.stringify(originalData))
+  registry.ensureComponentCanvas('host-1', 'app.prototype', ownData)
+  assert.equal(ownData.files.length, 1)
+  assert.equal(restored.unassignedFiles.length, 1)
+  assert.equal(registry.getActiveManifestPath('host-1'), 'new/canvas.yaml')
+  assert.equal(registry.getCanvasId(ownData.files[0].fileName), 'host-1')
+  assert.equal('components' in restored, false)
+})
+
+test('部分节点创建失败时，成功节点的清单与连接引用仍使用宿主 ID，失败节点可以重试', () => {
+  let fail = true
+  const calls = []
+  const { registry, load } = setup(undefined, {
+    nodeCreate({ title }) {
+      if (title === 'B' && fail) throw new Error('creation failed')
+      return { comId: 'host-' + title }
+    },
+    relationCreate(params) { calls.push(params) },
+  })
+  const { CanvasSourceFiles } = load(resolve(projectRoot, 'canvas/global/sandbox/source-files.ts'))
+  const router = new CanvasSourceFiles()
+  const result = router.updateSourceFiles([
+    { fileName: 'a/canvas.yaml', language: 'write', content: 'id: a\ntitle: A\ntype: app.prototype\noutputs:\n  - canvasId: b' },
+    { fileName: 'b/canvas.yaml', language: 'write', content: 'id: b\ntitle: B\ntype: app.prototype\ninputs:\n  - canvasId: a' },
+  ])
+  assert.equal(result.success, false)
+  assert.equal(manifest(registry, 'host-A').id, 'host-A')
+  const failedManifest = YAML.parse(decodeURIComponent(registry.getSourceFiles().find(file => file.fileName === 'b/canvas.yaml').source))
+  assert.equal(failedManifest.id, 'b')
+  assert.deepEqual(failedManifest.inputs, [{ canvasId: 'host-A' }])
+  assert.equal(registry.getActiveManifestPath('b'), undefined)
+  assert.deepEqual(calls, [])
+  fail = false
+  router.updateFile({ fileName: 'b/canvas.yaml', content: YAML.stringify(failedManifest) })
+  assert.deepEqual(calls, [{ fromComId: 'host-A', toComId: 'host-B' }])
+  assert.deepEqual(manifest(registry, 'host-A').outputs, [{ canvasId: 'host-B' }])
+})
+
+test('同步创建时临时 ID 不进入生效目录，普通写入直接分发给宿主组件', () => {
+  let registry, created = 0
+  const deleted = [], writes = []
+  const ownData = { files: [], _errors: [] }
+  const result = setup(undefined, {
+    nodeCreate() {
+      created++
+      assert.equal(registry.getActiveManifestPath('temporary'), undefined)
+      assert.equal(registry.getActiveComponentId('page/index.tsx'), undefined)
+      registry.ensureComponentCanvas('host', 'app.prototype', ownData)
+      registry.setComponentContext('host', {
+        component: { params: { id: 'host', data: ownData } },
+        getSourceFiles: () => ownData.files,
+        updateFile: file => writes.push(file),
+      })
+      return { comId: 'host' }
+    },
+    nodeDelete({ comId }) { deleted.push(comId) },
+  })
+  registry = result.registry
+  const { CanvasSourceFiles } = result.load(resolve(projectRoot, 'canvas/global/sandbox/source-files.ts'))
+  const router = new CanvasSourceFiles()
+  const original = 'id: temporary\ntype: app.prototype'
+  assert.equal(router.updateSourceFiles([
+    { fileName: 'page/index.tsx', language: 'write', content: 'first' },
+    { fileName: 'page/canvas.yaml', language: 'write', content: original },
+  ]).success, true)
+  assert.equal(registry.getActiveManifestPath('temporary'), undefined)
+  assert.equal(registry.getActiveComponentId('page/index.tsx'), 'host')
+  assert.equal(YAML.parse(writes.find(file => file.fileName === 'page/canvas.yaml').content).id, 'host')
+  writes.length = 0
+  router.updateFile({ fileName: 'page/canvas.yaml', content: original + '\ntitle: new' })
+  assert.equal(created, 1)
+  assert.deepEqual(deleted, [])
+  assert.equal(manifest(registry, 'host').id, 'host')
+  assert.equal(YAML.parse(writes.find(file => file.fileName === 'page/canvas.yaml').content).id, 'host')
+  // 普通文件写入根据已确认的目录归属分发，无需通过清单 ID 反查节点。
+  const getCanvasId = registry.getCanvasId
+  registry.getCanvasId = () => assert.fail('普通文件写入不应重新读取画布 ID')
+  writes.length = 0
+  try {
+    router.updateFile({ fileName: 'page/index.tsx', content: 'second' })
+    assert.deepEqual(writes.map(file => [file.fileName, file.content]), [['page/index.tsx', 'second']])
+    assert.equal(decodeURIComponent(ownData.files.find(file => file.fileName === 'page/index.tsx').source), 'second')
+  } finally {
+    registry.getCanvasId = getCanvasId
+  }
+})
+
+test('slotCreate 立即生成未命名清单，重复事件和 runtime 注册复用原文件', () => {
+  let emit
+  const { registry, data } = setup(undefined, undefined, listener => { emit = listener })
+  let changes = 0
+  registry.onSourceFilesChange(() => changes++)
+  emit('slotCreate', { comId: 'a', type: 'app.prototype' })
+  emit('slotCreate', { comId: 'a', type: 'app.prototype' })
+  assert.equal(changes, 1)
+  assert.equal(registry.hasComponent('a'), true)
+  assert.equal(data.unassignedFiles[0].fileName, 'untitled-a/canvas.yaml')
+  assert.deepEqual(manifest(registry, 'a'), { id: 'a', title: '未命名标题', type: 'app.prototype' })
+  const ownData = addNode(registry, 'a')
+  assert.equal(ownData.files.length, 1)
+  assert.deepEqual(data.unassignedFiles, [])
+  emit('slotCreate', { comId: 'b' })
+  const otherData = addNode(registry, 'b')
+  assert.equal(otherData.files.length, 1)
+  assert.equal(manifest(registry, 'b').type, 'app.prototype')
+})
+
+test('文件创建节点时同步 slotCreate 不生成重复的未命名目录', () => {
+  let emit
+  const { registry, data } = setup(undefined, {
+    nodeCreate() {
+      emit('slotCreate', { comId: 'a', type: 'app.prototype' })
+      return { comId: 'a' }
+    },
+  }, listener => { emit = listener })
+  data.unassignedFiles.push({ fileName: 'page/canvas.yaml', source: encodeURIComponent('id: temporary\ntype: app.prototype') })
+  registry.createManifestComponents()
+  emit('slotCreate', { comId: 'a', type: 'app.prototype' })
+  const ownData = addNode(registry, 'a')
+  assert.deepEqual(ownData.files.map(file => file.fileName), ['page/canvas.yaml'])
+  assert.deepEqual(data.unassignedFiles, [])
 })

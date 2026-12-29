@@ -16,7 +16,8 @@ test('目录切换通知重挂载运行时，固定入口随新目录更新且�
   }
   const mounts = [], unmounts = []
   let directory = 'untitled-u_Hygtb', listener
-  const data = { get files() { return [{ fileName: `${directory}/canvas.yaml` }] } }
+  const files = [{ fileName: `${directory}/canvas.yaml` }, { fileName: `${directory}/notes.md`, source: 'notes' }]
+  const data = { files }
   const context = { component: {}, events: { on: () => () => {} } }
   const source = name => resolve(projectRoot, name)
   const load = createSourceLoader(new Map([
@@ -42,10 +43,22 @@ test('目录切换通知重挂载运行时，固定入口随新目录更新且�
       runtimeProps: { id: 'u_Hygtb', data },
       context,
     })))
-    await React.act(async () => { directory = 'helloworld'; listener() })
+    assert.equal(data.files.length, 2)
+    await React.act(async () => {
+      directory = 'helloworld'
+      data.files = [{ fileName: `${directory}/canvas.yaml` }, { fileName: `${directory}/notes.md`, source: 'notes' }]
+      listener()
+    })
+    assert.equal(data.files.length, 2)
     assert.deepEqual(mounts, ['untitled-u_Hygtb/app/index.tsx', 'helloworld/app/index.tsx'])
     assert.deepEqual(unmounts, ['untitled-u_Hygtb/app/index.tsx'])
     assert.equal(document.querySelector('span').textContent, 'helloworld/app/index.tsx')
+    const restoredData = { files: [{ fileName: 'restored/canvas.yaml' }, { fileName: 'restored/notes.md', source: 'restored' }] }
+    await React.act(async () => root.render(React.createElement(Runtime, {
+      runtimeProps: { id: 'u_Hygtb', data: restoredData }, context,
+    })))
+    assert.equal(document.querySelector('span').textContent, 'restored/app/index.tsx')
+    assert.equal(restoredData.files.length, 2)
   } finally {
     await React.act(async () => root.unmount())
     assert.equal(listener, undefined)
