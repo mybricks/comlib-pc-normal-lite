@@ -7,7 +7,7 @@
   "description": "Markdown",
   "icon": "./icon.svg",
   "runtime": "./runtime/index.tsx",
-  "editors": "./editors/index.tsx",
+  "editors": "./editors/index.ts",
   "data": "./data.json",
   "slots": [],
   "docs": ""

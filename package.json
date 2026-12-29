@@ -6,6 +6,8 @@
   "scripts": {
     "start": "node scripts/start-comlib.js mybricks.json",
     "start:canvas": "node scripts/start-comlib.js canvas.mybricks.json",
+    "build": "node scripts/build-comlib.js mybricks.json",
+    "build:canvas": "node scripts/build-comlib.js canvas.mybricks.json",
     "test:lifecycle": "node --test --test-timeout=30000 tests/lifecycle/*.test.mjs"
   },
   "license": "ISC",
