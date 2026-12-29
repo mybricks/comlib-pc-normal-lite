@@ -30,12 +30,14 @@ const citationsRenderKey = (citations?: NodeRefCitation[]): string =>
 
 interface MermaidMarkdownProps {
   content: string
+  path?: string
   citations?: NodeRefCitation[]
   onCitationClick?: (citation: NodeRefCitation) => void
 }
 
 function MermaidMarkdownInner({
   content,
+  path,
   citations,
   onCitationClick,
 }: MermaidMarkdownProps) {
@@ -74,7 +76,8 @@ function MermaidMarkdownInner({
       ref={markdownRef}
       className="markdown-body"
       onClick={handleAnchorClick}
-      data-docs-type='markdown'
+      data-docs-type={path ? 'markdown' : null}
+      data-canvas-markdown-file={path}
       {...sourceProperties}
     >
       <ReactMarkdown
@@ -143,6 +146,7 @@ const MermaidMarkdown = memo(
   MermaidMarkdownInner,
   (prev, next) =>
     prev.content === next.content &&
+    prev.path === next.path &&
     citationsRenderKey(prev.citations) === citationsRenderKey(next.citations),
 )
 

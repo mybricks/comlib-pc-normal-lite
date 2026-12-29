@@ -11,11 +11,16 @@ import { getCanvasDomChipTitle } from '../../global/sandbox/dom-chip-info'
 import Markdown from '../../components/markdown'
 import styles from './index.less'
 
-const components = { Markdown }
-
 export default function BasicRuntime(props: any) {
   const context = getBasicContext(props)
   const Runtime = getExtensionNode(props.env.slot.type)?.runtime
+  const components = useMemo(() => ({
+    Markdown({ content, path }: { content: string; path?: string }) {
+      const manifest = path && canvasContext.getActiveManifestPath(props.id)
+      const fileName = manifest ? manifest.slice(0, -'canvas.yaml'.length) + path : undefined
+      return <Markdown content={content} path={fileName} />
+    },
+  }), [props.id])
   const sdk = useMemo(() => ({
     components,
     files: {
@@ -96,7 +101,7 @@ export default function BasicRuntime(props: any) {
       }, options)
     },
     ...config.getSdk(),
-  }), [context, props.id, props.data])
+  }), [components, context, props.id, props.data])
 
   return Runtime ? (
     <div className={styles.container} style={props.env.slot.type === 'app.prototype' ? {

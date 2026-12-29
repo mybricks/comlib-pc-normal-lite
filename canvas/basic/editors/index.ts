@@ -6,6 +6,8 @@ export default function (props: any, actions: any) {
   const basicWebPageEditors = createContextEditors(context)(props, actions)
   return {
     '[data-docs-type="web-page"]': basicWebPageEditors,
-    '[data-docs-type="markdown"]': {}
+    '[data-docs-type="markdown"]': {
+      '*': {}
+    }
   }
 }

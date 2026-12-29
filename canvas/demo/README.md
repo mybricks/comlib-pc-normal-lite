@@ -93,7 +93,7 @@ UI 样式统一使用 CSS Modules（Less），样式文件放在对应组件同�
 ```ts
 interface SDK {
   components: {
-    Markdown: React.ComponentType<{ content: string }>
+    Markdown: React.ComponentType<{ content: string; path?: string }>
   }
   files: {
     read(path: string): string | undefined
@@ -111,7 +111,7 @@ interface SDK {
 }
 ```
 
-- `components.Markdown` 渲染 `content` 传入的 Markdown 字符串，支持 Mermaid 代码块。
+- `components.Markdown` 渲染 `content` 传入的 Markdown 字符串，支持 Mermaid 代码块。当 Markdown 内容来自文件时，应传入 `path`，使用与 `files.read(path)` 相同的节点目录相对路径，以便关联源码选区。直接生成的 Markdown 内容省略 `path`。
 - `files.read(path)` 读取当前节点目录下的相对路径文件。文件不存在返回 `undefined`，空文件返回空字符串。
 - `files.write(path, content)` 写入当前节点目录下的相对路径文件，支持创建文件和覆盖已有文件，节点目录未初始化时抛出异常。
 - `files.watch(path, update)` 订阅文件变化，订阅时立即执行回调。回调中通过 read 获取最新内容，组件卸载或 SDK 变化时取消订阅。
@@ -160,7 +160,7 @@ export default comRef(function TextStatisticsUI({ sdk }: { sdk: SDK }) {
       })}>
         统计文本
       </button>
-      {report !== undefined && <Markdown content={report} />}
+      {report !== undefined && <Markdown content={report} path={reportFile} />}
     </div>
   )
 })

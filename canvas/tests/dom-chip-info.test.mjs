@@ -41,11 +41,11 @@ test('canvas 注入通过 comId 查询当前关联；未命中保留默认描述
     const element = dom.window.document.querySelector('div')
     registerDomChipInfoExtension(() => 'existing-extension')
     const describe = chip => build(element, chip, dependencies.buildDomChipInfo)
-    assert.match(describe({ type: 'slot', comId: 'host' }), /host.*old\/canvas\.yaml/)
+    assert.equal(describe({ type: 'slot', comId: 'host' }), '画布节点：旧画布\n对应目录：old/')
     registry.selectManifests(['new/canvas.yaml'])
-    assert.match(describe({ type: 'slot', comId: 'host' }), /host.*new\/canvas\.yaml/)
+    assert.equal(describe({ type: 'slot', comId: 'host' }), '画布节点：新画布\n对应目录：new/')
     registry.selectManifests(['renamed/canvas.yaml'])
-    assert.match(describe({ type: 'slot', comId: 'host' }), /host.*renamed\/canvas\.yaml/)
+    assert.equal(describe({ type: 'slot', comId: 'host' }), '画布节点：迁移画布\n对应目录：renamed/')
     data.unassignedFiles[2].source = encodeURIComponent('id: host\ntitle: 修改标题')
     for (const chip of [undefined, { type: 'slot' }, { type: 'slot', comId: 'missing' }, { type: 'dom', comId: 'host' }]) {
       assert.equal(describe(chip), build(element, chip))
@@ -63,7 +63,9 @@ test('sendToAgent 发送触发节点和目标节点的当前清单标题', async
   const { renderToStaticMarkup } = await import('react-dom/server')
   const source = name => resolve(projectRoot, name)
   let sdk, sent
-  const Markdown = () => null
+  const Markdown = props => React.createElement('div', {
+    'data-canvas-markdown-file': props.path,
+  }, props.content)
   const load = createSourceLoader(new Map([
     [source('canvas/global/sandbox/index.ts'), () => ({ getCanvasSandboxContext() {} })],
     [source('canvas/basic/context.ts'), () => ({ getBasicContext: () => ({}), getBasicProps: () => ({}) })],
@@ -96,7 +98,32 @@ test('sendToAgent 发送触发节点和目标节点的当前清单标题', async
     shadow.innerHTML = '<div id="trigger"></div><div id="target"></div>'
     const Runtime = load(source('canvas/basic/runtime/index.tsx')).default
     renderToStaticMarkup(React.createElement(Runtime, { id: 'trigger', env: { slot: { type: 'test' } } }))
-    assert.equal(sdk.components.Markdown, Markdown)
+    const markup = renderToStaticMarkup(React.createElement(sdk.components.Markdown, {
+      content: '报告', path: 'docs/report.md',
+    }))
+    assert.match(markup, /data-canvas-markdown-file="trigger\/docs\/report.md"/)
+    const generatedMarkup = renderToStaticMarkup(React.createElement(sdk.components.Markdown, {
+      content: '生成内容',
+    }))
+    assert.equal(generatedMarkup, '<div>生成内容</div>')
+    const report = { fileName: 'trigger/docs/report.md', source: encodeURIComponent('报告') }
+    files.push(report)
+    const container = document.createElement('div')
+    container.innerHTML = markup
+    const element = container.firstElementChild
+    element.setAttribute('data-markdown-position', '0,2,1,1,1,3,1')
+    const { buildCanvasDomChipInfo } = load(source('canvas/global/sandbox/dom-chip-info.ts'))
+    const description = buildCanvasDomChipInfo(element)
+    assert.match(description, /trigger\/docs\/report.md/)
+    assert.match(description, /L1:C1–L1:C3/)
+    assert.match(description, /所属节点：触发画布/)
+    files.push({ fileName: 'shared.md', source: encodeURIComponent('报告') })
+    element.setAttribute('data-canvas-markdown-file', 'shared.md')
+    assert.doesNotMatch(buildCanvasDomChipInfo(element), /所属节点/)
+    files.pop()
+    element.setAttribute('data-canvas-markdown-file', report.fileName)
+    files.pop()
+    assert.equal(buildCanvasDomChipInfo(element), undefined)
     sdk.sendToAgent({ message: '执行任务' })
     assert.deepEqual(sent.meta.chips.map(chip => chip.label), ['触发画布', '目标画布'])
     for (const chip of sent.meta.chips) assert.ok(sent.message.includes(`[[chip:${chip.id}]]`))

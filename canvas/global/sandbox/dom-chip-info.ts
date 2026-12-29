@@ -15,36 +15,40 @@ export const buildCanvasDomChipInfo: DomChipInfoOverride = (element, data) => {
     const canvasId = data.comId;
     if (!canvasContext.hasComponent(canvasId)) return;
     const manifestPath = canvasContext.getActiveManifestPath(canvasId);
-    const manifestInfo = manifestPath ? `，对应项目中 ${manifestPath} 的 id 字段` : '，当前没有关联的有效画布清单';
-    return `这是多场景中一个画布的外层宿主节点，代表整个画布。画布 ID 为 ${canvasId}${manifestInfo}。`;
+    const title = canvasContext.getCanvasTitle(canvasId) ?? canvasId;
+    const directory = manifestPath?.slice(0, -'canvas.yaml'.length);
+    return `画布节点：${title}\n对应目录：${directory ?? '未关联目录'}`;
   }
 
-  const container = element.closest('[data-canvas-markdown-component-id]');
-  const componentId = container?.getAttribute('data-canvas-markdown-component-id');
+  const container = element.closest('[data-canvas-markdown-file]');
   const file = container?.getAttribute('data-canvas-markdown-file');
-  if (!componentId || !file) return;
-  const canvasId = componentId;
-  const files = canvasContext.getComponentContext(componentId)?.getSourceFiles();
-  // 目录切换或文件删除后，旧 DOM 不应继续指向已经失效的文件。
-  const sourceFile = files?.find(item => item.fileName === file);
+
+  if (!file) return;
+  const sourceFile = canvasContext.getSourceFiles().find(item => item.fileName === file);
   if (!/\.md$/i.test(file) || !sourceFile) return;
+  const canvasId = canvasContext.getCanvasId(file);
+  const manifestPath = canvasId && canvasContext.getActiveManifestPath(canvasId);
+  const title = canvasId && manifestPath === `${file.split('/')[0]}/canvas.yaml`
+    ? canvasContext.getCanvasTitle(canvasId) ?? canvasId
+    : undefined;
   const source = decodeURIComponent(sourceFile.source);
   let anchor: Element | null = element;
   let range: MarkdownPosition | undefined;
-  while (anchor && anchor !== container) {
+  while (anchor) {
     const position = parseMarkdownPosition(anchor.getAttribute(markdownPositionAttribute));
     if (position && position.end <= source.length) {
       range = position;
       break;
     }
+    if (anchor === container) break;
     anchor = anchor.parentElement;
   }
   // 正文容器等没有细粒度位置的选区只能明确关联整个文件。
   const { start, end } = range ?? { start: 0, end: source.length };
 
   return [
-    `画布 ID 为 ${canvasId}，对应项目中 <一级目录>/canvas.yaml 的 id 字段。`,
     `Markdown 内容选区（${element.tagName.toLowerCase()}）`,
+    ...(title ? [`  - 所属节点：${title}`] : []),
     `  - 来源文件：${file}`,
     range
       ? `  - 源码位置：L${range.startLine}:C${range.startColumn}–L${range.endLine}:C${range.endColumn}（结束位置不包含）${range.wholeDocument ? '（整个文档）' : ''}`
