@@ -469,11 +469,33 @@ export function prepareFreeLayoutPrompts(
         : reparent && layout?.display.includes('grid')
           ? '沿用目标容器的 grid 布局。'
           : ''
+    const movedToNewParent =
+      reparent && parentElement && parentElement !== node.element.parentElement
+    const dialogForm =
+      movedToNewParent && node.element.localName === 'button'
+        ? node.element.closest('form[method="dialog" i]')
+        : null
+    const behavior =
+      dialogForm && parentElement && !dialogForm.contains(parentElement)
+        ? '如果这个按钮原先通过提交 method="dialog" 的表单关闭对话框，移动后仍须关闭同一个对话框；仅保留空表单不能维持原有行为。'
+        : ''
+    const cleanup = movedToNewParent
+      ? '保留被移动元素的原有行为（包括表单关联）。若移动后源码中的原直接父级变空，仅在确认它不承担布局占位、语义或交互且没有其他引用时删除；不确定则保留。'
+      : ''
     const instance = dynamic && describeInstance(node, matching)
     return [
       {
         file: currentFile,
-        text: [action, placement, unresolved, coordinates, context, instance]
+        text: [
+          action,
+          placement,
+          unresolved,
+          coordinates,
+          context,
+          instance,
+          behavior,
+          cleanup,
+        ]
           .filter(Boolean)
           .join(''),
       },
