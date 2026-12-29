@@ -6,6 +6,7 @@ import { createSourceLoader, projectRoot } from '../../tests/lifecycle/helpers/s
 function setup(path) {
   const load = createSourceLoader(new Map([
     [resolve(projectRoot, 'canvas/default-nodes/prototype/ui/runtime.tsx'), () => ({ default: () => null })],
+    [resolve(projectRoot, 'canvas/default-nodes/skill-development/ui/runtime.tsx'), () => ({ default: () => null })],
   ]))
   const registry = load(resolve(projectRoot, 'canvas/global/canvasContext/index.ts')).default
   const { CanvasSourceFiles } = load(resolve(projectRoot, 'canvas/global/sandbox/source-files.ts'))
@@ -27,12 +28,23 @@ function setup(path) {
 test('扩展节点添加菜单仅返回创建组件所需的字段', () => {
   const source = name => resolve(projectRoot, name)
   const load = createSourceLoader(new Map([
+    [source('canvas/default-nodes/skill-development/ui/runtime.tsx'), () => ({ default: () => null })],
     [source('canvas/default-nodes/prototype/index.ts'), () => ({ default: { name: 'test', ui: {
       type: 'test', title: '测试节点', runtime: () => null,
     } } })],
   ]))
   const getAddItems = load(source('canvas/extensions/getAddItems/index.ts')).default
-  assert.deepEqual(getAddItems(), [{ type: 'test', comNS: 'basic', title: '测试节点' }])
+  assert.deepEqual(getAddItems(), [
+    { type: 'test', comNS: 'basic', title: '测试节点' },
+    { type: 'skill.development', comNS: 'basic', title: '做技能节点' },
+  ])
+  const { getExtensionNode, getExtensionSkills, registerExtensionSkills } = load(source('canvas/global/extension-nodes.ts'))
+  assert.equal(typeof getExtensionNode('skill.development').runtime, 'function')
+  assert.equal(getExtensionSkills().some(skill => skill.ui?.type === 'skill.development'), false)
+  registerExtensionSkills([])
+  assert.deepEqual(getAddItems(), [{ type: 'skill.development', comNS: 'basic', title: '做技能节点' }])
+  assert.equal(typeof getExtensionNode('skill.development').runtime, 'function')
+  assert.deepEqual(getExtensionSkills(), [])
 })
 
 test('宿主已有节点的清单先于组件注册被推送时不创建节点', () => {
@@ -189,6 +201,7 @@ test('重复提示与组件 messages 一起导出，清理后自动消失', asyn
   const load = createSourceLoader(new Map([
     [source('src/mix/context/next.ts'), () => ({ Context: class {} })],
     [source('canvas/default-nodes/prototype/ui/runtime.tsx'), () => ({ default: () => null })],
+    [source('canvas/default-nodes/skill-development/ui/runtime.tsx'), () => ({ default: () => null })],
     [source('src/mix/global-context.ts'), () => ({ default: {} })],
     [source('src/mix/availableLibraries/index.ts'), () => ({ getEffectiveLibraries: () => [] })],
     [source('src/mix/sandbox/create-context-sandbox.ts'), () => ({ createContextSandbox() {} })],

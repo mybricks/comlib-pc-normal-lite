@@ -9,6 +9,7 @@ test('canvas 注入通过 comId 查询当前关联；未命中保留默认描述
   let dependencies
   const load = createSourceLoader(new Map([
     [source('canvas/default-nodes/prototype/ui/runtime.tsx'), () => ({ default: () => null })],
+    [source('canvas/default-nodes/skill-development/ui/runtime.tsx'), () => ({ default: () => null })],
     [source('src/mix/context/next.ts'), () => ({ Context: class {} })],
     [source('src/mix/global-context.ts'), () => ({ default: {} })],
     [source('src/mix/availableLibraries/index.ts'), () => ({ getEffectiveLibraries: () => [] })],
@@ -32,7 +33,17 @@ test('canvas 注入通过 comId 查询当前关联；未命中保留默认描述
   registry.setComponentDataSource(data)
   registry.setComponentContext('host', {})
   registry.selectManifests()
-  await load(source('canvas/global/sandbox/index.ts')).registerSandbox()
+  const sandbox = load(source('canvas/global/sandbox/index.ts'))
+  await sandbox.registerSandbox()
+  const designer = sandbox.getCanvasSandboxContext().getDesigner()
+  assert.deepEqual(designer.getMultiCanvasesList().map(node => node.type), ['app.prototype'])
+  const { getExtensionSkills, registerExtensionSkills } = load(source('canvas/global/extension-nodes.ts'))
+  const skillDevelopment = load(source('canvas/default-nodes/skill-development/index.ts')).default
+  registerExtensionSkills([...getExtensionSkills(), skillDevelopment, {
+    name: 'hidden',
+    ui: { type: 'hidden', title: '隐藏节点', showInMultiCanvasesList: false, runtime: () => null },
+  }])
+  assert.deepEqual(designer.getMultiCanvasesList().map(node => node.type), ['app.prototype'])
   const dom = new JSDOM('<div>hello</div>')
   const previousNode = globalThis.Node
   globalThis.Node = dom.window.Node

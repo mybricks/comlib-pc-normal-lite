@@ -96,7 +96,7 @@ class SandboxContext extends Context implements CanvasSandboxContext {
      },
     getMultiCanvasesList() {
       return getExtensionSkills().flatMap(skill => {
-        if (!skill.ui) return [];
+        if (!skill.ui || skill.ui.showInMultiCanvasesList === false) return [];
         const { type, title, isPrototypeCanvas } = skill.ui;
         const { name, files } = toSkillFile(skill);
         return [{

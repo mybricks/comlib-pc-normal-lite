@@ -5,6 +5,14 @@ export default {
   title: '做技能节点',
   type: 'skill.development',
   isPrototypeCanvas: true,
+  showInMultiCanvasesList: false,
+  createDefaultCanvas: false,
+  createFiles: () => [
+    {
+      fileName: `src/SKILL.md`,
+      content: '',
+    },
+  ],
   runtime,
   config: (getFiles: () => Array<{ fileName: string }>) => ({
     getFrontendMode: () => 'prototype',

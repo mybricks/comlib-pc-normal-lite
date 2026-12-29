@@ -32,6 +32,8 @@ export class CanvasContext {
   private readonly pendingConnectionEvents = new Map<string, { connection: Connection; create: boolean }>();
   // 已创建但 runtime 尚未注册的宿主节点。
   private readonly pendingComponentIds = new Set<string>();
+  // 记录已初始化及加载时已存在的节点，避免重新渲染或载入时补写用户删除的文件。
+  private readonly initializedComponentIds = new Set<string>();
   private readonly creatingManifests = new Set<string>();
   private readonly creationErrors = new Map<string, { source: string; message: string }>();
   private readonly removingComponents = new Set<string>();
@@ -378,6 +380,8 @@ export class CanvasContext {
     this.loadParams = params;
     this.data.unassignedFiles ??= [];
     this.pendingComponentIds.clear();
+    this.initializedComponentIds.clear();
+    for (const slot of params.canvas?.slots ?? []) this.initializedComponentIds.add(slot.comId);
     this.creationErrors.clear();
     this.activeManifests.clear();
     this.writtenSelections.clear();
@@ -393,10 +397,16 @@ export class CanvasContext {
         if (typeof slot?.comId !== 'string' || !slot.comId || this.creatingManifests.size) return;
         const componentId = slot.comId;
         if (!this.hasComponent(componentId)) this.pendingComponentIds.add(componentId);
+        // 事件缺少节点类型时，等待 runtime 注册后再读取节点的初始化配置。
+        if (typeof slot.type !== 'string' || !slot.type) return;
         this.selectManifests();
-        if (this.activeManifests.has(componentId)) return;
-        this.createDefaultManifest(componentId, typeof slot.type === 'string' ? slot.type : undefined,
-          this.nodeData.get(componentId)?.files ?? this.data.unassignedFiles);
+        const customFilesCreated = this.createInitialFiles(componentId, slot.type);
+        if (customFilesCreated) this.selectManifests();
+        const defaultCreated = !this.activeManifests.has(componentId)
+          && this.createDefaultManifest(componentId, slot.type,
+            this.nodeData.get(componentId)?.files ?? this.data.unassignedFiles);
+        if (!customFilesCreated && !defaultCreated) return;
+        if (customFilesCreated) this.reconcileFileOwnership();
         this.flushConnectionEvents();
         this.sourceFilesListeners.forEach(listener => listener());
       } else if (type === 'connectionCreate' || type === 'connectionDelete') {
@@ -432,6 +442,7 @@ export class CanvasContext {
       candidates.set(id, file);
     }
     const created = new Map<string, string>();
+    const createdTypes = new Map<string, string>();
     for (const [temporaryId, file] of candidates) {
       const manifest = YAML.parse(decodeURIComponent(file.source));
       this.creatingManifests.add(file.fileName);
@@ -445,6 +456,7 @@ export class CanvasContext {
         if (typeof comId !== 'string' || !comId) throw new Error('nodeCreate 未返回有效的 comId。');
         if (!this.nodeData.has(comId)) this.pendingComponentIds.add(comId);
         created.set(temporaryId, comId);
+        createdTypes.set(comId, extension.type);
       } catch (error) {
         this.creationErrors.set(file.fileName, { source: file.source, message: String(error) });
       } finally {
@@ -455,6 +467,8 @@ export class CanvasContext {
     const changed = this.replaceManifestIds(created);
     // 只登记已确认的宿主 ID，再以写入顺序选择生效目录。
     this.selectManifests([...candidates].filter(([id]) => created.has(id)).map(([, file]) => file.fileName));
+    for (const [comId, type] of createdTypes) this.createInitialFiles(comId, type);
+    this.selectManifests();
     this.reconcileFileOwnership();
     this.notifyConnectionChange(changed);
   }
@@ -598,12 +612,37 @@ export class CanvasContext {
     this.componentContexts.delete(componentId);
   }
 
-  private createDefaultManifest(componentId: string, canvasType: string | undefined, files: CanvasData['unassignedFiles']): void {
+  private createInitialFiles(componentId: string, canvasType: string): boolean {
+    if (this.initializedComponentIds.has(componentId)) return false;
+    const customFiles = getExtensionNode(canvasType)?.createFiles?.({ comId: componentId }) ?? [];
+    if (!customFiles.length) {
+      this.initializedComponentIds.add(componentId);
+      return false;
+    }
+    const existingPaths = new Set(this.getSourceFiles().map(file => file.fileName));
+    const files: CanvasData['unassignedFiles'] = [];
+    for (const { fileName, content } of customFiles) {
+      if (!fileName || /^[a-zA-Z]:/.test(fileName) || /[\\\u0000]/.test(fileName)
+        || fileName.split('/').some(part => !part || part === '.' || part === '..')) {
+        throw new Error(`无效的项目文件路径：${fileName}`);
+      }
+      if (existingPaths.has(fileName)) continue;
+      files.push({ fileName, source: encodeURIComponent(content) });
+      existingPaths.add(fileName);
+    }
+    this.data.unassignedFiles.push(...files);
+    this.initializedComponentIds.add(componentId);
+    return files.length > 0;
+  }
+
+  private createDefaultManifest(componentId: string, canvasType: string, files: CanvasData['unassignedFiles']): boolean {
+    if (getExtensionNode(canvasType)?.createDefaultCanvas === false) return false;
     const fileName = `untitled-${componentId}/canvas.yaml`;
     files.push({ fileName, source: encodeURIComponent(YAML.stringify({
       id: componentId, title: '未命名标题', ...(canvasType ? { type: canvasType } : {}),
     })) });
     this.activeManifests.set(componentId, fileName);
+    return true;
   }
 
   /** 注册实际节点数据；同步 nodeCreate 回调期间暂缓生成默认清单。 */
@@ -624,6 +663,12 @@ export class CanvasContext {
       component.params = { ...component.params, data };
     }
     if (this.creatingManifests.size && !this.activeManifests.has(componentId)) return;
+    // runtime 可能先于 slotCreate 注册；已有持久化文件的节点无需初始化。
+    if (!pending && dataChanged && data.files.length) this.initializedComponentIds.add(componentId);
+    if (this.createInitialFiles(componentId, canvasType)) {
+      sourceFilesChanged = true;
+      this.selectManifests();
+    }
     const manifest = data.files.find(file => isCanvasManifest(file.fileName));
     if (manifest) {
       if (!this.writtenSelections.has(componentId) || !this.activeManifests.has(componentId)) {

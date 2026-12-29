@@ -7,6 +7,7 @@ import { createSourceLoader, projectRoot } from '../../tests/lifecycle/helpers/s
 function setup(data = { unassignedFiles: [] }, apiSet, listen) {
   const load = createSourceLoader(new Map([
     [resolve(projectRoot, 'canvas/default-nodes/prototype/ui/runtime.tsx'), () => ({ default: () => null })],
+    [resolve(projectRoot, 'canvas/default-nodes/skill-development/ui/runtime.tsx'), () => ({ default: () => null })],
     [resolve(projectRoot, 'canvas/global/sandbox/index.ts'), () => ({ registerSandbox() {} })],
   ]))
   const registry = load(resolve(projectRoot, 'canvas/global/canvasContext/index.ts')).default
@@ -248,6 +249,7 @@ test('undo 复用宿主缓存 editors 对应的 context，恢复节点数据和�
   const source = name => resolve(projectRoot, name)
   const load = createSourceLoader(new Map([
     [source('canvas/default-nodes/prototype/ui/runtime.tsx'), () => ({ default: () => null })],
+    [source('canvas/default-nodes/skill-development/ui/runtime.tsx'), () => ({ default: () => null })],
     [source('src/mix/context/next.ts'), () => ({ Context: class {
       component = null
       events = { on() {} }
@@ -262,7 +264,8 @@ test('undo 复用宿主缓存 editors 对应的 context，恢复节点数据和�
   const registry = load(source('canvas/global/canvasContext/index.ts')).default
   const getEditors = load(source('canvas/basic/editors/index.ts')).default
   const getBasicContext = load(source('canvas/basic/context.ts')).getBasicContext
-  const deleteSlot = load(source('canvas/extensions/deleteSlot/index.ts')).default
+  let emit
+  registry.setLoadParams({ data: { unassignedFiles: [] }, listen: listener => { emit = listener } })
   const env = { slot: { type: 'app.prototype' } }
   const props = { id: 'a', env, data: { files: [], _errors: [] } }
   const actions = { notifyChanged() {} }
@@ -274,8 +277,8 @@ test('undo 复用宿主缓存 editors 对应的 context，恢复节点数据和�
   registry.onSourceFilesChange(() => snapshots.push(registry.getSourceFiles()))
   const cancelOldDirectory = registry.onDirectoryChange('a', () => assert.fail('deleted directory listener'))
 
-  deleteSlot({ comId: 'a' })
-  deleteSlot({ comId: 'a' })
+  emit('slotDelete', { comId: 'a' })
+  emit('slotDelete', { comId: 'a' })
   assert.deepEqual(registry.getComponentContexts(), [])
   assert.deepEqual(registry.getSourceFiles(), [])
   assert.equal(snapshots.length, 1)
@@ -296,9 +299,9 @@ test('undo 复用宿主缓存 editors 对应的 context，恢复节点数据和�
   await Promise.resolve()
   assert.equal(snapshots.length, 2)
 
-  deleteSlot({ comId: 'a' })
+  emit('slotDelete', { comId: 'a' })
   assert.equal(getBasicContext({ ...props, data: restoredData }), original)
-  deleteSlot({ comId: 'a' })
+  emit('slotDelete', { comId: 'a' })
   registry.setLoadParams({ data: { unassignedFiles: [] } })
   assert.notEqual(getBasicContext({ ...props, data: restoredData }), original)
 })
@@ -424,6 +427,73 @@ test('slotCreate 立即生成未命名清单，重复事件和 runtime 注册复
   const otherData = addNode(registry, 'b')
   assert.equal(otherData.files.length, 1)
   assert.equal(manifest(registry, 'b').type, 'app.prototype')
+})
+
+test('节点配置禁止创建未命名目录，已有清单仍正常关联', () => {
+  let emit
+  const { registry, data } = setup(undefined, undefined, listener => { emit = listener })
+  emit('slotCreate', { comId: 'a', type: 'skill.development' })
+  emit('slotCreate', { comId: 'a', type: 'skill.development' })
+  assert.deepEqual(data.unassignedFiles, [{ fileName: 'src/SKILL.md', source: '' }])
+  const nodeData = { files: [], _errors: [] }
+  registry.ensureComponentCanvas('a', 'skill.development', nodeData)
+  registry.ensureComponentCanvas('a', 'skill.development', nodeData)
+  assert.equal(registry.hasComponent('a'), true)
+  assert.equal(registry.getActiveManifestPath('a'), undefined)
+  assert.deepEqual(nodeData.files, [])
+  assert.deepEqual(data.unassignedFiles, [{ fileName: 'src/SKILL.md', source: '' }])
+  data.unassignedFiles.push({
+    fileName: 'skill/canvas.yaml',
+    source: encodeURIComponent('id: a\ntype: skill.development'),
+  })
+  const ownData = { files: [], _errors: [] }
+  registry.ensureComponentCanvas('a', 'skill.development', ownData)
+  assert.deepEqual(ownData.files.map(file => file.fileName), ['skill/canvas.yaml'])
+  assert.deepEqual(data.unassignedFiles, [{ fileName: 'src/SKILL.md', source: '' }])
+})
+
+test('节点创建配置初始化项目文件，支持宿主事件、runtime 和清单创建', () => {
+  let emit
+  const { registry, data, load } = setup(undefined, {
+    nodeCreate() { return { comId: 'from-manifest' } },
+  }, listener => { emit = listener })
+  const { registerExtensionSkills } = load(resolve(projectRoot, 'canvas/global/extension-nodes.ts'))
+  const calls = []
+  const skill = {
+    name: 'custom',
+    ui: {
+      type: 'custom', title: '自定义节点', runtime() {}, createDefaultCanvas: false,
+      createFiles({ comId }) {
+        calls.push(comId)
+        return [
+          { fileName: `skills/${comId}/SKILL.md`, content: '技能内容' },
+          { fileName: 'README.md', content: '默认说明' },
+        ]
+      },
+    },
+  }
+  registerExtensionSkills([skill])
+  data.unassignedFiles.push({ fileName: 'README.md', source: encodeURIComponent('已有说明') })
+  emit('slotCreate', { comId: 'event', type: 'custom' })
+  emit('slotCreate', { comId: 'event', type: 'custom' })
+  emit('slotCreate', { comId: 'unknown' })
+  for (const id of ['event', 'unknown', 'runtime']) {
+    const ownData = { files: [], _errors: [] }
+    registry.ensureComponentCanvas(id, 'custom', ownData)
+    registry.ensureComponentCanvas(id, 'custom', ownData)
+  }
+  data.unassignedFiles.push({ fileName: 'page/canvas.yaml', source: encodeURIComponent('id: temporary\ntype: custom') })
+  registry.createManifestComponents()
+  assert.deepEqual(calls, ['event', 'unknown', 'runtime', 'from-manifest'])
+  for (const id of calls) {
+    const file = registry.getSourceFiles().find(file => file.fileName === `skills/${id}/SKILL.md`)
+    assert.equal(decodeURIComponent(file.source), '技能内容')
+  }
+  assert.equal(decodeURIComponent(data.unassignedFiles.find(file => file.fileName === 'README.md').source), '已有说明')
+  assert.equal(registry.getSourceFiles().some(file => file.fileName.startsWith('untitled-')), false)
+  registry.setLoadParams({ data, canvas: { slots: [{ comId: 'event' }] } })
+  registry.ensureComponentCanvas('event', 'custom', { files: [], _errors: [] })
+  assert.deepEqual(calls, ['event', 'unknown', 'runtime', 'from-manifest'])
 })
 
 test('文件创建节点时同步 slotCreate 不生成重复的未命名目录', () => {
