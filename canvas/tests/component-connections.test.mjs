@@ -6,6 +6,7 @@ import { createSourceLoader, projectRoot } from '../../tests/lifecycle/helpers/s
 
 function setup(data = { unassignedFiles: [] }, apiSet, listen) {
   const load = createSourceLoader(new Map([
+    [resolve(projectRoot, 'src/utils/echarts-for-react.tsx'), () => ({ default: () => null })],
     [resolve(projectRoot, 'canvas/default-nodes/prototype/ui/runtime.tsx'), () => ({ default: () => null })],
     [resolve(projectRoot, 'canvas/default-nodes/skill-development/ui/runtime.tsx'), () => ({ default: () => null })],
     [resolve(projectRoot, 'canvas/global/sandbox/index.ts'), () => ({ registerSandbox() {} })],
@@ -429,27 +430,61 @@ test('slotCreate 立即生成未命名清单，重复事件和 runtime 注册复
   assert.equal(manifest(registry, 'b').type, 'app.prototype')
 })
 
-test('节点配置禁止创建未命名目录，已有清单仍正常关联', () => {
+test('源码根目录节点初始化及编辑文件，已有清单仍正常关联', t => {
+  const previousWindow = globalThis.window
+  globalThis.window = { _sandbox_: { config: { componentRuntime: { mode: 'lingstyle-skill' } } } }
+  t.after(() => { globalThis.window = previousWindow })
   let emit
-  const { registry, data } = setup(undefined, undefined, listener => { emit = listener })
+  const { registry, data, load } = setup(undefined, undefined, listener => { emit = listener })
   emit('slotCreate', { comId: 'a', type: 'skill.development' })
   emit('slotCreate', { comId: 'a', type: 'skill.development' })
-  assert.deepEqual(data.unassignedFiles, [{ fileName: 'src/SKILL.md', source: '' }])
+  const paths = [
+    'src/SKILL.md', 'src/ui/index.ts', 'src/ui/runtime.tsx',
+    'src/ui/runtime.module.less',
+  ]
+  assert.deepEqual(data.unassignedFiles.map(file => file.fileName), paths)
+  const skillContent = decodeURIComponent(data.unassignedFiles[0].source)
+  assert.match(skillContent, /^---\nname: example-node\ndescription: .+\n---/)
+  assert.match(decodeURIComponent(data.unassignedFiles[1].source), /type: 'example-node'/)
+  assert.match(decodeURIComponent(data.unassignedFiles[2].source), /export default comRef\(/)
+  const { CanvasSourceFiles } = load(resolve(projectRoot, 'canvas/global/sandbox/source-files.ts'))
+  const router = new CanvasSourceFiles()
+  router.updateFile({ fileName: 'src/pre.ts', content: 'before runtime' })
   const nodeData = { files: [], _errors: [] }
   registry.ensureComponentCanvas('a', 'skill.development', nodeData)
   registry.ensureComponentCanvas('a', 'skill.development', nodeData)
   assert.equal(registry.hasComponent('a'), true)
   assert.equal(registry.getActiveManifestPath('a'), undefined)
-  assert.deepEqual(nodeData.files, [])
-  assert.deepEqual(data.unassignedFiles, [{ fileName: 'src/SKILL.md', source: '' }])
+  assert.equal(registry.getSourceDirectory('a'), 'src/')
+  assert.equal(registry.isActiveFile('src/ui/index.ts'), true)
+  assert.equal(registry.getActiveComponentId('src-other/index.ts'), undefined)
+  assert.deepEqual(nodeData.files.map(file => file.fileName), [...paths, 'src/pre.ts'])
+  assert.deepEqual(data.unassignedFiles, [])
+  const writes = []
+  registry.setComponentContext('a', {
+    component: { params: { id: 'a', data: nodeData }, events: { emit() {} } },
+    getSourceFiles: () => nodeData.files,
+    updateFile(file) { writes.push(file) },
+  })
+  registry.takePendingRefresh('a')
+  router.updateFile({ fileName: 'src/ui/index.ts', content: 'updated' })
+  router.updateFile({ fileName: 'src/new.ts', content: 'new file' })
+  router.updateFile({ fileName: 'outside.ts', content: 'outside' })
+  assert.deepEqual(writes.map(file => file.fileName), ['src/ui/index.ts', 'src/new.ts'])
+  assert.equal(decodeURIComponent(nodeData.files.find(file => file.fileName === 'src/ui/index.ts').source), 'updated')
+  assert.deepEqual(data.unassignedFiles.map(file => file.fileName), ['outside.ts'])
   data.unassignedFiles.push({
     fileName: 'skill/canvas.yaml',
     source: encodeURIComponent('id: a\ntype: skill.development'),
   })
-  const ownData = { files: [], _errors: [] }
+  const ownData = { files: [...nodeData.files], _errors: [] }
   registry.ensureComponentCanvas('a', 'skill.development', ownData)
-  assert.deepEqual(ownData.files.map(file => file.fileName), ['skill/canvas.yaml'])
-  assert.deepEqual(data.unassignedFiles, [{ fileName: 'src/SKILL.md', source: '' }])
+  assert.deepEqual(ownData.files.map(file => file.fileName), [...paths, 'src/pre.ts', 'src/new.ts', 'skill/canvas.yaml'])
+  assert.deepEqual(data.unassignedFiles.map(file => file.fileName), ['outside.ts'])
+  registry.setLoadParams({ data, canvas: { slots: [{ comId: 'a' }] } })
+  registry.ensureComponentCanvas('a', 'skill.development', ownData)
+  assert.equal(registry.getActiveComponentId('src/ui/index.ts'), 'a')
+  assert.equal(decodeURIComponent(ownData.files.find(file => file.fileName === 'src/ui/index.ts').source), 'updated')
 })
 
 test('节点创建配置初始化项目文件，支持宿主事件、runtime 和清单创建', () => {

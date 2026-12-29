@@ -17,8 +17,8 @@ export default function BasicRuntime(props: any) {
   const Runtime = extensionNode?.runtime
   const components = useMemo(() => ({
     Markdown({ content, path }: { content: string; path?: string }) {
-      const manifest = path && canvasContext.getActiveManifestPath(props.id)
-      const fileName = manifest ? manifest.slice(0, -'canvas.yaml'.length) + path : undefined
+      const directory = path && canvasContext.getSourceDirectory(props.id)
+      const fileName = directory ? directory + path : undefined
       return <Markdown content={content} path={fileName} />
     },
   }), [props.id])
@@ -28,16 +28,18 @@ export default function BasicRuntime(props: any) {
       read(path: string) {
         const files = context.component?.params.data.files ?? props.data.files
         const manifest = files.find(file => isCanvasManifest(file.fileName))
-        if (!manifest) return undefined
-        const directory = manifest.fileName.slice(0, -'canvas.yaml'.length)
+        const directory = canvasContext.getSourceDirectory(props.id)
+          ?? manifest?.fileName.slice(0, -'canvas.yaml'.length)
+        if (!directory) return undefined
         const file = files.find(file => file.fileName === directory + path)
         return file ? decodeURIComponent(file.source) : undefined
       },
       write(path: string, content: string) {
         const files = context.component?.params.data.files ?? props.data.files
         const manifest = files.find(file => isCanvasManifest(file.fileName))
-        if (!manifest) throw new Error('当前节点目录尚未初始化。')
-        const directory = manifest.fileName.slice(0, -'canvas.yaml'.length)
+        const directory = canvasContext.getSourceDirectory(props.id)
+          ?? manifest?.fileName.slice(0, -'canvas.yaml'.length)
+        if (!directory) throw new Error('当前节点目录尚未初始化。')
         if (typeof path !== 'string' || !path || /^[a-zA-Z]:/.test(path) || /[\\\u0000]/.test(path)
           || path.split('/').some(part => !part || part === '.' || part === '..')) {
           throw new Error(`无效的节点文件路径：${path}`)

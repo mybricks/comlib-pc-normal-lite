@@ -39,6 +39,7 @@ export class CanvasContext {
   private readonly removingComponents = new Set<string>();
   // 节点自身清单确定已持久化的生效目录，写入清单可切换目录。
   private readonly activeManifests = new Map<string, string>();
+  private readonly sourceRoots = new Map<string, string>();
   private readonly writtenSelections = new Set<string>();
   private readonly sourceFilesListeners = new Set<() => void>();
   private sourceFilesNotificationPending = false;
@@ -281,15 +282,46 @@ export class CanvasContext {
     return [...this.activeManifests].filter(([id, path]) => previous.has(id) && previous.get(id) !== path).map(([id]) => id);
   }
 
+  /** 节点配置的源码根目录优先，普通画布从清单获取目录。 */
+  getSourceRoot(componentId: string): string | undefined {
+    return this.sourceRoots.get(componentId);
+  }
+
+  getSourceDirectory(componentId: string): string | undefined {
+    const root = this.getSourceRoot(componentId);
+    if (root) return root + '/';
+    return this.getActiveManifestPath(componentId)?.slice(0, -'canvas.yaml'.length);
+  }
+
+  private registerSourceRoot(componentId: string, canvasType: string): void {
+    const root = getExtensionNode(canvasType)?.sourceRoot;
+    if (root) this.sourceRoots.set(componentId, root.replace(/\/+$/, ''));
+    else this.sourceRoots.delete(componentId);
+  }
+
+  private getSourceRootOwner(path: string): string | undefined {
+    let owner: string | undefined;
+    let rootLength = 0;
+    for (const [id, root] of this.sourceRoots) {
+      if (root.length > rootLength && path.startsWith(root + '/') && this.hasComponent(id)) {
+        owner = id;
+        rootLength = root.length;
+      }
+    }
+    return owner;
+  }
+
   getActiveComponentId(path: string): string | undefined {
     if (!path.includes('/')) return;
+    const owner = this.getSourceRootOwner(path);
+    if (owner) return owner;
     const manifestPath = `${path.split('/')[0]}/canvas.yaml`;
     return [...this.activeManifests].find(([id, activePath]) => activePath === manifestPath && this.hasComponent(id))?.[0];
   }
 
   isActiveFile(path: string): boolean {
     const id = this.getActiveComponentId(path);
-    return !!id && !!this.getActiveManifestPath(id);
+    return !!id && !!this.getSourceDirectory(id);
   }
 
   getDuplicateManifestMessages(): string[] {
@@ -359,6 +391,7 @@ export class CanvasContext {
         this.pendingRefresh.delete(comId);
         this.directoryListeners.delete(comId);
         this.activeManifests.delete(comId);
+        this.sourceRoots.delete(comId);
         this.writtenSelections.delete(comId);
       } finally {
         this.removingComponents.delete(comId);
@@ -384,6 +417,7 @@ export class CanvasContext {
     for (const slot of params.canvas?.slots ?? []) this.initializedComponentIds.add(slot.comId);
     this.creationErrors.clear();
     this.activeManifests.clear();
+    this.sourceRoots.clear();
     this.writtenSelections.clear();
     this.selectManifests();
     params.listen?.((type, eventParams) => {
@@ -399,6 +433,7 @@ export class CanvasContext {
         if (!this.hasComponent(componentId)) this.pendingComponentIds.add(componentId);
         // 事件缺少节点类型时，等待 runtime 注册后再读取节点的初始化配置。
         if (typeof slot.type !== 'string' || !slot.type) return;
+        this.registerSourceRoot(componentId, slot.type);
         this.selectManifests();
         const customFilesCreated = this.createInitialFiles(componentId, slot.type);
         if (customFilesCreated) this.selectManifests();
@@ -457,6 +492,7 @@ export class CanvasContext {
         if (!this.nodeData.has(comId)) this.pendingComponentIds.add(comId);
         created.set(temporaryId, comId);
         createdTypes.set(comId, extension.type);
+        this.registerSourceRoot(comId, extension.type);
       } catch (error) {
         this.creationErrors.set(file.fileName, { source: file.source, message: String(error) });
       } finally {
@@ -581,7 +617,8 @@ export class CanvasContext {
     const activePath = this.activeManifests.get(componentId);
     const remaining = this.data.unassignedFiles.filter(file => {
       const belongs = this.getCanvasId(file.fileName) === componentId
-        || (activePath && file.fileName.startsWith(activePath.slice(0, -'canvas.yaml'.length)));
+        || (activePath && file.fileName.startsWith(activePath.slice(0, -'canvas.yaml'.length)))
+        || this.getActiveComponentId(file.fileName) === componentId;
       if (belongs) deletedPaths.add(file.fileName);
       return !belongs;
     });
@@ -593,6 +630,7 @@ export class CanvasContext {
     this.pendingRefresh.delete(componentId);
     this.directoryListeners.delete(componentId);
     this.activeManifests.delete(componentId);
+    this.sourceRoots.delete(componentId);
     this.writtenSelections.delete(componentId);
     if (existed || deletedPaths.size) this.sourceFilesListeners.forEach(listener => listener());
   }
@@ -653,6 +691,7 @@ export class CanvasContext {
     const dataChanged = this.nodeData.get(componentId) !== data;
     let sourceFilesChanged = dataChanged;
     this.nodeData.set(componentId, data);
+    this.registerSourceRoot(componentId, canvasType);
     const deletedContext = this.deletedComponentContexts.get(componentId);
     if (deletedContext) {
       this.deletedComponentContexts.delete(componentId);
@@ -709,11 +748,8 @@ export class CanvasContext {
       if (data.files.some(file => file.fileName === path)) return data.files;
     }
     if (!path.includes('/') || this.data.unassignedFiles.some(file => file.fileName === path)) return this.data.unassignedFiles;
-    const manifestPath = `${path.split('/')[0]}/canvas.yaml`;
-    for (const [id, data] of this.nodeData) {
-      if (this.activeManifests.get(id) === manifestPath) return data.files;
-    }
-    return this.data.unassignedFiles;
+    const id = this.getActiveComponentId(path);
+    return (id && this.nodeData.get(id)?.files) || this.data.unassignedFiles;
   }
 
   /** 按生效目录移动文件，未就绪的组件文件仍持久化在无归属列表。 */
@@ -730,7 +766,10 @@ export class CanvasContext {
     groups.set(this.data.unassignedFiles, []);
     for (const data of this.nodeData.values()) groups.set(data.files, []);
     for (const file of files) {
-      const target = (file.fileName.includes('/') ? owners.get(file.fileName.split('/')[0]) : undefined) ?? this.data.unassignedFiles;
+      const id = this.getSourceRootOwner(file.fileName);
+      const target = (id ? this.nodeData.get(id)?.files
+        : file.fileName.includes('/') ? owners.get(file.fileName.split('/')[0]) : undefined)
+        ?? this.data.unassignedFiles;
       const group = groups.get(target)!;
       if (!group.some(item => item.fileName === file.fileName)) group.push(file);
     }

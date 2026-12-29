@@ -74,3 +74,65 @@ test('目录切换通知重挂载运行时，固定入口随新目录更新且�
     }
   }
 })
+
+test('源码根目录节点运行时使用项目入口且保留原始相对配置', async () => {
+  const dom = new JSDOM('<div id="root"></div>')
+  const saved = new Map()
+  for (const [key, value] of Object.entries({
+    window: dom.window, document: dom.window.document, IS_REACT_ACT_ENVIRONMENT: true,
+  })) {
+    saved.set(key, Object.getOwnPropertyDescriptor(globalThis, key))
+    Object.defineProperty(globalThis, key, { configurable: true, writable: true, value })
+  }
+  const source = name => resolve(projectRoot, name)
+  const data = { files: [{ fileName: 'src/ui/index.ts', source: '' }] }
+  let runtimeProps, fileListener
+  const sdk = { files: {} }
+  const context = {
+    component: { events: { on(type, callback) {
+      if (type === 'fileChange') fileListener = callback
+      return () => { fileListener = undefined }
+    } } },
+    events: { on: () => () => {} },
+    updateFile() { assert.equal(this, context) },
+  }
+  const load = createSourceLoader(new Map([
+    [source('canvas/default-nodes/skill-development/ui/runtime.less'), () => ({ default: {} })],
+    [source('src/mix/runtime.tsx'), () => ({ default: () => null })],
+    [source('canvas/global/canvasContext/index.ts'), () => ({ default: {
+      getSourceRoot: () => 'src',
+      onDirectoryChange: () => () => {},
+    } })],
+    [source('src/mix/runtime.edit.view.tsx'), () => ({ default: props => {
+      runtimeProps = props
+      return React.createElement('span', null, props.runtimeProps.data.files.length)
+    } })],
+  ]))
+  const root = createRoot(document.getElementById('root'))
+  try {
+    const node = load(source('canvas/default-nodes/skill-development/ui/index.ts')).default
+    context.config = node.config()
+    await React.act(async () => root.render(React.createElement(node.runtime, {
+      runtimeProps: { id: 'skill', data }, context, sdk,
+    })))
+    assert.equal(context.config.getEntryFile(), 'ui')
+    assert.equal(runtimeProps.context.config.getEntryFile(), 'src/ui')
+    assert.equal(runtimeProps.context.config.getFrontendMode(), 'lingstyle-skill')
+    assert.equal(runtimeProps.context.config.getFrontendModeConfig().getSDK(), sdk)
+    assert.equal(runtimeProps.runtimeProps.data, data)
+    runtimeProps.context.updateFile({})
+    await React.act(async () => {
+      data.files.push({ fileName: 'src/ui/runtime.tsx', source: '' })
+      fileListener()
+    })
+    assert.equal(document.querySelector('span').textContent, '2')
+  } finally {
+    await React.act(async () => root.unmount())
+    assert.equal(fileListener, undefined)
+    dom.window.close()
+    for (const [key, descriptor] of saved) {
+      if (descriptor) Object.defineProperty(globalThis, key, descriptor)
+      else delete globalThis[key]
+    }
+  }
+})

@@ -14,9 +14,8 @@ export const buildCanvasDomChipInfo: DomChipInfoOverride = (element, data) => {
   if (data?.type === 'slot' && typeof data.comId === 'string') {
     const canvasId = data.comId;
     if (!canvasContext.hasComponent(canvasId)) return;
-    const manifestPath = canvasContext.getActiveManifestPath(canvasId);
     const title = canvasContext.getCanvasTitle(canvasId) ?? canvasId;
-    const directory = manifestPath?.slice(0, -'canvas.yaml'.length);
+    const directory = canvasContext.getSourceDirectory(canvasId);
     return `画布节点：${title}\n对应目录：${directory ?? '未关联目录'}`;
   }
 
@@ -26,11 +25,8 @@ export const buildCanvasDomChipInfo: DomChipInfoOverride = (element, data) => {
   if (!file) return;
   const sourceFile = canvasContext.getSourceFiles().find(item => item.fileName === file);
   if (!/\.md$/i.test(file) || !sourceFile) return;
-  const canvasId = canvasContext.getCanvasId(file);
-  const manifestPath = canvasId && canvasContext.getActiveManifestPath(canvasId);
-  const title = canvasId && manifestPath === `${file.split('/')[0]}/canvas.yaml`
-    ? canvasContext.getCanvasTitle(canvasId) ?? canvasId
-    : undefined;
+  const canvasId = canvasContext.getActiveComponentId(file);
+  const title = canvasId ? canvasContext.getCanvasTitle(canvasId) ?? canvasId : undefined;
   const source = decodeURIComponent(sourceFile.source);
   let anchor: Element | null = element;
   let range: MarkdownPosition | undefined;

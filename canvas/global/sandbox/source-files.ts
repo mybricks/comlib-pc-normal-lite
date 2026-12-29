@@ -139,7 +139,7 @@ export class CanvasSourceFiles {
     for (const fileSystem of context.getRuntimeFileSystems?.() ?? (context.fileSystem ? [context.fileSystem] : [])) {
       const manifest = files.find(file => file.fileName.endsWith('/canvas.yaml')
         && file.fileName.split('/').length === 2);
-      if (manifest) {
+      if (manifest && !canvasContext.getSourceRoot(canvasId)) {
         const directory = manifest.fileName.slice(0, -'canvas.yaml'.length);
         const entry = fileSystem.params.entryFile;
         // 当前文件系统在 React 重挂载前仍可能被状态检查读取。
@@ -147,7 +147,10 @@ export class CanvasSourceFiles {
         fileSystem.error = null;
       }
       for (const path of Object.keys(fileSystem.filesMap)) {
-        if (!names.has(path)) fileSystem.delete(path);
+        // 源码根目录节点由宿主生成虚拟入口，不能在批量刷新中删除。
+        if (!names.has(path) && !(canvasContext.getSourceRoot(canvasId) && path === fileSystem.params.entryFile)) {
+          fileSystem.delete(path);
+        }
       }
     }
     context.component.params.data._errors = [];

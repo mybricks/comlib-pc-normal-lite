@@ -25,9 +25,14 @@ function setup(path) {
   return { nodeData, registry, router: new CanvasSourceFiles(), data, content, deleted, created }
 }
 
-test('扩展节点添加菜单仅返回创建组件所需的字段', () => {
+test('扩展节点添加菜单按全局前端模式注入技能开发节点', t => {
+  const previousWindow = globalThis.window
+  const componentRuntime = { mode: 'lingstyle-skill' }
+  globalThis.window = { _sandbox_: { config: { componentRuntime } } }
+  t.after(() => { globalThis.window = previousWindow })
   const source = name => resolve(projectRoot, name)
   const load = createSourceLoader(new Map([
+    [source('src/utils/echarts-for-react.tsx'), () => ({ default: () => null })],
     [source('canvas/default-nodes/skill-development/ui/runtime.tsx'), () => ({ default: () => null })],
     [source('canvas/default-nodes/prototype/index.ts'), () => ({ default: { name: 'test', ui: {
       type: 'test', title: '测试节点', runtime: () => null,
@@ -40,11 +45,22 @@ test('扩展节点添加菜单仅返回创建组件所需的字段', () => {
   ])
   const { getExtensionNode, getExtensionSkills, registerExtensionSkills } = load(source('canvas/global/extension-nodes.ts'))
   assert.equal(typeof getExtensionNode('skill.development').runtime, 'function')
+  const config = getExtensionNode('skill.development').config(() => [{ fileName: 'existing/canvas.yaml' }])
+  assert.equal(config.getEntryFile(), 'ui')
+  assert.equal(config.getFrontendMode(), 'lingstyle-skill')
   assert.equal(getExtensionSkills().some(skill => skill.ui?.type === 'skill.development'), false)
+  componentRuntime.mode = 'prototype'
+  assert.deepEqual(getAddItems(), [{ type: 'test', comNS: 'basic', title: '测试节点' }])
+  componentRuntime.mode = 'lingstyle-skill'
   registerExtensionSkills([])
   assert.deepEqual(getAddItems(), [{ type: 'skill.development', comNS: 'basic', title: '做技能节点' }])
   assert.equal(typeof getExtensionNode('skill.development').runtime, 'function')
   assert.deepEqual(getExtensionSkills(), [])
+  componentRuntime.mode = 'default'
+  assert.deepEqual(getAddItems(), [])
+  assert.equal(getExtensionNode('skill.development'), undefined)
+  componentRuntime.mode = 'lingstyle-skill'
+  assert.deepEqual(getAddItems(), [{ type: 'skill.development', comNS: 'basic', title: '做技能节点' }])
 })
 
 test('宿主已有节点的清单先于组件注册被推送时不创建节点', () => {

@@ -14,6 +14,8 @@ export interface ExtensionNode {
   showInMultiCanvasesList?: boolean
   /** 是否自动创建默认的未命名画布目录，默认创建。 */
   createDefaultCanvas?: boolean
+  /** 无需清单即可关联的项目源码目录。 */
+  sourceRoot?: string
   /** 节点创建时初始化项目文件，fileName 为项目相对路径，content 为原始文本。 */
   createFiles?: (params: { comId: string }) => Array<{ fileName: string; content: string }>
 }
@@ -25,6 +27,8 @@ export interface ExtensionSkill extends CanvasSkill {
 }
 
 const defaultSkills: ExtensionSkill[] = [prototype]
+/** Lingstyle Skill 模式下额外提供的内置 UI 节点。 */
+const lingstyleSkillNodes: ExtensionNode[] = [skillDevelopment]
 let extensionSkills = defaultSkills
 
 export function registerExtensionSkills(skills: ExtensionSkill[] = defaultSkills, additionalSkills: ExtensionSkill[] = []) {
@@ -41,7 +45,10 @@ export function getExtensionNode(type: string) {
 
 export function getExtensionNodes() {
   const nodes = extensionSkills.flatMap(skill => skill.ui ? [skill.ui] : [])
-  // 技能开发节点始终可手动添加，仅注册 UI。
-  if (!nodes.some(node => node.type === skillDevelopment.type)) nodes.push(skillDevelopment)
-  return nodes
+  if (typeof window === 'undefined' || !window._sandbox_?.config) return nodes
+  // 全局 config 依赖浏览器环境，等宿主配置就绪后再读取。
+  const { default: config }: typeof import('../../src/mix/context/config') = require('../../src/mix/context/config')
+  if (config.getFrontendMode() !== 'lingstyle-skill') return nodes
+  const registeredTypes = new Set(nodes.map(node => node.type))
+  return [...nodes, ...lingstyleSkillNodes.filter(node => !registeredTypes.has(node.type))]
 }
