@@ -220,6 +220,16 @@ export class CanvasContext {
       if (type === 'slotDelete') {
         const comId = (eventParams as { comId?: unknown } | null)?.comId;
         if (typeof comId === 'string' && comId) this.deleteComponent(comId);
+      } else if (type === 'connectionCreate') {
+        const { from, to } = eventParams
+        const fromComId = from.comId
+        const toComId = to.comId
+        // 创建从 fromComId 到 toComId 的连接
+      } else if (type === 'connectionDelete') {
+        const { from, to } = eventParams
+        const fromComId = from.comId
+        const toComId = to.comId
+        // 删除从 fromComId 到 toComId 的连接
       }
     });
   }

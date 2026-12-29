@@ -14,7 +14,6 @@ const components = { Markdown }
 
 export default function BasicRuntime(props: any) {
   const context = getBasicContext(props)
-  console.log("runtime", context)
   const Runtime = getExtensionNode(props.env.slot.type)?.runtime
   const sdk = useMemo(() => ({
     components,
@@ -58,7 +57,7 @@ export default function BasicRuntime(props: any) {
         }
       },
     },
-    sendToAgent(params: { message: string; [key: string]: any }, options?: Record<string, any>) {
+    sendToAgent(params: { message: string; attachments?: Array<{ type: string; content?: string; url?: string }>; [key: string]: any }, options?: Record<string, any>) {
       const root = document.getElementById('_mybricks-geo-webview_')?.shadowRoot
       const createChip = (comId: string) => {
         const ele = root?.getElementById(comId)

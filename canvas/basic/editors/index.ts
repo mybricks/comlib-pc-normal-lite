@@ -4,7 +4,6 @@ import { createContextEditors } from '../../../src/mix/editors'
 export default function (props: any, actions: any) {
   const context = getBasicContext(props)
   const basicWebPageEditors = createContextEditors(context)(props, actions)
-  console.log('editors')
   return {
     '[data-docs-type="web-page"]': basicWebPageEditors,
     '[data-docs-type="markdown"]': {}

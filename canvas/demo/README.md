@@ -100,7 +100,14 @@ interface SDK {
     write(path: string, content: string): void
     watch(path: string, update: () => void): () => void
   }
-  sendToAgent(params: { message: string }): unknown
+  sendToAgent(params: {
+    message: string
+    attachments?: Array<{
+      type: string
+      content?: string
+      url?: string
+    }>
+  }): unknown
 }
 ```
 
@@ -108,7 +115,25 @@ interface SDK {
 - `files.read(path)` 读取当前节点目录下的相对路径文件。文件不存在返回 `undefined`，空文件返回空字符串。
 - `files.write(path, content)` 写入当前节点目录下的相对路径文件，支持创建文件和覆盖已有文件，节点目录未初始化时抛出异常。
 - `files.watch(path, update)` 订阅文件变化，订阅时立即执行回调。回调中通过 read 获取最新内容，组件卸载或 SDK 变化时取消订阅。
-- `sendToAgent(params)` 发起 Agent 任务，附带触发节点以及直接连入、连出的节点引用。
+- `sendToAgent(params)` 发起 Agent 任务，附带触发节点以及直接连入、连出的节点引用。可通过 `attachments` 传入一个或多个附件，省略该字段即可发送纯文本任务。
+  - `type` 为附件类型，例如 `'image'` 表示图片。具体类型由 Agent 宿主支持情况决定。
+  - `content` 可选，为附件内容，例如图片的 Data URL（例如 `data:image/png;base64,...`）。
+  - `url` 可选，为附件的访问地址。
+
+发送带图片附件的任务示例：
+
+```ts
+sdk.sendToAgent({
+  message: '请分析这张截图。',
+  attachments: [{
+    type: 'image',
+    content: canvas.toDataURL('image/png'),
+  }, {
+    type: 'image',
+    url: 'https://example.com/image.png',
+  }],
+})
+```
 
 ### 示例
 

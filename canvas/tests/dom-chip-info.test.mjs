@@ -101,7 +101,12 @@ test('sendToAgent 发送触发节点和目标节点的当前清单标题', async
     for (const chip of sent.meta.chips) assert.ok(sent.message.includes(`[[chip:${chip.id}]]`))
     assert.deepEqual(sent.meta.chips.map(chip => chip.data.comId), ['trigger', 'target'])
     files[1].source = encodeURIComponent('id: target-canvas\ntitle: 新目标标题')
-    sdk.sendToAgent({ message: '执行任务' })
+    const attachments = [
+      { type: 'image', content: 'data:image/png;base64,c2NyZWVuc2hvdA==' },
+      { type: 'image', url: 'https://example.com/image.png' },
+    ]
+    sdk.sendToAgent({ message: '执行任务', attachments })
+    assert.deepEqual(sent.attachments, attachments)
     assert.equal(sent.meta.chips[1].label, '新目标标题')
   } finally {
     globalThis.document = previousDocument

@@ -30,6 +30,16 @@ export interface LoadParams {
     nodeDelete: (params: {
       comId: string
     }) => void
+    /** 创建 节点fromComId 到 节点toComId 的连接 */
+    relationCreate: (params: {
+      fromComId: string;
+      toComId: string
+    }) => void
+    /** 删除 节点fromComId 到 节点toComId 的连接 */
+    relationDelete: (params: {
+      fromComId: string;
+      toComId: string
+    }) => void
   }
   lock: (...args: any) => any
   unlock: (...args: any) => any
