@@ -296,3 +296,16 @@ test('文件范围解析覆盖多行导入、循环依赖、样式及额外入�
   assert.deepEqual(runtimeDataModule.selectRuntimeFiles(files, 'node/preview', ['node/setup.ts']).map(file => file.fileName),
     files.slice(0, 7).map(file => file.fileName))
 })
+
+
+test('文件范围包含 Less 编译器解析出的无后缀和动态导入', () => {
+  const file = (fileName, source = '', lessDependencies) => ({ fileName, source: encodeURIComponent(source), lessDependencies })
+  const files = [
+    file('node/index.tsx', "import './index.less'"),
+    file('node/index.less', '@import "@{theme}";', ['themes/current', 'themes/current.less']),
+    file('themes/current.less', '@import "base";'),
+    file('themes/base.less'),
+    file('themes/unused.less'),
+  ]
+  assert.deepEqual(runtimeDataModule.selectRuntimeFiles(files, 'node/index.tsx').map(file => file.fileName), files.slice(0, 4).map(file => file.fileName))
+})

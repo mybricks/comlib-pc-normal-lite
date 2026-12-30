@@ -96,13 +96,40 @@ export function transformTsx(code, ctx: import('../../mix/availableLibraries/typ
   return { transformCode, jsDocMap }
 }
 
-export function transformLess(code, filename: string) {
+interface LessTransformOptions {
+  /** 读取项目内的原始 Less 源码，路径为规范化的项目相对路径。 */
+  resolveImport?: (filename: string) => string | undefined
+  onDependency?: (filename: string) => void
+}
+
+function normalizeLessPath(path: string): string {
+  const segments: string[] = []
+  for (const segment of path.split('/')) {
+    if (!segment || segment === '.') continue
+    if (segment === '..' && segments.length && segments[segments.length - 1] !== '..') segments.pop()
+    else segments.push(segment)
+  }
+  return segments.join('/')
+}
+
+function relativeLessPath(filename: string, target: string): string {
+  const from = filename.split('/').slice(0, -1)
+  const to = target.split('/')
+  while (from.length && to.length && from[0] === to[0]) {
+    from.shift()
+    to.shift()
+  }
+  return from.length ? '../'.repeat(from.length) + to.join('/') : './' + to.join('/')
+}
+
+export function transformLess(code, filename: string, options: LessTransformOptions = {}) {
   const prefix = getLessModulePrefix(filename)
   const useCssModule = filename.endsWith('.module.less')
   const cssModule: any = {
     cssContent: "",
     classMap: {},
-    imports: []
+    imports: [],
+    version: 2
   }
 
   if (!code || code.length === 0) {
@@ -113,21 +140,44 @@ export function transformLess(code, filename: string) {
     return factory({ filename })
   }) || []
 
+  let completed = false
+  let compileError: Error | undefined
   window.less.render(code, {
+    filename,
+    syncImport: true,
     javascriptEnabled: true,
     plugins: [
       {
         install: function (less, pluginManager) {
+          // All Less imports are resolved from project source, synchronously.
+          // Returning an error prevents fallback to the browser HTTP file manager.
+          class ProjectFileManager extends less.FileManager {
+            supports() { return true }
+            supportsSync() { return true }
+            loadFileSync(path, currentDirectory, importOptions) {
+              if (/^(?:[a-z][a-z0-9+.-]*:|\/)/i.test(path)) {
+                return { type: 'File', message: `不支持的 Less 导入路径: ${path}` }
+              }
+              const resolved = normalizeLessPath(currentDirectory + path)
+              const candidates = [resolved]
+              if (importOptions.ext && !/\.[^/]+$/.test(resolved)) {
+                candidates.push(resolved + importOptions.ext, resolved + '/index' + importOptions.ext)
+              }
+              for (const candidate of candidates) {
+                options.onDependency?.(candidate)
+                const contents = options.resolveImport?.(candidate)
+                if (contents !== undefined) {
+                  const relativePath = relativeLessPath(filename, candidate)
+                  if (!cssModule.imports.includes(relativePath)) cssModule.imports.push(relativePath)
+                  return { filename: candidate, contents }
+                }
+              }
+              return { type: 'File', message: `找不到 Less 导入文件: ${resolved}` }
+            }
+          }
+          pluginManager.addFileManager(new ProjectFileManager())
           pluginManager.addPreProcessor({
             process: function (src, _extra) {
-              const importRegex = /@import\s+(?:\([^)]*\)\s*)?['"]([^'"]+)['"]\s*;?/g
-              let im: RegExpExecArray | null
-              while ((im = importRegex.exec(src)) !== null) {
-                cssModule.imports.push(im[1])
-              }
-              // 移除所有 @import 语句，避免浏览器环境下尝试通过 HTTP 加载文件
-              src = src.replace(/@import\s+(?:(?:['"][^'"]*['"])|(?:\([^)]*\)\s*['"][^'"]*['"]))\s*;?/g, '')
-
               // Step 1: 保护所有不应被类名替换影响的内容（字符串、注释、url()），
               // 必须在 globalRanges 计算之前完成，确保偏移量基于同一字符串
               const placeholders: string[] = []
@@ -236,14 +286,16 @@ export function transformLess(code, filename: string) {
       ...externalLessPlugins,
     ],
   }, (error, result) => {
+    completed = true
     if (error) {
-      // console.error(error)
-      throw new Error(`Less 代码编译失败: ${error.message}`)
+      compileError = new Error(`Less 代码编译失败: ${error.message}`)
     } else {
       cssModule.cssContent = transformMediaQueriesToContainers(convertCssUnits(result?.css || ''))
     }
   })
 
+  if (!completed) throw new Error('Less 编译未同步完成')
+  if (compileError) throw compileError
   return cssModule;
 }
 

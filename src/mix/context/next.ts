@@ -370,6 +370,61 @@ export class Context {
     return container?.querySelectorAll('[data-desn-page]') ?? []
   }
 
+  /** Less 源码更新后，重新编译引用该文件的入口（包括间接引用）。 */
+  private compileLessFiles(changedFileName: string) {
+    const data = this.component!.params.data
+    const files = this.getSourceFiles()
+    const sources = new Map(files.map(file => [file.fileName, file.source]))
+    const updatedFiles: typeof files = []
+    const recordCompileError = (fileName: string, e: any) => {
+      data._errors.push({
+        file: fileName,
+        message: typeof e === 'string' ? e : (e?.message ?? e?.toString?.() ?? '未知错误'),
+        type: 'compile',
+      })
+    }
+
+    for (const file of files) {
+      if (!file.fileName.endsWith('.less') || typeof file.source !== 'string') continue
+      // 旧产物没有源码依赖记录，首次遇到 Less 更新时建立记录。
+      if (file.fileName !== changedFileName && Array.isArray(file.lessDependencies)
+        && !file.lessDependencies.includes(changedFileName)) continue
+
+      const dependencies = new Set<string>()
+      data._errors = data._errors.filter(err => err.file !== file.fileName)
+      try {
+        const content = decodeURIComponent(file.source || '')
+        const cssModule = transformLess(`.__mybricks_ai_module_id__ {${content}}`, file.fileName, {
+          resolveImport: filename => sources.has(filename) ? decodeURIComponent(sources.get(filename) || '') : undefined,
+          onDependency: filename => dependencies.add(filename),
+        })
+        file.compiled = encodeURIComponent(JSON.stringify(cssModule))
+        file.lessDependencies = [...dependencies]
+        updatedFiles.push(file)
+      } catch (e: any) {
+        // 保留最近成功的 CSS，同时记录本次尝试访问的路径，以便缺失依赖补齐后恢复。
+        file.lessDependencies = [...new Set([...(file.lessDependencies || []), ...dependencies])]
+        recordCompileError(file.fileName, e)
+      }
+    }
+
+    for (const file of updatedFiles) {
+      try {
+        for (const fileSystem of this.getRuntimeFileSystems(file.fileName)) {
+          if (file.fileName !== changedFileName) this.runtimeFileSystems.get(fileSystem)?.beforeFileChange?.()
+          fileSystem.update(file.fileName, {
+            ...file,
+            filename: file.fileName,
+            compiled: file.compiled,
+            jsDocMap: file.jsDocMap,
+          })
+        }
+      } catch (e) {
+        recordCompileError(file.fileName, e)
+      }
+    }
+  }
+
   /** 更新文件 */
   updateFile({ fileName, content, type, noUpdateFileSystem, updateSource }: any, options?: any) {
     // 现在只有 jsx、less、js 三种文件
@@ -402,6 +457,7 @@ export class Context {
         files.splice(deleteIndex, 1)
       }
       aiComParams.data._errors = aiComParams.data._errors.filter(err => err.file !== fileName);
+      if (suffix === 'less') this.compileLessFiles(fileName.replace(/^\//, ''))
 
       if ( ['jsx', 'tsx'].includes(suffix)) {
         this.notifyChanged(fileName, 'delete')
@@ -507,40 +563,8 @@ export class Context {
           }
           break;
         case 'less':
-          try {
-            const cssModule = transformLess(`.__mybricks_ai_module_id__ {${content}}`, fileName);
-            updateFileContent({
-              fileName,
-              files,
-              content: {
-                source: encodeURIComponent(content),
-                compiled: encodeURIComponent(JSON.stringify(cssModule))
-              }
-            });
-            aiComParams.data._errors = aiComParams.data._errors.filter(err => err.file !== fileName);
-
-            for (const fileSystem of this.getRuntimeFileSystems(fileName)) {
-              const file = files.find((f) => f.fileName === fileName);
-              fileSystem.update(fileName, {...file, filename: fileName })
-            }
-          } catch (e: any) {
-            // console.error("[@transformLess error]", e);
-            updateFileContent({
-              fileName,
-              files,
-              content: {
-                source: encodeURIComponent(content),
-              }
-            });
-            aiComParams.data._errors = [
-              ...aiComParams.data._errors.filter(err => err.file !== fileName),
-              {
-                file: fileName,
-                message: typeof e === 'string' ? e : (e?.message ?? e?.toString?.() ?? '未知错误'),
-                type: 'compile'
-              }
-            ];
-          }
+          updateFileContent({ fileName, files, content: { source: encodeURIComponent(content) } })
+          this.compileLessFiles(fileName.replace(/^\//, ''))
           break;
         case 'js':
         case 'ts':

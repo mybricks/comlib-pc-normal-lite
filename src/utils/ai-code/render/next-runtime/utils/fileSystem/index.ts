@@ -158,16 +158,18 @@ const sameClassMap = (previous: Record<string, string> = {}, next: Record<string
 const loadCssModule = (params: LoadCssParams) => {
   const { file, css, dependencies } = params;
   const compiled = decodeURIComponent(file.compiled)
-  let cssModule = { classMap: {}, cssContent: '', imports: [] as string[] };
+  let cssModule = { classMap: {}, cssContent: '', imports: [] as string[], version: 1 };
   try {
     cssModule = JSON.parse(compiled);
   } catch {
     // 编译失败时可能没有产物，具体诊断由编译阶段的 _errors 提供。
   }
-  const { classMap, cssContent } = composeLessImports(file.filename, {
-    classMap: cssModule.classMap || {},
-    cssContent: getCompiledCssContent(cssModule),
-  }, (cssModule.imports || []).map((path: string) => dependencies[path]))
+  // 源码级编译产物已包含导入样式，读取依赖以继续维护文件依赖关系。
+  const importedModules = (cssModule.imports || []).map((path: string) => dependencies[path])
+  const local = { classMap: cssModule.classMap || {}, cssContent: getCompiledCssContent(cssModule) }
+  const { classMap, cssContent } = cssModule.version === 2
+    ? local
+    : composeLessImports(file.filename, local, importedModules)
   const proxy = new Proxy({}, {
     get(_, key) {
       if (key === 'default') {

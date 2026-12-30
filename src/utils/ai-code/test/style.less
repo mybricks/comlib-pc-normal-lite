@@ -1,0 +1,44 @@
+@import "./index.less";
+
+.page { 
+  min-height: 100%;
+  background: @page-bg;
+  color: @text-main;
+  font-family: @font-family-base;
+}
+
+.card {
+  background: @card-bg;
+  border-radius: @radius-card;
+  box-shadow: @shadow-card;
+  padding: @space-base;
+}
+
+.title {
+  color: @text-main;
+  font-weight: 700;
+}
+
+.subtitle {
+  color: @text-sub;
+  font-size: 13px;
+}
+
+.primary-button {
+  background: @primary-color;
+  color: #fff;
+  border-radius: @radius-base;
+  border: none;
+  cursor: pointer;
+}
+
+.login-backdrop {
+  background: @primary-gradient;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.divider {
+  border-top: 1px solid @border-color;
+}

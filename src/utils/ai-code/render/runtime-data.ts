@@ -66,7 +66,9 @@ function getDependencies(file: RuntimeFile): string[] {
   const dependencies = new Set<string>()
   const imports = /(?:\bfrom\s+|\bimport\s+|\b(?:require|import)\s*\(\s*|@import\s*(?:\([^)]*\)\s*)?)["']([^"']+)["']/g
   for (const match of source.matchAll(imports)) {
-    if (match[1].startsWith('.')) dependencies.add(match[1])
+    if (match[1].startsWith('.') || (file.fileName.endsWith('.less') && !/^(?:[a-z][a-z0-9+.-]*:|\/)/i.test(match[1]))) {
+      dependencies.add(match[1])
+    }
   }
   return Array.from(dependencies)
 }
@@ -75,17 +77,24 @@ function getDependencies(file: RuntimeFile): string[] {
 export function selectRuntimeFiles(files: RuntimeFile[], entryFile: string, fileNames: readonly string[] = []) {
   const fileMap = new Map(files.map(file => [file.fileName, file]))
   const selected = new Set<string>()
-  const visit = (path: string) => {
+  const visit = (path: string, lessImport = false) => {
     const normalized = path.replace(/^\.\//, '').replace(/^\//, '')
-    const resolved = [normalized, ...extensions.flatMap(ext => [normalized + ext, normalized + '/index' + ext])]
+    const candidates = lessImport ? ['.less'] : extensions
+    const resolved = [normalized, ...candidates.flatMap(ext => [normalized + ext, normalized + '/index' + ext])]
       .find(candidate => fileMap.has(candidate))
     if (!resolved || selected.has(resolved)) return
     selected.add(resolved)
-    for (const specifier of getDependencies(fileMap.get(resolved)!)) {
-      visit(resolveRelativePath(resolved, specifier))
+    const file = fileMap.get(resolved)!
+    if (resolved.endsWith('.less') && Array.isArray(file.lessDependencies)) {
+      // 编译器记录真实的源码依赖，包含无后缀和变量插值的导入。
+      file.lessDependencies.forEach(path => visit(path, true))
+    } else {
+      for (const specifier of getDependencies(file)) {
+        visit(resolveRelativePath(resolved, specifier), resolved.endsWith('.less'))
+      }
     }
   }
   visit(entryFile)
-  fileNames.forEach(visit)
+  fileNames.forEach(path => visit(path))
   return files.filter(file => selected.has(file.fileName))
 }
