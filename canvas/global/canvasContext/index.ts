@@ -4,7 +4,7 @@ import { isCanvasManifest } from '../source-path';
 import type { Context } from '../../../src/mix/context/next';
 import type { CanvasData, LoadParams } from '../../extensions/load';
 
-import { BASIC_COM_NS, getExtensionNode } from '../extension-nodes';
+import { BASIC_COM_NS, getExtensionNode, getExtensionNodes } from '../extension-nodes';
 
 type ConnectionDirection = 'inputs' | 'outputs';
 type ConnectionSnapshot = Map<string, Record<ConnectionDirection, CanvasConnection[]>>;
@@ -236,6 +236,16 @@ export class CanvasContext {
     return () => { this.sourceFilesListeners.delete(listener); };
   }
 
+  /** 测试目录由项目文件路由持久化，需要独立通知其订阅者。 */
+  notifyTestFilesChange(paths: Iterable<string>): void {
+    for (const path of paths) {
+      if (path.includes('/') && this.isTestManifest(`${path.split('/')[0]}/canvas.yaml`)) {
+        this.scheduleSourceFilesChange();
+        return;
+      }
+    }
+  }
+
   private scheduleSourceFilesChange(): void {
     if (this.sourceFilesNotificationPending || !this.sourceFilesListeners.size) return;
     this.sourceFilesNotificationPending = true;
@@ -316,6 +326,7 @@ export class CanvasContext {
     const owner = this.getSourceRootOwner(path);
     if (owner) return owner;
     const manifestPath = `${path.split('/')[0]}/canvas.yaml`;
+    if (this.isTestManifest(manifestPath)) return;
     return [...this.activeManifests].find(([id, activePath]) => activePath === manifestPath && this.hasComponent(id))?.[0];
   }
 
@@ -470,6 +481,7 @@ export class CanvasContext {
       const file = byPath.get(path);
       if (!file) continue;
       this.creationErrors.delete(file.fileName);
+      if (this.isTestManifest(file.fileName)) continue;
       if (diagnostics.some(error => error.file === file.fileName)
         || this.creatingManifests.has(file.fileName)) continue;
       const id = this.getCanvasId(file.fileName);
@@ -550,6 +562,11 @@ export class CanvasContext {
   /** 聚合已经注册的节点文件和暂未归属组件的文件。 */
   getSourceFiles(): ReturnType<Context['getSourceFiles']> {
     return [...this.nodeData.values()].flatMap(data => data.files).concat(this.data.unassignedFiles);
+  }
+
+  /** 测试清单参与节点关系，目录文件独立持久化。 */
+  private isTestManifest(path: string): boolean {
+    return getExtensionNodes().some(node => node.testRoot && path === `${node.testRoot}/canvas.yaml`);
   }
 
   /** 清单解析失败不影响文件持久化。 */
@@ -760,7 +777,7 @@ export class CanvasContext {
       const path = this.activeManifests.get(id);
       // 无效清单仍保持原组件目录，允许用户修复。
       const manifest = path ?? data.files.find(file => isCanvasManifest(file.fileName) && !this.getCanvasId(file.fileName))?.fileName;
-      if (manifest) owners.set(manifest.split('/')[0], data.files);
+      if (manifest && !this.isTestManifest(manifest)) owners.set(manifest.split('/')[0], data.files);
     }
     const groups = new Map<CanvasData['unassignedFiles'], CanvasData['unassignedFiles']>();
     groups.set(this.data.unassignedFiles, []);

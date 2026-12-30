@@ -1,4 +1,7 @@
+import YAML from 'yaml'
 import runtime from './runtime'
+
+const testRoot = 'skill-development-test'
 
 export default {
   title: '新技能节点',
@@ -7,7 +10,8 @@ export default {
   showInMultiCanvasesList: false,
   createDefaultCanvas: false,
   sourceRoot: 'src',
-  createFiles: () => [
+  testRoot,
+  createFiles: ({ comId }: { comId: string }) => [
     {
       fileName: 'src/SKILL.md',
       content: `---
@@ -53,6 +57,10 @@ export default comRef(function ExampleNode() {
   height: 100%;
 }
 `,
+    },
+    {
+      fileName: `${testRoot}/canvas.yaml`,
+      content: YAML.stringify({ id: comId, title: '技能测试', type: 'skill.development' }),
     },
   ],
   runtime,

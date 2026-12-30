@@ -84,7 +84,10 @@ export class CanvasSourceFiles {
           for (const file of this.refreshCanvas(id, options)) names.add(file.fileName);
         } catch (error) { errors.push({ file: id, message: String(error), type: 'compile' }); }
       }
-    } finally { this.notifyEdited(); }
+    } finally {
+      canvasContext.notifyTestFilesChange(names);
+      this.notifyEdited();
+    }
     return { errors, names };
   }
 

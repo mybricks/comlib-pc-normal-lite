@@ -15,17 +15,22 @@ export default function BasicRuntime(props: any) {
   const context = getBasicContext(props)
   const extensionNode = getExtensionNode(props.env.slot.type)
   const Runtime = extensionNode?.runtime
+  const testDirectory = extensionNode?.testRoot && `${extensionNode.testRoot}/`
   const components = useMemo(() => ({
     Markdown({ content, path }: { content: string; path?: string }) {
-      const directory = path && canvasContext.getSourceDirectory(props.id)
+      const directory = path && (testDirectory ?? canvasContext.getSourceDirectory(props.id))
       const fileName = directory ? directory + path : undefined
       return <Markdown content={content} path={fileName} />
     },
-  }), [props.id])
+  }), [props.id, testDirectory])
   const sdk = useMemo(() => ({
     components,
     files: {
       read(path: string) {
+        if (testDirectory) {
+          const file = canvasContext.getSourceFiles().find(item => item.fileName === testDirectory + path)
+          return file ? decodeURIComponent(file.source) : undefined
+        }
         const files = context.component?.params.data.files ?? props.data.files
         const manifest = files.find(file => isCanvasManifest(file.fileName))
         const directory = canvasContext.getSourceDirectory(props.id)
@@ -37,7 +42,7 @@ export default function BasicRuntime(props: any) {
       write(path: string, content: string) {
         const files = context.component?.params.data.files ?? props.data.files
         const manifest = files.find(file => isCanvasManifest(file.fileName))
-        const directory = canvasContext.getSourceDirectory(props.id)
+        const directory = testDirectory ?? canvasContext.getSourceDirectory(props.id)
           ?? manifest?.fileName.slice(0, -'canvas.yaml'.length)
         if (!directory) throw new Error('当前节点目录尚未初始化。')
         if (typeof path !== 'string' || !path || /^[a-zA-Z]:/.test(path) || /[\\\u0000]/.test(path)
@@ -45,11 +50,24 @@ export default function BasicRuntime(props: any) {
           throw new Error(`无效的节点文件路径：${path}`)
         }
         const fileName = directory + path
-        if (!context.component || isCanvasManifest(fileName)) {
+        if (testDirectory || !context.component || isCanvasManifest(fileName)) {
           getCanvasSandboxContext().updateFile({ fileName, content })
         } else context.updateFile({ fileName, content })
       },
-      watch(_path: string, update: () => void) {
+      watch(path: string, update: () => void) {
+        if (testDirectory) {
+          const fileName = testDirectory + path
+          const readSource = () => canvasContext.getSourceFiles().find(file => file.fileName === fileName)?.source
+          let source = readSource()
+          const cancel = canvasContext.onSourceFilesChange(() => {
+            const next = readSource()
+            if (source === next) return
+            source = next
+            update()
+          })
+          update()
+          return cancel
+        }
         let cancelFileChange: (() => void) | undefined
         const subscribe = () => {
           cancelFileChange?.()
@@ -104,7 +122,7 @@ export default function BasicRuntime(props: any) {
       }, options)
     },
     ...(context.config ?? config).getSdk(),
-  }), [components, context, props.id, props.data])
+  }), [components, context, props.id, props.data, testDirectory])
 
   return (
     <div className={styles.container}>

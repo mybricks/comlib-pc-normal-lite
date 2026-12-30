@@ -151,6 +151,7 @@ test('sendToAgent 发送触发节点和目标节点的当前清单标题', async
     [source('canvas/components/markdown/index.tsx'), () => ({ default: Markdown })],
     [source('canvas/global/extension-nodes.ts'), () => ({
       getExtensionNode: () => ({ runtime: props => { sdk = props.sdk; return null } }),
+      getExtensionNodes: () => [],
     })],
     [source('src/mix/global-context.ts'), () => ({ default: {
       sendToAgent: params => { sent = params },
@@ -218,4 +219,54 @@ test('sendToAgent 发送触发节点和目标节点的当前清单标题', async
     globalThis.document = previousDocument
     dom.window.close()
   }
+})
+
+test('技能开发预览 SDK 从测试目录读写并监听文件', async () => {
+  const { default: React } = await import('react')
+  const { renderToStaticMarkup } = await import('react-dom/server')
+  const source = name => resolve(projectRoot, name)
+  let sdk, router
+  const extension = {
+    type: 'skill.development',
+    sourceRoot: 'src',
+    testRoot: 'skill-development-test',
+    createDefaultCanvas: false,
+    runtime: props => { sdk = props.sdk; return null },
+  }
+  const load = createSourceLoader(new Map([
+    [source('canvas/global/sandbox/index.ts'), () => ({ getCanvasSandboxContext: () => router })],
+    [source('canvas/basic/context.ts'), () => ({ getBasicContext: () => ({ config: { getSdk: () => ({}) } }) })],
+    [source('canvas/basic/runtime/index.less'), () => ({ default: {} })],
+    [source('canvas/components/markdown/index.tsx'), () => ({ default: props => React.createElement('div', { 'data-canvas-markdown-file': props.path }, props.content) })],
+    [source('canvas/global/extension-nodes.ts'), () => ({ getExtensionNode: () => extension, getExtensionNodes: () => [extension] })],
+    [source('src/mix/global-context.ts'), () => ({ default: {} })],
+    [source('src/mix/context/config.ts'), () => ({ default: { getSdk: () => ({}) } })],
+  ]))
+  const registry = load(source('canvas/global/canvasContext/index.ts')).default
+  const { CanvasSourceFiles } = load(source('canvas/global/sandbox/source-files.ts'))
+  router = new CanvasSourceFiles()
+  const data = { files: [{ fileName: 'src/report.md', source: encodeURIComponent('源码') }], _errors: [] }
+  registry.setComponentDataSource({ unassignedFiles: [
+    { fileName: 'skill-development-test/canvas.yaml', source: encodeURIComponent('id: development\ntype: skill.development') },
+    { fileName: 'skill-development-test/report.md', source: encodeURIComponent('测试') },
+  ] })
+  registry.ensureComponentCanvas('development', 'skill.development', data)
+  const Runtime = load(source('canvas/basic/runtime/index.tsx')).default
+  renderToStaticMarkup(React.createElement(Runtime, { id: 'development', data, env: { slot: { type: 'skill.development' } } }))
+  assert.equal(sdk.files.read('report.md'), '测试')
+  const changes = []
+  const cancel = sdk.files.watch('report.md', () => changes.push(sdk.files.read('report.md')))
+  sdk.files.write('report.md', 'SDK 写入')
+  await Promise.resolve()
+  assert.equal(sdk.files.read('report.md'), 'SDK 写入')
+  assert.equal(decodeURIComponent(data.files[0].source), '源码')
+  router.updateFile({ fileName: 'skill-development-test/report.md', content: 'Agent 写入' })
+  await Promise.resolve()
+  assert.deepEqual(changes, ['测试', 'SDK 写入', 'Agent 写入'])
+  cancel()
+  router.updateFile({ fileName: 'skill-development-test/report.md', type: 'delete' })
+  await Promise.resolve()
+  assert.equal(sdk.files.read('report.md'), undefined)
+  assert.equal(changes.length, 3)
+  assert.match(renderToStaticMarkup(React.createElement(sdk.components.Markdown, { content: '报告', path: 'report.md' })), /skill-development-test\/report.md/)
 })

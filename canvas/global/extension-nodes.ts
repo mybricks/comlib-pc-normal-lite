@@ -16,6 +16,8 @@ export interface ExtensionNode {
   createDefaultCanvas?: boolean
   /** 无需清单即可关联的项目源码目录。 */
   sourceRoot?: string
+  /** 测试目录的清单绑定已有节点，目录文件独立持久化。 */
+  testRoot?: string
   /** 节点创建时初始化项目文件，fileName 为项目相对路径，content 为原始文本。 */
   createFiles?: (params: { comId: string }) => Array<{ fileName: string; content: string }>
 }
