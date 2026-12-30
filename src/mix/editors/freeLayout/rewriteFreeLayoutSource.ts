@@ -252,6 +252,25 @@ function pixelOffset(value: string) {
   if (Number.isFinite(offset) && (match[2] || offset === 0)) return offset
 }
 
+function readPureTranslation(transform: string, rendered: string) {
+  const matrix = /^matrix\(([^)]+)\)$/.exec(rendered)?.[1].split(',').map(Number)
+  if (!matrix || matrix.length !== 6 || matrix.slice(0, 4).join() !== '1,0,0,1') return
+  let x = 0
+  let y = 0
+  let rest = transform.trim()
+  while (rest) {
+    const part = readLeadingTranslation(rest)
+    if (!part) return
+    const dx = pixelOffset(part.x)
+    const dy = pixelOffset(part.y)
+    if (dx === undefined || dy === undefined) return
+    x += dx
+    y += dy
+    rest = part.remainder
+  }
+  if (Math.abs(matrix[4] - x) < 0.01 && Math.abs(matrix[5] - y) < 0.01) return { x, y }
+}
+
 function mergeTranslation(x: number, y: number, transform = '') {
   let remainder = transform.trim()
   if (remainder.toLowerCase() === 'none') remainder = ''
@@ -384,9 +403,43 @@ function positionEdits(
         literal(property.value),
       ]),
     )
+    const style = position.style
+    const hasCellTransform = style?.tableCell && !!position.transform && position.transform !== 'none'
+    const transform = inline.get('transform')
+    if (
+      !preserveAnchor &&
+      hasCellTransform &&
+      t.isObjectExpression(original) &&
+      typeof transform === 'string' &&
+      /^(static|relative)$/.test(style.position) &&
+      !/\/\*|\/\//.test(source.slice(original.start!, original.end!))
+    ) {
+      const translation = readPureTranslation(transform, position.transform)
+      if (translation && style.canOmitTableCellTransform?.()) {
+        const plan = planFreeLayoutOffsets(inline, style, x + translation.x, y + translation.y)
+        if (
+          !plan.x && !plan.y &&
+          (style.position === 'relative' || plan.changes.get('position') === 'relative')
+        ) {
+          const declarations = [...properties].flatMap(([key, property]) => {
+            if (key === 'transform') return []
+            const value = plan.changes.get(key)
+            if (value === undefined) return [source.slice(property.start!, property.end!)]
+            plan.changes.delete(key)
+            return [`${source.slice(property.start!, property.value.start!)}${JSON.stringify(value)}`]
+          })
+          plan.changes.forEach((value, key) => declarations.push(`${key}: ${JSON.stringify(value)}`))
+          return [{
+            start: original.start!,
+            end: original.end!,
+            text: `{ ${declarations.join(', ')} }`,
+          }]
+        }
+      }
+    }
     const plan = planFreeLayoutOffsets(
       inline,
-      position.style,
+      hasCellTransform ? { ...style, tableCell: false } : style,
       x,
       y,
       preserveAnchor,

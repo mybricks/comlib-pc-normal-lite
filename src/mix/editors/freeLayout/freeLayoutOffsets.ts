@@ -19,11 +19,13 @@ export type FreeLayoutStyle = {
   blockInFlow: boolean
   blockFlowParent?: Element
   hasOrderDependentBlockLayout?: () => boolean
+  tableCell?: boolean
   values: Partial<Record<OffsetProperty, string>>
   canUseRelativePosition?: () => boolean
   canUseTransform?: () => boolean
   canOmitRelativeInsets?: () => boolean
   canOmitRelativePosition?: () => boolean
+  canOmitTableCellTransform?: () => boolean
 }
 
 const structuralPseudo =
@@ -149,6 +151,10 @@ export function readFreeLayoutStyle(
     style.position === 'relative' &&
     !element.getAnimations?.().length &&
     !hasLayoutRule(element, /^(?:all|position|left|right|top|bottom|inset(?:-.+)?)$/)
+  const tableCell =
+    /^(td|th)$/.test(element.localName) &&
+    style.display === 'table-cell' &&
+    parentDisplay === 'table-row'
   const blockFlowParent =
     parent &&
     parent === element.parentElement &&
@@ -171,6 +177,7 @@ export function readFreeLayoutStyle(
         /^(?:all|display|position|float|clear|(?:min-|max-)?(?:height|width|block-size|inline-size)|(?:margin|padding|border|font)(?:-.+)?|line-height)$/,
         true,
       )),
+    tableCell,
     values,
     canUseRelativePosition: () =>
       element.isConnected && !!view && !hasExternalAbsolute(),
@@ -178,6 +185,12 @@ export function readFreeLayoutStyle(
     canOmitRelativePosition: () =>
       // relative 本身也可能提供层叠顺序或给后代建立定位基准。
       style.zIndex === 'auto' && element.childElementCount === 0,
+    canOmitTableCellTransform: () =>
+      tableCell &&
+      !element.childElementCount &&
+      !element.getAnimations?.().length &&
+      [style.translate, style.rotate, style.scale].every(value => !value || value === 'none') &&
+      !hasLayoutRule(element, /^(?:all|transform)$/),
     canUseTransform: () =>
       element.isConnected &&
       !!view &&
@@ -322,7 +335,7 @@ export function planFreeLayoutOffsets(
   )
   const useRelativePosition =
     !preserveAnchor &&
-    (flexOrGrid || style?.blockInFlow) &&
+    (flexOrGrid || style?.blockInFlow || style?.tableCell) &&
     position === 'static' &&
     !hasLogicalInsets &&
     (!inline.has('position') || inline.get('position') === 'static') &&

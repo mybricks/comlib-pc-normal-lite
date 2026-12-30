@@ -81,7 +81,7 @@ function sourceReference(
   return className ? `${name}（\`.${className}\`）` : name
 }
 
-function describeInstance(node: CapturedElement, matching: CapturedElement[]) {
+function describeInstance(node: CapturedElement, matching: Element[]) {
   const key = brief(
     node.element.getAttribute('data-row-key') ??
       node.element.getAttribute('data-key') ??
@@ -95,12 +95,12 @@ function describeInstance(node: CapturedElement, matching: CapturedElement[]) {
     return `按${identifier}定位，只调整这一项对应的数据顺序或布局。`
   }
   const text = brief(node.element.textContent)
-  const ordinal = matching.indexOf(node) + 1
+  const ordinal = matching.indexOf(node.element) + 1
   const reference =
     text && elementLabel(node.element, node.box) !== `「${text.slice(0, 36)}」`
       ? `（文本「${text.slice(0, 36)}」）`
       : ''
-  return `这是同源渲染的第 ${ordinal} 个可见实例${reference}，请识别对应的数据项，只调整这一项。`
+  return `这是同源渲染的${ordinal ? `第 ${ordinal} 个已渲染实例` : '一个实例'}${reference}，请识别对应的调用或数据项，只调整这一项。`
 }
 
 type Axis = 'x' | 'y'
@@ -213,6 +213,27 @@ export function prepareFreeLayoutPrompts(
     matching.push(node)
     instances.set(key, matching)
   })
+
+  const sourceInstances = new Map<string, Element[]>()
+  if (nodes.some(hasFreeLayoutMovement)) {
+    // 选区只转换当前卡片；还要检查原画布，避免把共享 JSX 误判为可直接写回。
+    const sourceRoots = new Set(nodes.map(node => node.element.getRootNode()))
+    for (const root of sourceRoots) {
+      if (!('querySelectorAll' in root)) continue
+      for (const element of (root as Document | ShadowRoot).querySelectorAll('[data-loc]')) {
+        if (element.closest('[data-ui-design-content]')) continue
+        const location = readFreeLayoutLocation(element)
+        if (!location) continue
+        const key = sourceKey(location)
+        if (!instances.has(key)) continue
+        const matching = sourceInstances.get(key) ?? []
+        // 三方组件可能把同一个 data-loc 转发给内部元素，仅计独立实例。
+        if (matching.some(ancestor => ancestor.contains(element))) continue
+        matching.push(element)
+        sourceInstances.set(key, matching)
+      }
+    }
+  }
 
   const sources = new Map(files.map(file => [file.path, file.content]))
   const jsxRanges = new Map<string, Set<string>>()
@@ -361,10 +382,13 @@ export function prepareFreeLayoutPrompts(
   }
 
   const changes = nodes.flatMap(node => {
-    const matching = node.location
-      ? instances.get(sourceKey(node.location))
-      : undefined
-    const dynamic = !!matching && matching.length > 1
+    const key = node.location && sourceKey(node.location)
+    const captured = key ? (instances.get(key) ?? []) : []
+    const rendered = key ? (sourceInstances.get(key) ?? []) : []
+    const matching = rendered.length >= captured.length
+      ? rendered
+      : captured.map(({ element }) => element)
+    const dynamic = matching.length > 1
     // 所有共享源码的实例都不能参与本地补偿或兄弟节点重排。
     if (dynamic) deferred.add(node.box)
     if (protectedBoxes?.has(node.box)) return []
@@ -457,7 +481,11 @@ export function prepareFreeLayoutPrompts(
       ? `放在${sourceReference(anchor.element, anchor.box, anchor.location, currentFile)}${drop.placement === 'before' ? '前' : '后'}。`
       : target && describePlacement(finalBox, nearby, inCanvas, layout)
     const point = target ? measure(node.box, target) : finalBox
-    const coordinates = `参考落点相对${target ? '目标父级' : '画布'}左上角为 x=${roundFreeLayoutOffset(point.x)}px、y=${roundFreeLayoutOffset(point.y)}px。`
+    const xy = `x=${roundFreeLayoutOffset(point.x)}px、y=${roundFreeLayoutOffset(point.y)}px`
+    const coordinates =
+      dynamic && !reparent && target
+        ? `最终渲染时，该元素边框盒的左上角相对原父级边框盒左上角必须为 ${xy}。前后关系和坐标都要满足；若换序后的自然位置与落点不符，只对当前实例补齐剩余偏移，不要直接把坐标当作 CSS 的 left/top。`
+        : `参考落点相对${target ? '目标父级' : '画布'}左上角为 ${xy}。`
     const unresolved =
       !target &&
       (stillInCanvas
@@ -483,6 +511,9 @@ export function prepareFreeLayoutPrompts(
       ? '保留被移动元素的原有行为（包括表单关联）。若移动后源码中的原直接父级变空，仅在确认它不承担布局占位、语义或交互且没有其他引用时删除；不确定则保留。'
       : ''
     const instance = dynamic && describeInstance(node, matching)
+    const scope = dynamic && !reparent
+      ? '只在目标实例的调用处或对应数据项启用改动，不得修改对所有实例生效的共享位置、样式规则或默认值。可新增未传入时完全保持原行为的可选参数；如果无法唯一确定调用处，不要修改共享节点。'
+      : ''
     return [
       {
         file: currentFile,
@@ -493,6 +524,7 @@ export function prepareFreeLayoutPrompts(
           coordinates,
           context,
           instance,
+          scope,
           behavior,
           cleanup,
         ]

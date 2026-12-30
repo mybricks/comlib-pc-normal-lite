@@ -961,6 +961,65 @@ export function renderUIDesignPage(
     )
   }
 
+  function createFieldsetSurface(source: HTMLElement, cs: CSSStyleDeclaration) {
+    if (source.tagName !== 'FIELDSET') return
+    for (const child of source.children) {
+      if (child.tagName !== 'LEGEND') continue
+      const legendStyle = getComputedStyle(child)
+      if (
+        legendStyle.display === 'none' ||
+        legendStyle.display === 'contents' ||
+        legendStyle.position === 'absolute' ||
+        legendStyle.position === 'fixed' ||
+        legendStyle.float !== 'none'
+      )
+        continue
+
+      // fieldset 的块首边框由浏览器按首个在流内的 legend 绘制：
+      // 不但有缺口，边框本身也不在 fieldset 外框的顶边。
+      // 原生壳只绘制边框；独立的编辑层仍按原坐标绘制实际标题和控件。
+      const surface = doc.createElement('fieldset')
+      const spacer = doc.createElement('legend')
+      surface.style.cssText = 'all:initial;display:block'
+      surface.setAttribute('aria-hidden', 'true')
+      spacer.style.cssText = 'all:initial;display:block;visibility:hidden'
+      copyStyle(surface, cs, ['direction', 'writing-mode', 'text-align'])
+      copyStyle(spacer, legendStyle, [
+        'width',
+        'height',
+        'box-sizing',
+        'padding',
+        'margin',
+        'border-top',
+        'border-right',
+        'border-bottom',
+        'border-left',
+        'direction',
+        'writing-mode',
+        'text-align',
+      ])
+      // CSSOM 会把 legend 的 auto margin 序列化为 0px，但它仍参与原生对齐。
+      const margins = child.computedStyleMap?.()
+      for (const side of ['left', 'right', 'top', 'bottom']) {
+        const prop = `margin-${side}`
+        if (margins?.get(prop)?.toString() === 'auto')
+          spacer.style.setProperty(prop, 'auto')
+      }
+      if (legendStyle.position === 'relative')
+        copyStyle(spacer, legendStyle, [
+          'position',
+          'top',
+          'right',
+          'bottom',
+          'left',
+        ])
+      const align = child.getAttribute('align')
+      if (align) spacer.setAttribute('align', align)
+      surface.appendChild(spacer)
+      return surface
+    }
+  }
+
   function styleBox(
     box: HTMLElement,
     source: HTMLElement,
@@ -997,7 +1056,9 @@ export function renderUIDesignPage(
       matrix?.is2D &&
       (matrix.a !== 1 || matrix.d !== 1 || matrix.b !== 0 || matrix.c !== 0)
     const surface =
-      media || (hasBorder || transformed ? doc.createElement('div') : box)
+      media ||
+      (hasBorder && createFieldsetSurface(source, cs)) ||
+      (hasBorder || transformed ? doc.createElement('div') : box)
     const nativeIndicator =
       (media?.localName === 'progress' || media?.localName === 'meter') &&
       cs.appearance !== 'none' &&
