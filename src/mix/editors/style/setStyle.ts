@@ -8,8 +8,10 @@ export default function ({ context }: StyleContextProps) {
       (_ctx, params) => params.ele,
       (_ctx, params) => {
         if (params.style) {
+          const freeLayout = params.ele?.closest?.('[data-ui-design-content]')
           return Object.entries(params.style).reduce((pre, [key, value]: any) => {
-            pre[key] = key.startsWith('margin') ? value : Math.max(value, 0)
+            const signed = key.startsWith('margin') || (freeLayout && /^(top|right|bottom|left)$/.test(key))
+            pre[key] = signed ? value : Math.max(value, 0)
             return pre;
           }, {})
         }
