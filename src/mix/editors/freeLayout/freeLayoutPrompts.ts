@@ -518,7 +518,8 @@ export function prepareFreeLayoutPrompts(
       ? [
           sharedFile ? `修改 \`${sharedFile}\`。` : undefined,
           instructions.join('\n'),
-          '保留其它元素的顺序、样式和交互。',
+          '除非明确要求删除或隐藏，保留所有未选中元素、子元素（包括 children）和插槽内容的原有渲染条件、可见性、相对顺序、样式和交互。修改顺序或条件渲染后，逐个检查受影响的 JSX 分支：原本在对应条件下应渲染的元素和插槽内容仍须各渲染一次，不得遗漏、重复或额外隐藏。',
+          '修改通用组件时，只允许在目标调用处或对应数据项启用改动；如需新增可选参数，未传入时必须保持原有的内容、顺序、可见性、样式和交互。',
         ]
           .filter(Boolean)
           .join('\n\n')
