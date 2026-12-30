@@ -17,3 +17,120 @@
   overflow-x: hidden;
   overflow-y: auto;
 }
+
+.document {
+  --outline-width: min(232px, 40%);
+  min-width: 0;
+  width: 100%;
+  position: relative;
+}
+
+.anchor {
+  position: sticky;
+  top: 4px;
+  z-index: 4;
+  height: 0;
+
+  + :global(.markdown-body) {
+    box-sizing: border-box;
+    padding-left: 36px;
+  }
+
+  &[data-pinned='true'] {
+    .dock { width: var(--outline-width); }
+
+    + :global(.markdown-body) {
+      padding-left: calc(var(--outline-width) + 12px);
+    }
+  }
+}
+
+.dock {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: max-content;
+  max-width: 100%;
+  color: #262c35;
+  font-size: 13px;
+  line-height: 1.5;
+  user-select: none;
+
+  button {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex: none;
+    width: 26px;
+    height: 26px;
+    border: 0;
+    padding: 0;
+    color: #606b79;
+    background: transparent;
+    border-radius: 5px;
+    cursor: pointer;
+    font: inherit;
+
+    &:hover { background: #f1f4f8; }
+    &:focus-visible { outline: 2px solid #2463cf; outline-offset: -2px; }
+    &[aria-pressed='true'] { color: #205bcb; }
+  }
+
+  .trigger, nav {
+    box-sizing: border-box;
+    background: #fff;
+    border: 1px solid #e5e8ed;
+    box-shadow: 0 5px 20px rgba(28,45,71,.09), 0 1px 4px rgba(28,45,71,.05);
+  }
+
+  .trigger {
+    width: 29px;
+    height: 29px;
+    font-size: 16px;
+    &:hover { color: #205bcb; }
+  }
+
+  nav {
+    display: flex;
+    flex-direction: column;
+    width: 232px;
+    max-width: 100%;
+    border-radius: 8px;
+    padding: 7px;
+  }
+
+  ul, li { list-style: none; margin: 0; padding: 0; }
+  nav > ul { overflow: auto; overscroll-behavior: contain; }
+  ul ul { padding-left: 14px; }
+  nav > ul > li > .row { font-weight: 600; }
+}
+
+.bar {
+  display: flex;
+  align-items: center;
+  padding: 2px 0 7px 8px;
+  strong { margin-right: auto; }
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  border-radius: 5px;
+  &:hover { background: #f4f6f9; }
+  &:has([aria-current]) { background: #edf4ff; color: #205bcb; }
+  button[aria-expanded] { font-size: 10px; }
+  .label {
+    display: block;
+    flex: 1;
+    min-width: 0;
+    height: 32px;
+    padding-right: 8px;
+    color: inherit;
+    text-align: left;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    &:only-child { margin-left: 26px; }
+    &:hover { background: transparent; }
+  }
+}

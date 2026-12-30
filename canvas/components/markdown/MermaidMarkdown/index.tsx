@@ -1,3 +1,4 @@
+import { relativeTop, scrollParent } from '../scroll'
 import React from 'react'
 import 'github-markdown-css/github-markdown-light.css'
 import { memo, useMemo, useRef } from 'react'
@@ -59,14 +60,12 @@ function MermaidMarkdownInner({
       container.querySelector(`[id="${CSS.escape(decodeURIComponent(id))}"]`)
     if (!el) return
 
-    const scrollContainer = container.parentElement
+    const scrollContainer = scrollParent(container)
     if (!scrollContainer) return
 
-    const containerTop = scrollContainer.getBoundingClientRect().top
-    const elTop = el.getBoundingClientRect().top
     const offset = scrollContainer.clientHeight / 3
     scrollContainer.scrollBy({
-      top: elTop - containerTop - offset,
+      top: relativeTop(el, scrollContainer) - offset,
       behavior: 'smooth',
     })
   }
