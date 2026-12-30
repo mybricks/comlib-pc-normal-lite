@@ -43,12 +43,16 @@ export function getExtensionNode(type: string) {
   return getExtensionNodes().find(node => node.type === type)
 }
 
-export function getExtensionNodes() {
-  const nodes = extensionSkills.flatMap(skill => skill.ui ? [skill.ui] : [])
-  if (typeof window === 'undefined' || !window._sandbox_?.config) return nodes
+export function isLingstyleSkillMode() {
+  if (typeof window === 'undefined' || !window._sandbox_?.config) return false
   // 全局 config 依赖浏览器环境，等宿主配置就绪后再读取。
   const { default: config }: typeof import('../../src/mix/context/config') = require('../../src/mix/context/config')
-  if (config.getFrontendMode() !== 'lingstyle-skill') return nodes
+  return config.getFrontendMode() === 'lingstyle-skill'
+}
+
+export function getExtensionNodes() {
+  const nodes = extensionSkills.flatMap(skill => skill.ui ? [skill.ui] : [])
+  if (!isLingstyleSkillMode()) return nodes
   const registeredTypes = new Set(nodes.map(node => node.type))
   return [...nodes, ...lingstyleSkillNodes.filter(node => !registeredTypes.has(node.type))]
 }

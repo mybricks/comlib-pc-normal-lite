@@ -69,6 +69,73 @@ test('canvas 注入通过 comId 查询当前关联；未命中保留默认描述
   }
 })
 
+test('技能开发模式从当前 src 文件动态组装多画布技能', t => {
+  const previousWindow = globalThis.window
+  let mode = 'lingstyle-skill'
+  globalThis.window = { _sandbox_: { config: {} } }
+  t.after(() => { globalThis.window = previousWindow })
+  const source = name => resolve(projectRoot, name)
+  const load = createSourceLoader(new Map([
+    [source('canvas/default-nodes/prototype/ui/runtime.tsx'), () => ({ default: () => null })],
+    [source('canvas/default-nodes/skill-development/ui/runtime.tsx'), () => ({ default: () => null })],
+    [source('src/mix/context/config.ts'), () => ({ default: { getFrontendMode: () => mode } })],
+    [source('src/mix/context/next.ts'), () => ({ Context: class {} })],
+    [source('src/mix/global-context.ts'), () => ({ default: {} })],
+    [source('src/mix/availableLibraries/index.ts'), () => ({ getEffectiveLibraries: () => [] })],
+    [source('src/mix/sandbox/create-context-sandbox.ts'), () => ({ createContextSandbox() {} })],
+  ]))
+  const registry = load(source('canvas/global/canvasContext/index.ts')).default
+  const skillMd = '---\nname: text-statistics\ndescription: 统计文本\n---\n\n# 文本统计'
+  const files = [
+    { fileName: 'src/SKILL.md', source: encodeURIComponent(skillMd) },
+    { fileName: 'src/references/report.md', source: encodeURIComponent('报告 100%') },
+    { fileName: 'src/ui/index.ts', source: encodeURIComponent('export default {}') },
+    { fileName: 'src/ui/runtime.tsx', source: encodeURIComponent('export default () => null') },
+    { fileName: 'src/ui/runtime.module.less', source: encodeURIComponent('.container {}') },
+    { fileName: 'other/SKILL.md', source: 'other' },
+  ]
+  registry.setComponentDataSource({ unassignedFiles: files })
+  registry.ensureComponentCanvas('development', 'skill.development', { files: [], _errors: [] })
+  const node = { type: 'text-statistics', title: '文本统计', runtime: () => null }
+  const count = () => 1
+  const modules = { 'src/ui/index.ts': { __default: node }, 'src/scripts/count.ts': { default: count } }
+  registry.setComponentContext('development', { getRuntimeFileSystems: () => [{
+    filesMap: modules,
+    get: path => modules[path],
+  }] })
+  const sandbox = load(source('canvas/global/sandbox/index.ts'))
+  const designer = sandbox.getCanvasSandboxContext().getDesigner()
+  const getDevelopment = () => designer.getMultiCanvasesList().find(item => item.type === node.type)
+  assert.equal(getDevelopment().whenToUse, '统计文本')
+  assert.equal(getDevelopment().title, '文本统计')
+  assert.equal(designer.getMultiCanvasesList().some(item => item.type === 'skill.development'), false)
+  assert.deepEqual(getDevelopment().skill, {
+    name: 'text-statistics',
+    files: [
+      { path: 'SKILL.md', content: skillMd },
+      { path: 'references/report.md', content: '报告 100%' },
+      { path: 'ui/index.ts', content: 'export default {}' },
+      { path: 'ui/runtime.tsx', content: 'export default () => null' },
+      { path: 'ui/runtime.module.less', content: '.container {}' },
+    ],
+  })
+  const nodeFiles = registry.getSourceFiles()
+  const report = nodeFiles.find(file => file.fileName === 'src/references/report.md')
+  report.fileName = 'src/scripts/count.ts'
+  report.source = encodeURIComponent('export default () => 1')
+  assert.ok(getDevelopment().skill.files.some(file => file.path === 'scripts/count.ts'))
+  assert.equal(sandbox.getAgentExtensionSkills().find(skill => skill.name === 'text-statistics').scripts.count, count)
+  node.type = 'updated-type'
+  node.title = '更新标题'
+  assert.equal(getDevelopment().title, '更新标题')
+  const md = nodeFiles.find(file => file.fileName === 'src/SKILL.md')
+  md.source = encodeURIComponent('')
+  assert.equal(getDevelopment(), undefined)
+  md.source = encodeURIComponent(skillMd)
+  mode = 'default'
+  assert.equal(getDevelopment(), undefined)
+})
+
 test('sendToAgent 发送触发节点和目标节点的当前清单标题', async () => {
   const { default: React } = await import('react')
   const { renderToStaticMarkup } = await import('react-dom/server')
