@@ -1,6 +1,6 @@
 ---
 name: skill.development
-description: 做技能节点
+description: 新技能节点
 ---
 
-# 做技能节点
+# 新技能节点

@@ -236,9 +236,17 @@ function getWebpackConfig({ entry, output = {}, outputPath, externals = [] }, we
     output: Object.assign({
       path: outputPath,
       filename: '[name].js',
+      // 禁止 import() 生成异步分包，确保内嵌到 rtCom.js 的运行时代码可独立执行。
+      // 恢复拆包时，注释下一行及下方整个 optimization 配置块。
+      asyncChunks: false,
       libraryTarget: 'umd',
       library: 'MybricksComDef'
     }, output),
+    // 禁止提取公共依赖和 Webpack 运行时代码，恢复拆包时注释整个配置块。
+    optimization: {
+      splitChunks: false, // 禁止公共依赖拆包
+      runtimeChunk: false // 禁止单独提取 Webpack runtime
+    },
     resolve: {
       alias: {},
       extensions: ['.js', '.jsx', '.ts', '.tsx'],

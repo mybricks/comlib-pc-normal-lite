@@ -1,7 +1,7 @@
 import runtime from './runtime'
 
 export default {
-  title: '做技能节点',
+  title: '新技能节点',
   type: 'skill.development',
   isPrototypeCanvas: true,
   showInMultiCanvasesList: false,
