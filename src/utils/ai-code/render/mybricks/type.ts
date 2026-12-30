@@ -22,7 +22,9 @@ export interface CreateMyBricksProps {
   env: {
     runtime: boolean
     _debugTarget?: {
+      type?: string;
       pageIndex: string;
+      rootStyle?: React.CSSProperties;
       style: Record<string, any>
     }
   }
