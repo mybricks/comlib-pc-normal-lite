@@ -6,7 +6,8 @@
   "extensions": {
     "@load": "./canvas/extensions/load",
     "@codeview": "./canvas/extensions/codeview",
-    "@getAddItems": "./canvas/extensions/getAddItems"
+    "@getAddItems": "./canvas/extensions/getAddItems",
+    "@getCode": "./canvas/extensions/getCode"
   },
   "domain": "",
   "sceneType": "PC",

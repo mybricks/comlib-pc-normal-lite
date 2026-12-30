@@ -4,6 +4,7 @@ import configDefault from '../../../../../mix/context/config'
 import CanvasWrapper from '../components/canvasWrapper'
 import togglePageDebug from '../utils/togglePageDebug'
 import css from '../index.less'
+import skillCss from './index.less'
 import createLogger from '../utils/createLogger'
 import { createSDK, type SkillSDK } from './sdk'
 
@@ -48,6 +49,7 @@ export default function createMyBricks(props: CreateMyBricksProps, sdk?: SkillSD
 
       const canvas = (
         <CanvasWrapper
+          className={skillCss.canvasWrapper}
           showCanvasToolbar={showCanvasToolbar}
           title={ui.title}
           debugging={debugging}
@@ -60,7 +62,12 @@ export default function createMyBricks(props: CreateMyBricksProps, sdk?: SkillSD
             data-desn-page={ui.type}
             data-zone-title={ui.title}
             data-zone-filename={entryFile}
-            style={{ width, height, ...debugTarget?.style }}
+            // style={{ width, height, ...debugTarget?.style }}
+            style={{
+              // width: '100%',
+              // height: '100%',
+              ...debugTarget?.style
+            }}
           >
             <Runtime sdk={runtimeSDK} />
           </div>

@@ -1,6 +1,9 @@
 const fs = require('fs');
 const path = require('path');
 const webpack = require('webpack');
+const TerserPlugin = require(require.resolve('terser-webpack-plugin', {
+  paths: [path.dirname(require.resolve('webpack'))]
+}));
 
 const root = path.resolve(__dirname, '..');
 const manifestPath = path.resolve(root, process.argv[2] || 'mybricks.json');
@@ -54,8 +57,8 @@ function webpackConfig(entry, outputPath) {
   });
 }
 
-function getWebpackConfig({ entry, output = {}, outputPath, externals = [] }, webpackMergeConfig) {
-  let rules = [
+function getWebpackConfig({ entry, outputPath, externals = [] }, webpackMergeConfig) {
+  const rules = [
     {
       test: /\.jsx?$/,
       use: [
@@ -201,51 +204,30 @@ function getWebpackConfig({ entry, output = {}, outputPath, externals = [] }, we
     }
   ];
 
-  let mergeRules = webpackMergeConfig?.module?.rules;
-  if (Array.isArray(mergeRules)) {
-    if (entry.rt) {
-      // 运行时代码
-      // 删除默认的less
-      const mergeRuleTestStrs = [];
-      mergeRules.forEach(({ test }) => {
-        const testStr = test.toString();
-        if (testStr.includes('.less')) {
-          mergeRuleTestStrs.push('.less');
-        }
-      });
-      rules = rules.filter(({ test }) => {
-        return !mergeRuleTestStrs.find((mergeTest) => test.toString().includes(mergeTest));
-      });
-    } else {
-      // 编辑时代码
-      // 删除传入的less
-      mergeRules = webpackMergeConfig.module.rules.filter(({ test }) => {
-        return !test.toString().includes('.less');
-      });
-    }
-  }
-
-  if (!Array.isArray(mergeRules)) {
-    mergeRules = [];
-  }
+  // 编辑态使用默认的 Less 规则。
+  const mergeRules = (webpackMergeConfig.module?.rules || []).filter(({ test }) => {
+    return !test.toString().includes('.less');
+  });
 
   return merge({...webpackMergeConfig, module: {...webpackMergeConfig.module, rules: mergeRules }}, {
     context: root,
     mode: 'production',
     entry,
-    output: Object.assign({
+    output: {
       path: outputPath,
-      filename: '[name].js',
-      // 禁止 import() 生成异步分包，确保内嵌到 rtCom.js 的运行时代码可独立执行。
-      // 恢复拆包时，注释下一行及下方整个 optimization 配置块。
+      filename: 'edit.js',
+      // 将异步模块合并到 edit.js。
       asyncChunks: false,
       libraryTarget: 'umd',
       library: 'MybricksComDef'
-    }, output),
-    // 禁止提取公共依赖和 Webpack 运行时代码，恢复拆包时注释整个配置块。
+    },
     optimization: {
-      splitChunks: false, // 禁止公共依赖拆包
-      runtimeChunk: false // 禁止单独提取 Webpack runtime
+      splitChunks: false,
+      runtimeChunk: false,
+      minimizer: [new TerserPlugin({
+        extractComments: false,
+        terserOptions: { compress: { passes: 2 } }
+      })]
     },
     resolve: {
       alias: {},
@@ -277,42 +259,13 @@ async function build() {
   const output = path.join(temp, 'dist');
   const dist = path.join(root, 'dist');
   try {
-    const { editCode, runtimeCode, components } = generate({
+    const { editCode } = generate({
       name, version, mybricksJsonPath: manifestPath
     }, { useTestComponentLibrary: false, collectionStyleTags: true });
     const edit = path.join(temp, 'edit.js');
-    const rt = path.join(temp, 'rt.js');
     fs.writeFileSync(edit, editCode);
-    fs.writeFileSync(rt, runtimeCode);
-    const entries = {};
-    for (const component of components) {
-      for (const [key, value] of Object.entries(component)) {
-        if (key === 'target') {
-          for (const [target, file] of Object.entries(value)) {
-            if (!path.isAbsolute(file) || !fs.existsSync(file)) continue;
-            const entry = `${component.namespace}-target-${target}`;
-            entries[entry] = file;
-          }
-        } else if (typeof value === 'string' && path.isAbsolute(value) && fs.existsSync(value)) {
-          const entry = `${component.namespace}-${key}`;
-          entries[entry] = value;
-        }
-      }
-    }
     console.log(`编译 ${path.basename(manifestPath)} @${version}`);
     await compile({ edit }, output);
-    await compile({ rt, ...entries }, output);
-    const runtimeMap = {};
-    for (const { namespace, version } of components) {
-      const entry = `${namespace}-runtime`;
-      if (!entries[entry]) continue;
-      const code = fs.readFileSync(path.join(output, `${entry}.js`), 'utf8');
-      runtimeMap[`${namespace}@${version}`] = {
-        runtime: encodeURIComponent(`(function(){${code}\nreturn MybricksComDef.default;})()`),
-        version
-      };
-    }
-    fs.writeFileSync(path.join(output, 'rtCom.js'), JSON.stringify(runtimeMap));
     // Only replace the previous build after the new one is complete.
     const previous = path.join(temp, 'previous-dist');
     if (fs.existsSync(dist)) fs.renameSync(dist, previous);

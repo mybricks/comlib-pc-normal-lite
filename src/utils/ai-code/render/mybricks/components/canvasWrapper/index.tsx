@@ -10,17 +10,18 @@ const StopIcon = () => {
 }
 
 interface Props extends PropsWithChildren {
+  className?: string
   showCanvasToolbar?: boolean
   title: string
   debugging?: boolean
   onDebug?: () => void
 }
 
-const CanvasWrapper = ({ children, showCanvasToolbar, title, debugging, onDebug }: Props) => {
+const CanvasWrapper = ({ children, className, showCanvasToolbar, title, debugging, onDebug }: Props) => {
   if (!showCanvasToolbar) return <>{children}</>
 
   return (
-    <div className={css.canvasWrapper} data-docs-type={debugging ? null : 'web-page'}>
+    <div className={className ? `${css.canvasWrapper} ${className}` : css.canvasWrapper} data-docs-type={debugging ? null : 'web-page'}>
       <div className={debugging ? css.debugToolbar : css.canvasToolbar} data-zone-ignore={1}>
         {onDebug ? (
           debugging ? (
