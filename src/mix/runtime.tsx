@@ -111,7 +111,7 @@ export default function Runtime({ startViewType = 'chat', ...props }: Omit<React
 
   const renderEmpty = useMemo(() => {
     const startView = globalContext.renderStartView(startViewType);
-    const emptyView = startView ? <div>{startView}</div> : null;
+    const emptyView = startView ? startView : null;
     return () => emptyView;
   }, []);
 

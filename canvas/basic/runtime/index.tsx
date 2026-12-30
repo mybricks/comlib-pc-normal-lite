@@ -126,13 +126,11 @@ export default function BasicRuntime(props: any) {
 
   return (
     <div className={styles.container}>
-      <div className={styles.content}>
-        {Runtime ? <Runtime sdk={sdk} runtimeProps={props} context={context} /> : (
-          <div className={styles.empty}>
-            {extensionNode ? '该扩展节点未提供运行界面' : '当前环境未加载该扩展节点'}
-          </div>
-        )}
-      </div>
+      {Runtime ? <Runtime sdk={sdk} runtimeProps={props} context={context} /> : (
+        <div className={styles.empty}>
+          {extensionNode ? '该扩展节点未提供运行界面' : '当前环境未加载该扩展节点'}
+        </div>
+      )}
     </div>
   )
 }
