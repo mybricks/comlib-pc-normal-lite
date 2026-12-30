@@ -1,12 +1,16 @@
 import { generate, parse, walk } from 'css-tree'
 
+export function getLessModulePrefix(filename: string): string {
+  return `css_${filename.replace(/\./g, '__').replace(/\//g, '_')}`
+}
+
 /** 将独立编译的导入样式放进当前模块的作用域，导入规则先于本地规则。 */
 export function composeLessImports(
   filename: string,
   local: { cssContent: string, classMap: Record<string, string> },
   imports: Array<{ cssContent?: string, classMap?: Record<string, string> }>,
 ) {
-  const prefix = filename.replace(/\./g, '__').replace(/\//g, '_')
+  const prefix = getLessModulePrefix(filename)
   const scoped = filename.endsWith('.module.less')
   const classMap: Record<string, string> = { ...local.classMap }
   const contents = imports.map(imported => {

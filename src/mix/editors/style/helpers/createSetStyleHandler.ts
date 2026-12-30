@@ -1,3 +1,4 @@
+import { getLessModulePrefix } from '../../../../utils/ai-code/css'
 import createWireframeStyleHandler from './createWireframeStyleHandler'
 import { calculate, compare } from 'specificity';
 import config from '../../../context/config'
@@ -443,9 +444,13 @@ const buildCssModuleSelectorFromLoc = (targetEle: HTMLElement, loc: any, compone
   const lessFile: string | undefined = loc?.files?.less
   const className: string | undefined = loc?.cn
   if (!lessFile || !className) return null
-  const fileToken = lessFile.replace(/\./g, '__').replace(/\//g, '_')
-  const moduleClass = [...targetEle.classList].find(c => c === `${fileToken}--${className}` || c.endsWith(`--${className}`))
-  return `:where(.${componentID}) .${moduleClass ?? `${fileToken}--${className}`}`
+  const expectedClass = `${getLessModulePrefix(lessFile)}--${className}`
+  const legacyClass = `${encodeLessFileToken(lessFile)}--${className}`
+  const classes = [...targetEle.classList]
+  const moduleClass = classes.find(c => c === expectedClass)
+    ?? classes.find(c => c === legacyClass)
+    ?? classes.find(c => c.endsWith(`--${className}`))
+  return `:where(.${componentID}) .${moduleClass ?? expectedClass}`
 }
 
 const applyStyleInfoOffset = (
@@ -496,7 +501,8 @@ const encodeLessFileToken = (fileName: string) => fileName.replace(/\./g, '__').
  * 优先根据组件文件列表做正向匹配，避免把 `FigmaAssets_1wrx2yyv` 错还原成两级目录。
  */
 const resolveLessFileName = (fileRaw: string, files: Array<{ fileName: string }>) => {
-  const matched = files.find(file => encodeLessFileToken(file.fileName) === fileRaw)
+  const matched = files.find(file => getLessModulePrefix(file.fileName) === fileRaw)
+    ?? files.find(file => encodeLessFileToken(file.fileName) === fileRaw)
   if (matched) return matched.fileName
 
   // 兼容无法从当前组件文件列表中匹配的旧选择器。

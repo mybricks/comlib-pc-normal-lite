@@ -1,3 +1,4 @@
+import { getLessModulePrefix } from '../../../../utils/ai-code/css';
 import { find, generate, ident, parse, tokenize, tokenTypes } from 'css-tree';
 import { safeParseJson } from '../../../../helpers/normal';
 import type { DomLoc } from '../../../../helpers/dom';
@@ -221,9 +222,10 @@ function findGlobalAppendScope(
   mergedScope?: { key: string; branches: string[] };
 } | { reason: string } {
   // pages/A_b/index.module.less → pages_A_b_index__module__less--。从真实文件名正向比较，保留目录中的下划线。
-  const modules = files.filter(file => file.fileName.endsWith('.module.less')).map(file => ({
-    file,
-    prefix: file.fileName.replace(/\./g, '__').replace(/\//g, '_') + '--',
+  const moduleFiles = files.filter(file => file.fileName.endsWith('.module.less'));
+  const modules = moduleFiles.map(file => ({ file, prefix: getLessModulePrefix(file.fileName) + '--' }));
+  const legacyModules = moduleFiles.map(file => ({
+    file, prefix: file.fileName.replace(/\./g, '__').replace(/\//g, '_') + '--',
   }));
   let declaredPath = safeParseJson<DomLoc>(ele.getAttribute('data-loc'))?.files?.less;
   for (let scope = ele.parentElement; scope; scope = scope.parentElement) {
@@ -231,7 +233,12 @@ function findGlobalAppendScope(
     if (declaredPath && loc?.files?.less && declaredPath !== loc.files.less) return { reason: 'different-file' };
     declaredPath ||= loc?.files?.less;
     const classes = Array.from(scope.classList);
-    const owners = modules.filter(({ prefix }) => classes.some(name => name.startsWith(prefix)));
+    const owners = [...new Set(classes.flatMap(name => {
+      const current = modules.filter(({ prefix }) => name.startsWith(prefix));
+      const legacy = legacyModules.filter(({ prefix }) => name.startsWith(prefix));
+      if (declaredPath) return [...current, ...legacy];
+      return current.length ? current : legacy;
+    }))];
     if (owners.length > 1 && !declaredPath) return { reason: 'ambiguous-file' };
     const owner = declaredPath ? owners.find(({ file }) => file.fileName === declaredPath) : owners[0];
     if (owners.length && !owner) return { reason: 'different-file' };

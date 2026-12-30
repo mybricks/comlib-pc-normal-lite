@@ -1,3 +1,8 @@
+import canvasContext from '../../global/canvasContext'
+
 export default function getCode() {
-  return []
+  return canvasContext.getSourceFiles().map(({ fileName, source }) => ({
+    path: fileName,
+    content: decodeURIComponent(source)
+  }))
 }

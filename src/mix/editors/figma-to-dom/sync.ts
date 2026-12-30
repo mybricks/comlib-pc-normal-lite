@@ -1,3 +1,4 @@
+import { getLessModulePrefix } from '../../../utils/ai-code/css';
 import type { Context } from '../../context/next';
 import { parseLess, stringifyLess } from '../../utils/transform/less';
 import { convertHyphenToCamel } from '../../../utils/string';
@@ -318,11 +319,9 @@ function parseMultiFileSelector(
     const prefix = inner.substring(0, doubleDashIdx);
     const localClass = '.' + inner.substring(doubleDashIdx + 2);
     if (localClass.length > 1) {
-      const matchedFile = files?.find((f) => {
-        // 新编码：先将 `.` 替换为 `__`，再将剩余特殊字符替换为 `_`
-        const encoded = f.fileName.replace(/\./g, '__').replace(/[^0-9a-zA-Z_]/g, '_');
-        return encoded === prefix;
-      });
+      const matchedFile = files?.find(f => getLessModulePrefix(f.fileName) === prefix)
+        ?? files?.find(f => f.fileName.replace(/\./g, '__').replace(/\//g, '_') === prefix)
+        ?? files?.find(f => f.fileName.replace(/\./g, '__').replace(/[^0-9a-zA-Z_]/g, '_') === prefix);
       if (matchedFile) {
         return { fileName: matchedFile.fileName, cssClass: localClass };
       }

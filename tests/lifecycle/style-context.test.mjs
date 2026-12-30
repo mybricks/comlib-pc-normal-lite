@@ -2,6 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { resolve } from 'node:path'
 import { JSDOM } from 'jsdom'
+import less from 'less'
 import { createSourceLoader, projectRoot } from './helpers/source-loader.mjs'
 
 function setup(t) {
@@ -168,4 +169,22 @@ test('内联源码辅助函数读取传入 context，线框操作登记绑定对
   commands[0].undo()
   assert.equal(b.ele.style.width, '')
   assert.equal(b.calls[1][0], 'remove')
+})
+
+
+test('全局 Less 定位优先匹配新版类名前缀，避免兼容旧格式时误判文件', t => {
+  const { load } = setup(t)
+  window.less = less
+  const { resolveGlobalAppendTarget } = load('src/mix/editors/style/helpers/prepareGlobalLessAppend.ts')
+  document.body.innerHTML = '<div class="css_index__module__less--card"><span class="ant-suffix"></span></div>'
+  const files = [
+    { fileName: 'index.module.less', source: encodeURIComponent('.card { color: red; }') },
+    { fileName: 'css_index.module.less', source: encodeURIComponent('.card { color: blue; }') },
+  ]
+  const ele = document.querySelector('span')
+  const target = resolveGlobalAppendTarget(files, '.card .ant-suffix', ele)
+  assert.equal(target.rule?.path, 'index.module.less')
+  ele.dataset.loc = JSON.stringify({ files: { less: 'css_index.module.less' } })
+  const legacyTarget = resolveGlobalAppendTarget(files, '.card .ant-suffix', ele)
+  assert.equal(legacyTarget.rule?.path, 'css_index.module.less')
 })

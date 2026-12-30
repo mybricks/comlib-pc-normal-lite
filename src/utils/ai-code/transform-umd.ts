@@ -15,7 +15,7 @@ import appConfigCheckPlugin from './plugins/appConfigCheckPlugin'
 import windowProxyPlugin from './plugins/windowProxyPlugin'
 import config from '../../mix/context/config'
 import { generate as generateCss, parse as parseCss, walk as walkCss } from 'css-tree'
-import { isInteractionMediaQuery, normalizeContainerCondition } from './css'
+import { getLessModulePrefix, isInteractionMediaQuery, normalizeContainerCondition } from './css'
 
 export function transformTsx(code, ctx: import('../../mix/availableLibraries/types').ValidateContext & { files: Array<{ fileName: string }> }, runtimeConfig = config): { transformCode: string, jsDocMap: any } {
   let transformCode
@@ -97,7 +97,7 @@ export function transformTsx(code, ctx: import('../../mix/availableLibraries/typ
 }
 
 export function transformLess(code, filename: string) {
-  const prefix = filename.replace(/\./g, '__').replace(/\//g, '_')
+  const prefix = getLessModulePrefix(filename)
   const useCssModule = filename.endsWith('.module.less')
   const cssModule: any = {
     cssContent: "",

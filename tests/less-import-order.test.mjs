@@ -44,7 +44,7 @@ test('child LESS imports root LESS even when supplied before it', () => {
   ])
 
   assert.deepEqual(order, ['index.module.less', child])
-  assert.equal(fs.filesMap[child].module.default.shared, 'pages_InventoryPage_index__module__less--shared')
+  assert.equal(fs.filesMap[child].module.default.shared, 'css_pages_InventoryPage_index__module__less--shared')
   assert.equal(fs.filesMap[child].module.default.local, 'child--local')
   assert.equal(Object.keys(fs.tempFilesMap).length, 0)
   assert.ok(fs.filesMap[child].dependencies.has('index.module.less'))
@@ -73,6 +73,6 @@ test('JS requires retain dependency ordering alongside LESS imports', () => {
   ])
 
   assert.deepEqual(order, ['index.module.less', 'pages/index.module.less'])
-  assert.equal(fs.filesMap['entry.js'].module.default, 'pages_index__module__less--shared')
+  assert.equal(fs.filesMap['entry.js'].module.default, 'css_pages_index__module__less--shared')
   assert.equal(Object.keys(fs.tempFilesMap).length, 0)
 })
