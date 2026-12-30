@@ -1,5 +1,12 @@
 import YAML from 'yaml'
 import runtime from './runtime'
+import type { CanvasSkillFile } from '../../../extensions/load/skill-plugin'
+
+declare global {
+  interface Window {
+    _lingstyle_skill_default_data_?: { files: {fileName: string, source: string }[] }
+  }
+}
 
 const testRoot = 'skill-development-test'
 
@@ -11,19 +18,23 @@ export default {
   createDefaultCanvas: false,
   sourceRoot: 'src',
   testRoot,
-  createFiles: ({ comId }: { comId: string }) => [
-    {
-      fileName: 'src/SKILL.md',
-      content: `---
+  createFiles: ({ comId }: { comId: string }) => {
+    const files = typeof window !== 'undefined' ? window._lingstyle_skill_default_data_?.files : undefined
+    const sourceFiles = Array.isArray(files)
+      ? files.map(({ fileName, source }) => ({ fileName: `src/${fileName}`, content: decodeURIComponent(source) }))
+      : [
+          {
+            fileName: 'src/SKILL.md',
+            content: `---
 name: example-node
 description: 示例扩展节点模板，根据实际使用场景填写。
 ---
 
 `,
-    },
-    {
-      fileName: 'src/ui/index.ts',
-      content: `import runtime from './runtime'
+          },
+          {
+            fileName: 'src/ui/index.ts',
+            content: `import runtime from './runtime'
 
 export default {
   type: 'example-node',
@@ -31,10 +42,10 @@ export default {
   runtime,
 }
 `,
-    },
-    {
-      fileName: 'src/ui/runtime.tsx',
-      content: `import React from 'react'
+          },
+          {
+            fileName: 'src/ui/runtime.tsx',
+            content: `import React from 'react'
 import { comRef } from 'mybricks'
 import styles from './runtime.module.less'
 
@@ -46,10 +57,10 @@ export default comRef(function ExampleNode() {
   )
 })
 `,
-    },
-    {
-      fileName: 'src/ui/runtime.module.less',
-      content: `.container {
+          },
+          {
+            fileName: 'src/ui/runtime.module.less',
+            content: `.container {
   display: flex;
   align-items: center;
   justify-content: center;
@@ -57,12 +68,16 @@ export default comRef(function ExampleNode() {
   height: 100%;
 }
 `,
-    },
-    {
-      fileName: `${testRoot}/canvas.yaml`,
-      content: YAML.stringify({ id: comId, title: '技能测试', type: 'skill.development' }),
-    },
-  ],
+          },
+        ]
+    return [
+      ...sourceFiles,
+      {
+        fileName: `${testRoot}/canvas.yaml`,
+        content: YAML.stringify({ id: comId, title: '技能测试', type: 'skill.development' }),
+      },
+    ]
+  },
   runtime,
   config: () => ({
     getFrontendMode: () => 'lingstyle-skill',
