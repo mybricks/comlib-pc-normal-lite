@@ -72,7 +72,7 @@ export async function createLifecycle(t) {
     updateFiles: async files => operations(files.map(f => ({ fileName: f.path, content: f.content, language: 'write' }))),
     deleteFiles: async paths => operations(paths.map(fileName => ({ fileName, content: '', language: 'delete' }))),
   }, () => ({})).files
-  const Render = source('src/utils/ai-code/render/next-runtime/runtime/render.tsx').default
+  const Render = source('src/utils/ai-code/render/next-runtime/runtime/index.tsx').default
   let vibing = false
   const props = {
     entryFile: 'App.tsx', dependencies: { react: React, mybricks: {

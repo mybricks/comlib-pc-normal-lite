@@ -53,6 +53,21 @@ test('缺失引用：Agent 读取状态后补齐子文件，无需改入口即�
   assert.equal(Object.keys(h.context.fileSystem.tempFilesMap).length, 0)
 })
 
+test('已有缺失引用错误：生成期间展示加载提示，结束后仍可展示错误并恢复', async t => {
+  const h = await createLifecycle(t)
+  await h.write({ 'App.tsx': withChild })
+  assert.match(h.text(), /以下文件的相对引用无法解析/)
+  await h.setVibing(true)
+  assert.equal(h.text(), '检测到运行错误，正在修复...')
+  assert.equal(h.container.querySelector('[data-error]'), null)
+  await h.setVibing(false)
+  assert.match(h.text(), /以下文件的相对引用无法解析/)
+  await h.setVibing(true)
+  await h.write({ 'components/Child.tsx': child('补齐成功') })
+  await h.setVibing(false)
+  await recovered(h, '补齐成功')
+})
+
 test('错误路径连续修改：反馈替换旧诊断，修复引用后不残留缺失模块', async t => {
   const h = await createLifecycle(t)
   const app = path => component('return <div>{value}</div>', `import value from '${path}'`)
@@ -90,8 +105,26 @@ test('子组件 render 异常：真实 ErrorBoundary 捕获，修改子组件后
   await h.write({ 'components/Child.tsx': component("throw new Error('子组件渲染失败')", '', 'Child'), 'App.tsx': withChild })
   assert.match(h.text(), /子组件渲染失败/)
   assert.match(await h.status(), /子组件渲染失败/)
+  await h.setVibing(true)
+  assert.equal(h.text(), '检测到运行错误，正在修复...')
+  assert.equal(h.container.querySelector('[data-error]'), null)
+  await h.setVibing(false)
+  assert.match(h.text(), /子组件渲染失败/)
   await h.write({ 'components/Child.tsx': child('子组件已恢复') })
   await recovered(h, '子组件已恢复')
+})
+
+test('NextRuntime：命名导出组件在生成期间发生异常，结束后展示错误并恢复', async t => {
+  const h = await createLifecycle(t)
+  const namedChild = body => component(body, '', 'Child').replace('export default comRef', 'export const Child = comRef')
+  const app = withChild.replace('import Child from', 'import { Child } from')
+  await h.setVibing(true)
+  await h.write({ 'components/Child.tsx': namedChild("throw new Error('命名组件异常')"), 'App.tsx': app })
+  assert.equal(h.text(), '检测到运行错误，正在修复...')
+  await h.setVibing(false)
+  assert.match(h.text(), /命名组件异常/)
+  await h.write({ 'components/Child.tsx': namedChild('return <span>命名组件恢复</span>') })
+  await recovered(h, '命名组件恢复')
 })
 
 test('两个编译错误并存：只修复一个时继续反馈另一个，全部修复后清空', async t => {

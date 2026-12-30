@@ -1097,7 +1097,6 @@ class FileSystem {
             onRendered: () => this.events.emit('rendered', { filename }),
             LoadingView: this.params.LoadingView,
             ErrorView: this.params.ErrorView,
-            getVibing: () => this.vibing,
             onRuntimeError: (error: Error) => {
               namedEntry.errors.runtime = error
               this.params.onRuntimeError(error, entry.file)
@@ -1143,9 +1142,6 @@ class FileSystem {
       onRendered: () => this.events.emit('rendered', { filename: params.entry.file.filename }),
       LoadingView: this.params.LoadingView,
       ErrorView: this.params.ErrorView,
-      getVibing: () => {
-        return this.vibing
-      },
       onRuntimeError: (error: Error) => {
         params.entry.errors.runtime = error
         this.params.onRuntimeError(error, params.entry.file)

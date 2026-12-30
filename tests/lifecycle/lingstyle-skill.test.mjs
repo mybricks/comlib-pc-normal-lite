@@ -22,7 +22,7 @@ for (const extension of ['ts', 'tsx']) {
       [path('src/utils/ai-code/render/mybricks/utils/createLogger.ts'), () => ({ default: () => ({}) })],
     ]))
     const createMyBricks = load(path('src/utils/ai-code/render/mybricks/lingstyle-skill/index.tsx')).default
-    const Render = load(path('src/utils/ai-code/render/next-runtime/runtime/render.tsx')).default
+    const Render = load(path('src/utils/ai-code/render/next-runtime/runtime/index.tsx')).default
     const { Events } = load(path('src/utils/events.ts'))
     const data = {}
     const events = new Events()

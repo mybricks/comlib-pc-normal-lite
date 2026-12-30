@@ -301,9 +301,7 @@ export const genAIRuntime = ({getDependencies, wrapper, logger}: AIRuntimeProps)
               failedBoundarySources.current = getSourceSignature()
               reportRuntimeError(error)
             } : undefined}
-            ErrorView={({ error }) => {
-              return <ErrorView error={error} />
-            }}
+            ErrorView={ErrorView}
             entryFile={entryFile}
             onFileChange={onFileChange}
             LoadingView={LoadingView}

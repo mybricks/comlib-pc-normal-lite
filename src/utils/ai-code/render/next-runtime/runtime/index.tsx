@@ -1,4 +1,4 @@
-import React, { forwardRef } from 'react'
+import React, { createContext, useContext } from 'react'
 import { useWrapperComponent } from '../hooks'
 import ErrorBoundary from './ErrorBoundary'
 import Render, { RenderRef, RenderProps } from './render'
@@ -11,25 +11,31 @@ interface NextRuntimeProps extends RenderProps {
 
 interface NextRuntimeRef extends RenderRef {}
 
+const RuntimeErrorContext = createContext<Pick<RenderProps, 'vibing' | 'LoadingView' | 'ErrorView'>>(null!)
+
+// 文件系统会长期持有 ErrorView，通过 Context 读取当前生成状态。
+const RuntimeErrorView: RenderProps['ErrorView'] = ({ error }) => {
+	const { vibing, LoadingView, ErrorView } = useContext(RuntimeErrorContext)
+	if (vibing) {
+		return <LoadingView tip='检测到运行错误，正在修复...' withContainer={false}/>
+	}
+	return <ErrorView error={error}/>
+}
+
 const NextRuntime = ((props) => {
 	const WrapperComponent = useWrapperComponent(props.wrapper)
 
 	return (
-		<WrapperComponent>
-			<ErrorBoundary
-				ErrorView={props.ErrorView}
-				onError={props.onBoundaryError ?? (() => {})}
-			>
-				<Render
-					// ref={ref}
-					{...props}
-					// @ts-ignore 引擎特殊处理逻辑
-					// _onError_={(error) => {
-					// 	props.onRuntimeError(error, error)
-					// }}
-				/>
-			</ErrorBoundary>
-		</WrapperComponent>
+		<RuntimeErrorContext.Provider value={{ vibing: props.vibing, LoadingView: props.LoadingView, ErrorView: props.ErrorView }}>
+			<WrapperComponent>
+				<ErrorBoundary
+					ErrorView={RuntimeErrorView}
+					onError={props.onBoundaryError ?? (() => {})}
+				>
+					<Render {...props} ErrorView={RuntimeErrorView}/>
+				</ErrorBoundary>
+			</WrapperComponent>
+		</RuntimeErrorContext.Provider>
 	)
 })
 
