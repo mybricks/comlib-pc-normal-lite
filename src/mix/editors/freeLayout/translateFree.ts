@@ -41,29 +41,16 @@ export function createTranslateFree(
       if (submission) return submission
       // 先同步采集，再启动写回。引擎可能在提交方法返回后立即退出画布。
       const changes = edit.collectChanges()
-      if (!changes.changed.length && !changes.prompt) return finish(changes)
+      if (!changes.changed.length && !changes.prompt) return
       submission = Promise.resolve()
-        .then(() => finish(changes))
+        .then(async () => {
+          await commitFreeEdit(context, changes, component)
+        })
         .catch(error => {
           submission = undefined
           throw error
         })
       return submission
-    }
-
-    async function finish(changes: ReturnType<typeof edit.collectChanges>) {
-      const { updated, skipped, requestedAI } =
-        changes.changed.length || changes.prompt
-          ? await commitFreeEdit(context, changes, component)
-          : { updated: 0, skipped: changes.skipped, requestedAI: false }
-      const status = [
-        updated ? `已更新 ${updated} 个源码文件` : '',
-        requestedAI ? '复杂布局已交给 AI 修改' : '',
-      ].filter(Boolean)
-      if (skipped)
-        console.warn([...status, `${skipped} 个元素无法安全更新`].join('，'))
-      else if (status.length) console.info(status.join('，'))
-      else console.info('[freeEdit] 未采集到可回写的布局变更')
     }
   }
 }

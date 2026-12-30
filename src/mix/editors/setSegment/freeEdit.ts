@@ -32,14 +32,7 @@ export function registerFreeEditSession(
 
 export function applyFreeEditSession(context: FreeEditContext) {
   const session = sessions.get(context)
-  if (!session?.content.isConnected || session.component !== context.component) {
-    console.warn('[freeEdit] 未找到可提交的画布', {
-      registered: !!session,
-      connected: !!session?.content.isConnected,
-      sameComponent: !!session && session.component === context.component,
-    })
-    return
-  }
+  if (!session?.content.isConnected || session.component !== context.component) return
   return session.apply()
 }
 
@@ -48,13 +41,6 @@ export default async function commitFreeEdit(
   changes?: FreeEditChanges,
   component: FreeEditContext['component'] | null = context.component,
 ) {
-  console.info('[freeEdit] 提交', {
-    hasChanges: changes !== undefined,
-    files: changes?.changed.map(({ path }) => path) ?? [],
-    skipped: changes?.skipped ?? 0,
-    needsAI: !!changes?.prompt,
-    sameComponent: !!component && context.component === component,
-  })
   if (pending.has(context)) throw new Error('自由编辑正在提交')
   const assertCanEdit = () => {
     if (!component || context.component !== component) throw new Error('当前设计器已切换')

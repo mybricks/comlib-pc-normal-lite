@@ -930,9 +930,13 @@ export default function createSetStyleHandler(
   }, 500)
 
   function handler(ctx: any, params: any) {
-    if (params.mode === 'wireframe' || params.ele?.closest?.('[data-ui-design-content]')) {
+    if (params.ele?.closest?.('[data-ui-design-content]')) {
       // 自由画布的绝对定位只用于预览，提交时按原布局换序并计算相对偏移。
       notifyExtractionDrag(params.ele, params.state)
+      handleWireframeStyle(ctx, params)
+      return
+    }
+    if (params.mode === 'wireframe') {
       handleWireframeStyle(ctx, params)
       return
     }

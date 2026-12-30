@@ -85,8 +85,8 @@ export function createFreeLayoutEdit(
   ) {
     try {
       extraction = createFreeLayoutExtraction(content, getSourceNode)
-    } catch (error) {
-      console.warn('[freeLayout] 跳过包装层提取', error)
+    } catch {
+      // 提取失败时继续使用原编辑层。
     }
   }
   let disposed = false

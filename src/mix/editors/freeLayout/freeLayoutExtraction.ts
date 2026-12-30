@@ -431,9 +431,8 @@ export function createFreeLayoutExtraction(
       )
         throw new Error('自由编辑提取前后坐标不一致')
     }
-  } catch (error) {
+  } catch {
     restore.reverse().forEach((undo) => undo())
-    console.warn('[freeLayout] 包装层提取回退到原画布', error)
     return
   }
   if (!handles.size) return
