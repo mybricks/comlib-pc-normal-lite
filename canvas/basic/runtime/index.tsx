@@ -1,6 +1,6 @@
 import React, { useMemo } from 'react'
 import { getBasicContext } from '../context'
-import { getExtensionNode } from '../../global/extension-nodes'
+import { extensionSkillRegistry } from '../../global/extension-nodes'
 import canvasContext from '../../global/canvasContext'
 import globalContext from '../../../src/mix/global-context'
 import config from '../../../src/mix/context/config'
@@ -13,7 +13,7 @@ import styles from './index.less'
 
 export default function BasicRuntime(props: any) {
   const context = getBasicContext(props)
-  const extensionNode = getExtensionNode(props.env.slot.type)
+  const extensionNode = extensionSkillRegistry.getNode(props.env.slot.type)
   const Runtime = extensionNode?.runtime
   const testDirectory = extensionNode?.testRoot && `${extensionNode.testRoot}/`
   const components = useMemo(() => ({

@@ -1,4 +1,5 @@
 import type { ComponentType } from 'react'
+import { parseCanvasSkill, toSkillFile } from '../extensions/load/skill-plugin'
 import type { CanvasSkill } from '../extensions/load/skill-plugin'
 import prototype from '../default-nodes/prototype'
 import skillDevelopment from '../default-nodes/skill-development/ui'
@@ -33,38 +34,67 @@ export interface ExtensionSkill extends Pick<CanvasSkill, 'files' | 'scripts'> {
 const defaultSkills: ExtensionSkill[] = [prototype]
 /** Lingstyle Skill 模式下额外提供的内置 UI 节点。 */
 const lingstyleSkillNodes: ExtensionNode[] = [skillDevelopment]
-let extensionSkills = defaultSkills
 
-export function registerExtensionSkills(skills: ExtensionSkill[] = defaultSkills, additionalSkills: ExtensionSkill[] = []) {
-  extensionSkills = [...skills, ...additionalSkills]
-}
+class ExtensionSkillRegistry {
+  private skills: ExtensionSkill[] = [...defaultSkills]
 
-export function getExtensionSkills(): readonly ExtensionSkill[] {
-  return extensionSkills
-}
-
-export function getExtensionNode(type: string) {
-  return getExtensionNodes().find(node => node.type === type)
-}
-
-export function isLingstyleSkillMode() {
-  if (typeof window === 'undefined' || !window._sandbox_?.config) return false
-  // 全局 config 依赖浏览器环境，等宿主配置就绪后再读取。
-  const { default: config }: typeof import('../../src/mix/context/config') = require('../../src/mix/context/config')
-  return config.getFrontendMode() === 'lingstyle-skill'
-}
-
-export function getExtensionNodes() {
-  const nodes = extensionSkills.flatMap(skill => skill.ui ? [skill.ui] : [])
-  if (isLingstyleSkillMode()) {
-    const registeredTypes = new Set(nodes.map(node => node.type))
-    nodes.push(...lingstyleSkillNodes.filter(node => !registeredTypes.has(node.type)))
+  registerSkills(skills: ExtensionSkill[] = defaultSkills, additionalSkills: ExtensionSkill[] = []) {
+    this.skills = [...skills, ...additionalSkills]
   }
-  const node = buildSkillDevelopment()?.ui
-  if (node) {
-    const index = nodes.findIndex(item => item.type === node.type)
-    if (index === -1) nodes.push(node)
-    else nodes[index] = node
+
+  getSkills(): readonly ExtensionSkill[] {
+    return this.skills
   }
-  return nodes
+
+  private isLingstyleSkillMode() {
+    if (typeof window === 'undefined' || !window._sandbox_?.config) return false
+    // 全局 config 依赖浏览器环境，等宿主配置就绪后再读取。
+    const { default: config }: typeof import('../../src/mix/context/config') = require('../../src/mix/context/config')
+    return config.getFrontendMode() === 'lingstyle-skill'
+  }
+
+  getNode(type: string) {
+    return this.getNodes().find(node => node.type === type)
+  }
+
+  getNodes() {
+    const nodes = this.skills.flatMap(skill => skill.ui ? [skill.ui] : [])
+    if (this.isLingstyleSkillMode()) {
+      const registeredTypes = new Set(nodes.map(node => node.type))
+      nodes.push(...lingstyleSkillNodes.filter(node => !registeredTypes.has(node.type)))
+    }
+    const node = buildSkillDevelopment()?.ui
+    if (node) {
+      const index = nodes.findIndex(item => item.type === node.type)
+      if (index === -1) nodes.push(node)
+      else nodes[index] = node
+    }
+    return nodes
+  }
+
+  getAgentSkills() {
+    const development = this.isLingstyleSkillMode() ? buildSkillDevelopment() : undefined
+    const skills = this.skills.flatMap(source => {
+      const skill = parseCanvasSkill(source)
+      return skill && (!development || (skill.name !== development.name && skill.ui?.type !== development.ui?.type)) ? [skill] : []
+    })
+    return development ? [...skills, development] : skills
+  }
+
+  getMultiCanvasesList() {
+    return this.getAgentSkills().flatMap(skill => {
+      if (!skill.ui || skill.ui.showInMultiCanvasesList === false) return []
+      const { type, title, isPrototypeCanvas } = skill.ui
+      const { name, files } = toSkillFile(skill)
+      return [{
+        type,
+        title,
+        whenToUse: skill.description,
+        isPrototypeCanvas,
+        skill: { name, files },
+      }]
+    })
+  }
 }
+
+export const extensionSkillRegistry = new ExtensionSkillRegistry()

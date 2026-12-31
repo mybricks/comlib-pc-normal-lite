@@ -21,7 +21,7 @@ test('画布 Agent 消息区分触发节点、上游和下游', t => {
   const load = createSourceLoader(new Map([
     [source('canvas/basic/context.ts'), () => ({ getBasicContext: () => ({}), getBasicProps: () => ({}) })],
     [source('canvas/basic/runtime/index.less'), () => ({ default: {} })],
-    [source('canvas/global/extension-nodes.ts'), () => ({ getExtensionNode: () => ({ runtime: props => { sdk = props.sdk; return null } }) })],
+    [source('canvas/global/extension-nodes.ts'), () => ({ extensionSkillRegistry: { getNode: () => ({ runtime: props => { sdk = props.sdk; return null } }) } })],
     [source('canvas/global/sandbox/dom-chip-info.ts'), () => ({ getCanvasDomChipTitle: ({ comId }) => comId })],
     [source('src/mix/global-context.ts'), () => ({ default: { sendToAgent: (...args) => calls.push(args) } })],
   ]))

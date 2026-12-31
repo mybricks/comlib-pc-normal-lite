@@ -1,6 +1,4 @@
-import { getExtensionSkills, isLingstyleSkillMode } from '../extension-nodes';
-import { buildSkillDevelopment } from '../../default-nodes/skill-development';
-import { parseCanvasSkill, toSkillFile } from '../../extensions/load/skill-plugin';
+import { extensionSkillRegistry } from '../extension-nodes';
 import { CanvasSourceFiles } from './source-files';
 import { buildCanvasDomChipInfo } from './dom-chip-info';
 import canvasContext from '../canvasContext';
@@ -12,15 +10,6 @@ import type { SandboxDependencies } from '../../../src/mix/sandbox/create-contex
 import { getEffectiveLibraries } from '../../../src/mix/availableLibraries';
 
 type CanvasSandboxContext = Extract<SandboxDependencies, { tasksEnabled: false }>['context'];
-
-export function getAgentExtensionSkills() {
-  const development = isLingstyleSkillMode() ? buildSkillDevelopment() : undefined;
-  const skills = getExtensionSkills().flatMap(source => {
-    const skill = parseCanvasSkill(source);
-    return skill && (!development || (skill.name !== development.name && skill.ui?.type !== development.ui?.type)) ? [skill] : [];
-  });
-  return development ? [...skills, development] : skills;
-}
 
 /** 聚合 API 占位；下一步在这里对接 canvasContext 中的各组件 context。 */
 class SandboxContext extends Context implements CanvasSandboxContext {
@@ -105,18 +94,7 @@ class SandboxContext extends Context implements CanvasSandboxContext {
       return undefined;
      },
     getMultiCanvasesList() {
-      return getAgentExtensionSkills().flatMap(skill => {
-        if (!skill.ui || skill.ui.showInMultiCanvasesList === false) return [];
-        const { type, title, isPrototypeCanvas } = skill.ui;
-        const { name, files } = toSkillFile(skill);
-        return [{
-          type,
-          title,
-          whenToUse: skill.description,
-          isPrototypeCanvas,
-          skill: { name, files },
-        }];
-      });
+      return extensionSkillRegistry.getMultiCanvasesList();
     },
   };
 

@@ -1,7 +1,7 @@
 import canvasContext from '../../global/canvasContext';
-import { getAgentExtensionSkills, registerSandbox } from '../../global/sandbox';
-import { createCanvasSkillPlugin, parseCanvasSkill } from './skill-plugin';
-import { registerExtensionSkills } from '../../global/extension-nodes';
+import { registerSandbox } from '../../global/sandbox';
+import { createCanvasSkillPlugin } from './skill-plugin';
+import { extensionSkillRegistry } from '../../global/extension-nodes';
 import type { ExtensionSkill } from '../../global/extension-nodes';
 
 export type { CanvasSkill, CanvasSkillFile } from './skill-plugin';
@@ -64,21 +64,11 @@ export function initializeCanvasData(data: Partial<CanvasData>): CanvasData {
 
 export default async function(params: LoadParams) {
   console.log("@load:start", params)
-  let lingstyleSkills = window.LINGSTYLE_SKILLS;
-
-  if (lingstyleSkills) {
-    lingstyleSkills = lingstyleSkills.map(({ files, scripts, id, ui }) => {
-      return {
-        files, scripts, id, ui
-      }
-    })
-  }
-
-  registerExtensionSkills(params.skills, lingstyleSkills);
+  extensionSkillRegistry.registerSkills(params.skills, window.LINGSTYLE_SKILLS?.map(({ files, scripts, id, ui }) => ({ files, scripts, id, ui })));
   // 宿主节点随后注册自身文件，避免把尚未注册的节点清单误当成新画布创建。
   canvasContext.setLoadParams({ ...params, data: initializeCanvasData(params.data) });
 
-  const plugin = createCanvasSkillPlugin(getAgentExtensionSkills);
+  const plugin = createCanvasSkillPlugin(() => extensionSkillRegistry.getAgentSkills());
   console.log("@load:finish", plugin)
 
   // @ts-ignore

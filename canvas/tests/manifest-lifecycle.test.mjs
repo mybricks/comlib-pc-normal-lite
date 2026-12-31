@@ -46,22 +46,22 @@ test('扩展节点添加菜单按全局前端模式注入技能开发节点', t 
     { type: 'test', comNS: 'basic', title: '测试节点' },
     { type: 'skill.development', comNS: 'basic', title: '新技能节点' },
   ])
-  const { getExtensionNode, getExtensionSkills, registerExtensionSkills } = load(source('canvas/global/extension-nodes.ts'))
-  assert.equal(typeof getExtensionNode('skill.development').runtime, 'function')
-  const config = getExtensionNode('skill.development').config(() => [{ fileName: 'existing/canvas.yaml' }])
+  const { extensionSkillRegistry } = load(source('canvas/global/extension-nodes.ts'))
+  assert.equal(typeof extensionSkillRegistry.getNode('skill.development').runtime, 'function')
+  const config = extensionSkillRegistry.getNode('skill.development').config(() => [{ fileName: 'existing/canvas.yaml' }])
   assert.equal(config.getEntryFile(), 'ui')
   assert.equal(config.getFrontendMode(), 'lingstyle-skill')
-  assert.equal(getExtensionSkills().some(skill => skill.ui?.type === 'skill.development'), false)
+  assert.equal(extensionSkillRegistry.getSkills().some(skill => skill.ui?.type === 'skill.development'), false)
   componentRuntime.mode = 'prototype'
   assert.deepEqual(getAddItems(), [{ type: 'test', comNS: 'basic', title: '测试节点' }])
   componentRuntime.mode = 'lingstyle-skill'
-  registerExtensionSkills([])
+  extensionSkillRegistry.registerSkills([])
   assert.deepEqual(getAddItems(), [{ type: 'skill.development', comNS: 'basic', title: '新技能节点' }])
-  assert.equal(typeof getExtensionNode('skill.development').runtime, 'function')
-  assert.deepEqual(getExtensionSkills(), [])
+  assert.equal(typeof extensionSkillRegistry.getNode('skill.development').runtime, 'function')
+  assert.deepEqual(extensionSkillRegistry.getSkills(), [])
   componentRuntime.mode = 'default'
   assert.deepEqual(getAddItems(), [])
-  assert.equal(getExtensionNode('skill.development'), undefined)
+  assert.equal(extensionSkillRegistry.getNode('skill.development'), undefined)
   componentRuntime.mode = 'lingstyle-skill'
   assert.deepEqual(getAddItems(), [{ type: 'skill.development', comNS: 'basic', title: '新技能节点' }])
 })

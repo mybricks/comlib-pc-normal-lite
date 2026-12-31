@@ -4,7 +4,7 @@ import { isCanvasManifest } from '../source-path';
 import type { Context } from '../../../src/mix/context/next';
 import type { CanvasData, LoadParams } from '../../extensions/load';
 
-import { BASIC_COM_NS, getExtensionNode, getExtensionNodes } from '../extension-nodes';
+import { BASIC_COM_NS, extensionSkillRegistry } from '../extension-nodes';
 
 type ConnectionDirection = 'inputs' | 'outputs';
 type ConnectionSnapshot = Map<string, Record<ConnectionDirection, CanvasConnection[]>>;
@@ -304,7 +304,7 @@ export class CanvasContext {
   }
 
   private registerSourceRoot(componentId: string, canvasType: string): void {
-    const root = getExtensionNode(canvasType)?.sourceRoot;
+    const root = extensionSkillRegistry.getNode(canvasType)?.sourceRoot;
     if (root) this.sourceRoots.set(componentId, root.replace(/\/+$/, ''));
     else this.sourceRoots.delete(componentId);
   }
@@ -495,7 +495,7 @@ export class CanvasContext {
       this.creatingManifests.add(file.fileName);
       try {
         const title = typeof manifest.title === 'string' && manifest.title.trim() ? manifest.title : '未命名';
-        const extension = getExtensionNode(manifest.type);
+        const extension = extensionSkillRegistry.getNode(manifest.type);
         if (!extension) throw new Error(`不支持的画布类型：${String(manifest.type)}`);
         const slot = { type: extension.type, comNS: BASIC_COM_NS, title };
         console.log("创建", fileNames)
@@ -566,7 +566,7 @@ export class CanvasContext {
 
   /** 测试清单参与节点关系，目录文件独立持久化。 */
   private isTestManifest(path: string): boolean {
-    return getExtensionNodes().some(node => node.testRoot && path === `${node.testRoot}/canvas.yaml`);
+    return extensionSkillRegistry.getNodes().some(node => node.testRoot && path === `${node.testRoot}/canvas.yaml`);
   }
 
   /** 清单解析失败不影响文件持久化。 */
@@ -669,7 +669,7 @@ export class CanvasContext {
 
   private createInitialFiles(componentId: string, canvasType: string): boolean {
     if (this.initializedComponentIds.has(componentId)) return false;
-    const customFiles = getExtensionNode(canvasType)?.createFiles?.({ comId: componentId }) ?? [];
+    const customFiles = extensionSkillRegistry.getNode(canvasType)?.createFiles?.({ comId: componentId }) ?? [];
     if (!customFiles.length) {
       this.initializedComponentIds.add(componentId);
       return false;
@@ -691,7 +691,7 @@ export class CanvasContext {
   }
 
   private createDefaultManifest(componentId: string, canvasType: string, files: CanvasData['unassignedFiles']): boolean {
-    if (getExtensionNode(canvasType)?.createDefaultCanvas === false) return false;
+    if (extensionSkillRegistry.getNode(canvasType)?.createDefaultCanvas === false) return false;
     const fileName = `untitled-${componentId}/canvas.yaml`;
     files.push({ fileName, source: encodeURIComponent(YAML.stringify({
       id: componentId, title: '未命名标题', ...(canvasType ? { type: canvasType } : {}),

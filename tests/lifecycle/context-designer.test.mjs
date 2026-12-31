@@ -110,8 +110,8 @@ test('原型节点通过入口注入 Context 策略，实例缓存和刷新后�
   const actions = { notifyChanged() {}, addUserAction() {}, removeUserAction() {} }
   mix.setComponent({ params: { data: { files: [] } }, actions })
   assert.match(await mix.getDesigner().exportDesignerToMessage(), /页面渲染/)
-  const { registerExtensionSkills, getExtensionSkills } = load(path('canvas/global/extension-nodes.ts'))
-  registerExtensionSkills([...getExtensionSkills()], [{
+  const { extensionSkillRegistry } = load(path('canvas/global/extension-nodes.ts'))
+  extensionSkillRegistry.registerSkills([...extensionSkillRegistry.getSkills()], [{
     name: 'card', ui: {
       type: 'app.card', title: '卡片', runtime: () => null,
       config: () => ({ getFrontendMode: () => 'gui_card', getEntryFile: () => 'card/index.tsx' }),

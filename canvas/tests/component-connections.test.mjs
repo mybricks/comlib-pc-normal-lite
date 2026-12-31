@@ -438,7 +438,7 @@ test('节点创建配置初始化项目文件，支持宿主事件、runtime 和
   const { registry, data, load } = setup(undefined, {
     nodeCreate() { return { comId: 'from-manifest' } },
   }, listener => { emit = listener })
-  const { registerExtensionSkills } = load(resolve(projectRoot, 'canvas/global/extension-nodes.ts'))
+  const { extensionSkillRegistry } = load(resolve(projectRoot, 'canvas/global/extension-nodes.ts'))
   const calls = []
   const skill = {
     id: 'custom',
@@ -454,7 +454,7 @@ test('节点创建配置初始化项目文件，支持宿主事件、runtime 和
       },
     },
   }
-  registerExtensionSkills([skill])
+  extensionSkillRegistry.registerSkills([skill])
   data.unassignedFiles.push({ fileName: 'README.md', source: encodeURIComponent('已有说明') })
   emit('slotCreate', { comId: 'event', type: 'custom' })
   emit('slotCreate', { comId: 'event', type: 'custom' })

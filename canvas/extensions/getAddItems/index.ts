@@ -1,7 +1,7 @@
-import { BASIC_COM_NS, getExtensionNodes } from '../../global/extension-nodes';
+import { BASIC_COM_NS, extensionSkillRegistry } from '../../global/extension-nodes';
 
 export default function () {
-  const res = getExtensionNodes().map(({ type, title }) => ({
+  const res = extensionSkillRegistry.getNodes().map(({ type, title }) => ({
     type,
     comNS: BASIC_COM_NS,
     title,
