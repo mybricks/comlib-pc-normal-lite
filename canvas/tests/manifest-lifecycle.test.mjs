@@ -3,6 +3,9 @@ import assert from 'node:assert/strict'
 import { resolve } from 'node:path'
 import { createSourceLoader, projectRoot } from '../../tests/lifecycle/helpers/source-loader.mjs'
 
+// Canvas 宿主运行在浏览器中，Node 测试提供最小 window 环境。
+globalThis.window ??= {}
+
 function setup(path) {
   const load = createSourceLoader(new Map([
     [resolve(projectRoot, 'canvas/default-nodes/prototype/ui/runtime.tsx'), () => ({ default: () => null })],
@@ -41,7 +44,7 @@ test('扩展节点添加菜单按全局前端模式注入技能开发节点', t 
   const getAddItems = load(source('canvas/extensions/getAddItems/index.ts')).default
   assert.deepEqual(getAddItems(), [
     { type: 'test', comNS: 'basic', title: '测试节点' },
-    { type: 'skill.development', comNS: 'basic', title: '做技能节点' },
+    { type: 'skill.development', comNS: 'basic', title: '新技能节点' },
   ])
   const { getExtensionNode, getExtensionSkills, registerExtensionSkills } = load(source('canvas/global/extension-nodes.ts'))
   assert.equal(typeof getExtensionNode('skill.development').runtime, 'function')
@@ -53,14 +56,14 @@ test('扩展节点添加菜单按全局前端模式注入技能开发节点', t 
   assert.deepEqual(getAddItems(), [{ type: 'test', comNS: 'basic', title: '测试节点' }])
   componentRuntime.mode = 'lingstyle-skill'
   registerExtensionSkills([])
-  assert.deepEqual(getAddItems(), [{ type: 'skill.development', comNS: 'basic', title: '做技能节点' }])
+  assert.deepEqual(getAddItems(), [{ type: 'skill.development', comNS: 'basic', title: '新技能节点' }])
   assert.equal(typeof getExtensionNode('skill.development').runtime, 'function')
   assert.deepEqual(getExtensionSkills(), [])
   componentRuntime.mode = 'default'
   assert.deepEqual(getAddItems(), [])
   assert.equal(getExtensionNode('skill.development'), undefined)
   componentRuntime.mode = 'lingstyle-skill'
-  assert.deepEqual(getAddItems(), [{ type: 'skill.development', comNS: 'basic', title: '做技能节点' }])
+  assert.deepEqual(getAddItems(), [{ type: 'skill.development', comNS: 'basic', title: '新技能节点' }])
 })
 
 test('宿主已有节点的清单先于组件注册被推送时不创建节点', () => {

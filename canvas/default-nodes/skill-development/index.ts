@@ -6,7 +6,7 @@ import skillMd from './SKILL.md'
 import ui from './ui'
 
 const skillDevelopment = {
-  id: 'skill.development',
+  id: 'builtin:skill.development',
   files: [{ path: 'SKILL.md', content: skillMd }],
   ui,
 } satisfies ExtensionSkill

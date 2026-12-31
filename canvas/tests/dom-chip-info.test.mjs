@@ -4,6 +4,9 @@ import { resolve } from 'node:path'
 import { JSDOM } from 'jsdom'
 import { createSourceLoader, projectRoot } from '../../tests/lifecycle/helpers/source-loader.mjs'
 
+// Canvas 宿主运行在浏览器中，Node 测试提供最小 window 环境。
+globalThis.window ??= {}
+
 test('canvas 注入通过 comId 查询当前关联；未命中保留默认描述及扩展', async () => {
   const source = name => resolve(projectRoot, name)
   let dependencies

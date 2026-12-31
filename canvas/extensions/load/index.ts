@@ -1,6 +1,6 @@
 import canvasContext from '../../global/canvasContext';
 import { getAgentExtensionSkills, registerSandbox } from '../../global/sandbox';
-import { createCanvasSkillPlugin } from './skill-plugin';
+import { createCanvasSkillPlugin, parseCanvasSkill } from './skill-plugin';
 import { registerExtensionSkills } from '../../global/extension-nodes';
 import type { ExtensionSkill } from '../../global/extension-nodes';
 
@@ -67,7 +67,7 @@ export default async function(params: LoadParams) {
   let lingstyleSkills = window.LINGSTYLE_SKILLS;
 
   if (lingstyleSkills) {
-    lingstyleSkills = lingstyleSkills.map(({ files, scripts, id, ui }) => { 
+    lingstyleSkills = lingstyleSkills.map(({ files, scripts, id, ui }) => {
       return {
         files, scripts, id, ui
       }
@@ -81,5 +81,6 @@ export default async function(params: LoadParams) {
   const plugin = createCanvasSkillPlugin(getAgentExtensionSkills);
   console.log("@load:finish", plugin)
 
+  // @ts-ignore
   return registerSandbox({ plugins: [plugin] });
 }

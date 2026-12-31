@@ -3,7 +3,7 @@ import skillMd from './SKILL.md'
 import ui from './ui'
 
 export default {
-  id: 'app.prototype',
+  id: 'builtin:app.prototype',
   files: [{ path: 'SKILL.md', content: skillMd }],
   ui,
 } satisfies ExtensionSkill
