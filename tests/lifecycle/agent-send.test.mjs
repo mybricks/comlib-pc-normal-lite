@@ -21,13 +21,20 @@ test('画布 Agent 消息区分触发节点、上游和下游', t => {
   const load = createSourceLoader(new Map([
     [source('canvas/basic/context.ts'), () => ({ getBasicContext: () => ({}), getBasicProps: () => ({}) })],
     [source('canvas/basic/runtime/index.less'), () => ({ default: {} })],
-    [source('canvas/global/extension-nodes.ts'), () => ({ extensionSkillRegistry: { getNode: () => ({ runtime: props => { sdk = props.sdk; return null } }) } })],
+    [source('canvas/components/markdown/index.tsx'), () => ({ default: () => null })],
+    [source('canvas/global/sandbox/index.ts'), () => ({ getCanvasSandboxContext() {} })],
+    [source('src/mix/context/config.ts'), () => ({ default: { getSdk: () => ({}) } })],
+    [source('canvas/global/extension-nodes.ts'), () => ({ extensionSkillRegistry: { getNode: id => id === 'test-id' ? { id, name: 'test', runtime: props => { sdk = props.sdk; return null } } : undefined, getNodes: () => [] } })],
     [source('canvas/global/sandbox/dom-chip-info.ts'), () => ({ getCanvasDomChipTitle: ({ comId }) => comId })],
     [source('src/mix/global-context.ts'), () => ({ default: { sendToAgent: (...args) => calls.push(args) } })],
   ]))
   const registry = load(source('canvas/global/canvasContext/index.ts')).default
   const Runtime = load(source('canvas/basic/runtime/index.tsx')).default
-  renderToStaticMarkup(React.createElement(Runtime, { id: 'current', env: { slot: { type: 'test' } } }))
+  const nodeData = id => ({ _skillId: 'test-id', files: [{ fileName: `${id}/canvas.yaml`, source: encodeURIComponent(`id: ${id}\ntype: test`) }], _errors: [] })
+  const currentData = nodeData('current')
+  registry.ensureComponentCanvas('current', 'test-id', currentData)
+  for (const id of ['upstream', 'downstream', 'missing']) registry.ensureComponentCanvas(id, 'test-id', nodeData(id))
+  renderToStaticMarkup(React.createElement(Runtime, { id: 'current', data: currentData, env: { slot: { type: 'test' } } }))
   const connect = (from, to) => registry.createConnection({ from: { comId: from }, to: { comId: to } })
   const options = { openPanel: false }
   const existingChip = { id: 'existing' }

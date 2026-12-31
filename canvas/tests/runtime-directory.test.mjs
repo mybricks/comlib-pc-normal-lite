@@ -136,3 +136,40 @@ test('源码根目录节点运行时使用项目入口且保留原始相对配�
     }
   }
 })
+
+test('技能预览和调试使用 UI 入口路径作为页面标识', async () => {
+  const { renderToStaticMarkup } = await import('react-dom/server')
+  const source = name => resolve(projectRoot, name)
+  const debugCalls = []
+  let onDebug
+  const load = createSourceLoader(new Map([
+    [source('src/mix/context/config.ts'), () => ({ default: {} })],
+    [source('src/utils/ai-code/render/mybricks/index.less'), () => ({ default: {} })],
+    [source('src/utils/ai-code/render/mybricks/lingstyle-skill/index.less'), () => ({ default: {} })],
+    [source('src/utils/ai-code/render/mybricks/lingstyle-skill/sdk.ts'), () => ({ createSDK: () => ({}) })],
+    [source('src/utils/ai-code/render/mybricks/utils/createLogger.ts'), () => ({ default: () => ({}) })],
+    [source('src/utils/ai-code/render/mybricks/utils/togglePageDebug.ts'), () => ({
+      default: (...args) => debugCalls.push(args),
+    })],
+    [source('src/utils/ai-code/render/mybricks/components/canvasWrapper/index.tsx'), () => ({
+      default: props => {
+        onDebug = props.onDebug
+        return React.createElement(React.Fragment, null, props.children)
+      },
+    })],
+  ]))
+  const createMyBricks = load(source('src/utils/ai-code/render/mybricks/lingstyle-skill/index.tsx')).default
+  const props = { context: {}, env: { runtime: false }, data: {}, comId: 'skill' }
+  const ui = { title: '技能预览', runtime: () => React.createElement('span', null, '预览内容') }
+  for (const entryFile of ['ui', 'src/ui']) {
+    const { appRef } = createMyBricks(props, undefined, entryFile)
+    const Entry = appRef({ default: ui })
+    const markup = renderToStaticMarkup(React.createElement(Entry))
+    assert.ok(markup.includes(`data-desn-page="${entryFile}"`))
+    assert.ok(markup.includes(`data-zone-filename="${entryFile}"`))
+    assert.match(markup, /预览内容/)
+    onDebug()
+    assert.equal(debugCalls.at(-1)[4], entryFile)
+    assert.equal(debugCalls.at(-1)[5], ui.title)
+  }
+})

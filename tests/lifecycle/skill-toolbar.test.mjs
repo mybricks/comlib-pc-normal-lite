@@ -20,12 +20,13 @@ test('skill toolbar starts and stops page debugging', async () => {
     [path(base + '/lingstyle-skill/sdk.ts'), () => ({ createSDK: () => ({}) })],
     [path(base + '/utils/createLogger.ts'), () => ({ default: () => ({}) })],
     [path(base + '/index.less'), () => ({ default: {} })],
+    [path(base + '/lingstyle-skill/index.less'), () => ({ default: {} })],
     [path(base + '/components/canvasWrapper/index.less'), () => ({ default: { debugStop: 'stop' } })],
   ]))
   const create = load(path(base + '/lingstyle-skill/index.tsx')).default
   const data = {}
   const context = { config, component: { params: { data }, actions: {}, events: { emit: (...args) => calls.push(args) } } }
-  const module = { default: { type: 'skill', title: 'Skill', runtime: () => React.createElement('span', null, 'Content') } }
+  const module = { default: { title: 'Skill', runtime: () => React.createElement('span', null, 'Content') } }
   const root = createRoot(document.getElementById('root'))
   const render = async (env, showCanvasToolbar) => {
     const Entry = create({ context, data, env, showCanvasToolbar }, {}).appRef(module)
@@ -37,7 +38,9 @@ test('skill toolbar starts and stops page debugging', async () => {
     await act(async () => document.querySelector('button').click())
     assert.equal(calls[0], true)
     const target = calls[1][1]
-    assert.equal(target.pageIndex, 'skill')
+    assert.equal(target.pageIndex, 'ui')
+    assert.equal(target.filename, 'ui')
+    assert.equal(document.querySelector('[data-desn-page]').getAttribute('data-desn-page'), 'ui')
     assert.equal(data._activeDebugEnv, 'prod')
     await render({ runtime: true, _debugTarget: target }, true)
     assert.equal(document.querySelector('label').textContent, '调试中')

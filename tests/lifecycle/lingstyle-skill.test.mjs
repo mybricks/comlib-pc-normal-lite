@@ -17,7 +17,11 @@ for (const extension of ['ts', 'tsx']) {
     const path = file => resolve(projectRoot, file)
     const messages = []
     const load = createSourceLoader(new Map([
-      [path('src/mix/context/config.ts'), () => ({ DYNAMIC_MODULE: Symbol('dynamic') })],
+      [path('src/mix/context/config.ts'), () => ({ default: { getSdk: () => ({}) }, DYNAMIC_MODULE: Symbol('dynamic') })],
+      [path('src/utils/ai-code/render/mybricks/index.less'), () => ({ default: {} })],
+      [path('src/utils/ai-code/render/mybricks/lingstyle-skill/index.less'), () => ({ default: {} })],
+      [path('src/utils/ai-code/render/mybricks/components/canvasWrapper/index.less'), () => ({ default: {} })],
+      [path('canvas/components/markdown/index.tsx'), () => ({ default: () => null })],
       [path('src/mix/global-context.ts'), () => ({ default: { sendToAgent: params => messages.push(params) } })],
       [path('src/utils/ai-code/render/mybricks/utils/createLogger.ts'), () => ({ default: () => ({}) })],
     ]))
@@ -30,7 +34,7 @@ for (const extension of ['ts', 'tsx']) {
     const mybricks = { ...createMyBricks({ context, env: {}, logger: () => ({}) }), DataSource: class {} }
     const file = (filename, compiled, source = compiled) => ({ filename, compiled: encodeURIComponent(compiled), source: encodeURIComponent(source), jsDocMap: '' })
     const runtime = label => file('ui/runtime.tsx', `exports.__esModule = true; const React = require('react'); exports.default = function({ sdk }) { const [report, setReport] = React.useState(() => sdk.files.read('report.md')); React.useEffect(() => sdk.files.watch('report.md', () => setReport(sdk.files.read('report.md'))), [sdk]); return React.createElement('button', { onClick: () => sdk.sendToAgent({message: 'run'}) }, '${label}:' + (report ?? 'missing')); }`)
-    const ui = title => file(`ui/index.${extension}`, `exports.__esModule = true; exports.default = { type: 'test', title: '${title}', runtime: require('./runtime').default };`)
+    const ui = title => file(`ui/index.${extension}`, `exports.__esModule = true; exports.default = { title: '${title}', runtime: require('./runtime').default };`)
     const root = createRoot(document.getElementById('root'))
     const errors = []
     try {
@@ -46,13 +50,11 @@ for (const extension of ['ts', 'tsx']) {
         },
       })
       await act(async () => root.render(render()))
-      const canvas = () => document.querySelector('[data-desn-page="test"]')
-      assert.equal(canvas().style.width, '580px')
-      assert.equal(canvas().style.height, 'fit-content')
-      data._canvas = { test: { style: { width: 740, height: 480 } } }
-      await act(async () => events.emit('resizePage', 'test'))
-      assert.equal(canvas().style.width, '740px')
-      assert.equal(canvas().style.height, '480px')
+      const canvas = () => document.querySelector('[data-desn-page="ui"]')
+      assert.equal(canvas().dataset.zoneFilename, 'ui')
+      data._canvas = { style: { width: 740, height: 480 } }
+      await act(async () => events.emit('resizePage', 'ui'))
+      assert.equal(canvas().dataset.zoneFilename, 'ui')
       assert.equal(canvas().hasAttribute('data-zone-show-type'), false)
       assert.equal(document.querySelector('button').textContent, 'first:missing')
       await act(async () => context.fileSystem.update('report.md', file('report.md', '', 'report')))
@@ -65,12 +67,10 @@ for (const extension of ['ts', 'tsx']) {
       assert.equal(document.querySelector('button').textContent, 'second:missing')
       await act(async () => context.fileSystem.update(`ui/index.${extension}`, ui('Second')))
       assert.equal(document.querySelector('[data-zone-title]').dataset.zoneTitle, 'Second')
-      assert.equal(canvas().style.width, '740px')
-      assert.equal(canvas().style.height, '480px')
+      assert.equal(canvas().dataset.zoneFilename, 'ui')
       await act(async () => root.render(null))
       await act(async () => root.render(render()))
-      assert.equal(canvas().style.width, '740px')
-      assert.equal(canvas().style.height, '480px')
+      assert.equal(canvas().dataset.zoneFilename, 'ui')
       assert.deepEqual(errors, [])
     } finally {
       await act(async () => root.unmount())

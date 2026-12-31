@@ -45,7 +45,7 @@ test('canvas 注入通过 comId 查询当前关联；未命中保留默认描述
   extensionSkillRegistry.registerSkills([...extensionSkillRegistry.getSkills(), skillDevelopment, {
     id: 'hidden',
     files: [{ path: 'SKILL.md', content: '---\nname: hidden\ndescription: 隐藏节点\n---' }],
-    ui: { type: 'hidden', title: '隐藏节点', showInMultiCanvasesList: false, runtime: () => null },
+    ui: { title: '隐藏节点', showInMultiCanvasesList: false, runtime: () => null },
   }])
   assert.deepEqual(designer.getMultiCanvasesList().map(node => node.type), ['app.prototype'])
   const dom = new JSDOM('<div>hello</div>')
@@ -81,7 +81,7 @@ test('技能开发模式从当前 src 文件动态组装多画布技能', async 
     id: 'external-id',
     files: [{ path: 'SKILL.md', content: externalMd }],
     scripts: { run: () => 'external' },
-    ui: { type: 'external-node', title: '外部节点', runtime: () => null },
+    ui: { title: '外部节点', runtime: () => null },
   }] }
   t.after(() => { globalThis.window = previousWindow })
   const source = name => resolve(projectRoot, name)
@@ -117,8 +117,8 @@ test('技能开发模式从当前 src 文件动态组装多画布技能', async 
   tool.validate(externalCall)
   assert.equal((await tool.execute(externalCall)).output, 'external')
   assert.throws(() => tool.validate({ ...externalCall, skill: 'external-id' }), /未知 Skill/)
-  registry.ensureComponentCanvas('development', 'skill.development', { files: [], _errors: [] })
-  const node = { type: 'text-statistics', title: '文本统计', runtime: () => null }
+  registry.ensureComponentCanvas('development', 'builtin:skill.development', { files: [], _errors: [] })
+  const node = { title: '文本统计', runtime: () => null }
   const count = () => 1
   const modules = { 'src/ui/index.ts': { __default: node }, 'src/scripts/count.ts': { default: count } }
   registry.setComponentContext('development', { getRuntimeFileSystems: () => [{
@@ -127,16 +127,18 @@ test('技能开发模式从当前 src 文件动态组装多画布技能', async 
   }] })
   const sandbox = load(source('canvas/global/sandbox/index.ts'))
   const designer = sandbox.getCanvasSandboxContext().getDesigner()
-  const external = designer.getMultiCanvasesList().find(item => item.type === 'external-node')
+  const external = designer.getMultiCanvasesList().find(item => item.type === 'external-skill')
   assert.equal(external.whenToUse, '外部技能说明')
   assert.equal(external.skill.name, 'external-skill')
   assert.match(external.skill.files[0].content, /`run`/)
   assert.equal(window.LINGSTYLE_SKILLS[0].files[0].content, externalMd)
-  const getDevelopment = () => designer.getMultiCanvasesList().find(item => item.type === node.type)
+  let developmentName = 'text-statistics'
+  const developmentId = 'builtin:skill.development.development'
+  const getDevelopment = () => designer.getMultiCanvasesList().find(item => item.type === developmentName)
   const getAddItems = load(source('canvas/extensions/getAddItems/index.ts')).default
   const { extensionSkillRegistry } = load(source('canvas/global/extension-nodes.ts'))
-  assert.ok(getAddItems().some(item => item.type === node.type && item.title === node.title && item.comNS === 'basic'))
-  assert.equal(extensionSkillRegistry.getNode(node.type).runtime, node.runtime)
+  assert.ok(getAddItems().some(item => item.type === 'builtin:skill.development.development' && item.title === node.title && item.comNS === 'basic'))
+  assert.equal(extensionSkillRegistry.getNode(developmentId).runtime, node.runtime)
   assert.equal(getDevelopment().whenToUse, '统计文本')
   assert.equal(getDevelopment().title, '文本统计')
   assert.equal(designer.getMultiCanvasesList().some(item => item.type === 'skill.development'), false)
@@ -156,19 +158,21 @@ test('技能开发模式从当前 src 文件动态组装多画布技能', async 
   const call = { skill: 'text-statistics', func: 'count' }
   tool.validate(call)
   assert.equal((await tool.execute(call)).output, '1')
-  node.type = 'updated-type'
+  const md = nodeFiles.find(file => file.fileName === 'src/SKILL.md')
+  developmentName = 'updated-type'
+  md.source = encodeURIComponent(skillMd.replace('name: text-statistics', 'name: updated-type'))
   node.title = '更新标题'
   assert.equal(getDevelopment().title, '更新标题')
-  assert.ok(getAddItems().some(item => item.type === node.type && item.title === node.title))
+  assert.ok(getAddItems().some(item => item.type === 'builtin:skill.development.development' && item.title === node.title))
   assert.equal(extensionSkillRegistry.getNode('text-statistics'), undefined)
-  assert.equal(extensionSkillRegistry.getNode(node.type).runtime, node.runtime)
-  const md = nodeFiles.find(file => file.fileName === 'src/SKILL.md')
+  assert.equal(extensionSkillRegistry.getNode(developmentId).runtime, node.runtime)
   md.source = encodeURIComponent('')
   assert.equal(getDevelopment(), undefined)
-  assert.equal(getAddItems().some(item => item.type === node.type), false)
-  assert.equal(extensionSkillRegistry.getNode(node.type), undefined)
+  assert.equal(getAddItems().some(item => item.type === 'builtin:skill.development.development'), false)
+  assert.equal(extensionSkillRegistry.getNode(developmentId), undefined)
   assert.throws(() => tool.validate(call), /未知 Skill/)
   md.source = encodeURIComponent(skillMd)
+  developmentName = 'text-statistics'
   mode = 'default'
   assert.equal(getDevelopment(), undefined)
 })
@@ -188,7 +192,7 @@ test('sendToAgent 发送触发节点和目标节点的当前清单标题', async
     [source('canvas/components/markdown/index.tsx'), () => ({ default: Markdown })],
     [source('canvas/global/extension-nodes.ts'), () => ({
       extensionSkillRegistry: {
-        getNode: () => ({ runtime: props => { sdk = props.sdk; return null } }),
+        getNode: () => ({ id: 'test', runtime: props => { sdk = props.sdk; return null } }),
         getNodes: () => [],
       },
     })],
@@ -215,7 +219,7 @@ test('sendToAgent 发送触发节点和目标节点的当前清单标题', async
     const shadow = document.getElementById('_mybricks-geo-webview_').attachShadow({ mode: 'open' })
     shadow.innerHTML = '<div id="trigger"></div><div id="target"></div>'
     const Runtime = load(source('canvas/basic/runtime/index.tsx')).default
-    renderToStaticMarkup(React.createElement(Runtime, { id: 'trigger', env: { slot: { type: 'test' } } }))
+    renderToStaticMarkup(React.createElement(Runtime, { id: 'trigger', data: { _skillId: 'test' }, env: { slot: { type: 'test' } } }))
     const markup = renderToStaticMarkup(React.createElement(sdk.components.Markdown, {
       content: '报告', path: 'docs/report.md',
     }))
@@ -266,7 +270,7 @@ test('技能开发预览 SDK 从测试目录读写并监听文件', async () => 
   const source = name => resolve(projectRoot, name)
   let sdk, router
   const extension = {
-    type: 'skill.development',
+    id: 'builtin:skill.development',
     sourceRoot: 'src',
     testRoot: 'skill-development-test',
     createDefaultCanvas: false,
@@ -284,14 +288,14 @@ test('技能开发预览 SDK 从测试目录读写并监听文件', async () => 
   const registry = load(source('canvas/global/canvasContext/index.ts')).default
   const { CanvasSourceFiles } = load(source('canvas/global/sandbox/source-files.ts'))
   router = new CanvasSourceFiles()
-  const data = { files: [{ fileName: 'src/report.md', source: encodeURIComponent('源码') }], _errors: [] }
+  const data = { _skillId: 'builtin:skill.development', files: [{ fileName: 'src/report.md', source: encodeURIComponent('源码') }], _errors: [] }
   registry.setComponentDataSource({ unassignedFiles: [
     { fileName: 'skill-development-test/canvas.yaml', source: encodeURIComponent('id: development\ntype: skill.development') },
     { fileName: 'skill-development-test/report.md', source: encodeURIComponent('测试') },
   ] })
-  registry.ensureComponentCanvas('development', 'skill.development', data)
+  registry.ensureComponentCanvas('development', 'builtin:skill.development', data)
   const Runtime = load(source('canvas/basic/runtime/index.tsx')).default
-  renderToStaticMarkup(React.createElement(Runtime, { id: 'development', data, env: { slot: { type: 'skill.development' } } }))
+  renderToStaticMarkup(React.createElement(Runtime, { id: 'development', data, env: { slot: { type: 'builtin:skill.development' } } }))
   assert.equal(sdk.files.read('report.md'), '测试')
   const changes = []
   const cancel = sdk.files.watch('report.md', () => changes.push(sdk.files.read('report.md')))
@@ -308,4 +312,80 @@ test('技能开发预览 SDK 从测试目录读写并监听文件', async () => 
   assert.equal(sdk.files.read('report.md'), undefined)
   assert.equal(changes.length, 3)
   assert.match(renderToStaticMarkup(React.createElement(sdk.components.Markdown, { content: '报告', path: 'report.md' })), /skill-development-test\/report.md/)
+})
+
+test('编辑器和运行时持久化技能 ID，兼容旧名称并保留已关联的技能', async () => {
+  const { default: React } = await import('react')
+  const { renderToStaticMarkup } = await import('react-dom/server')
+  const source = name => resolve(projectRoot, name)
+  const load = createSourceLoader(new Map([
+    [source('canvas/default-nodes/prototype/ui/runtime.tsx'), () => ({ default: () => null })],
+    [source('canvas/default-nodes/skill-development/ui/runtime.tsx'), () => ({ default: () => null })],
+    [source('canvas/basic/runtime/index.less'), () => ({ default: {} })],
+    [source('canvas/components/markdown/index.tsx'), () => ({ default: () => null })],
+    [source('canvas/global/sandbox/index.ts'), () => ({ getCanvasSandboxContext() {} })],
+    [source('src/mix/global-context.ts'), () => ({ default: {} })],
+    [source('src/mix/context/config.ts'), () => ({ default: { getSdk: () => ({}) } })],
+    [source('src/mix/context/next.ts'), () => ({ Context: class {
+      events = { on() {} }
+      constructor(options) {
+        this.config = { getSdk: () => ({}), ...options.config(this) }
+      }
+    } })],
+    [source('src/mix/editors/index.tsx'), () => ({
+      createContextEditors: () => () => ({}),
+    })],
+  ]))
+  const canvas = load(source('canvas/global/canvasContext/index.ts')).default
+  const { extensionSkillRegistry } = load(source('canvas/global/extension-nodes.ts'))
+  const skill = (id, name) => ({
+    id,
+    files: [{ path: 'SKILL.md', content: `---\nname: ${name}\ndescription: 测试\n---` }],
+    ui: {
+      title: name,
+      sourceRoot: id,
+      runtime: () => React.createElement('span', null, id),
+      config: () => ({ getEntryFile: () => id }),
+    },
+  })
+  const first = skill('first-id', 'legacy-name')
+  const second = skill('second-id', 'first-id')
+  extensionSkillRegistry.registerSkills([first, second])
+  let emit
+  canvas.setLoadParams({ data: { unassignedFiles: [] }, listen: listener => { emit = listener } })
+  const getEditors = load(source('canvas/basic/editors/index.ts')).default
+  const Runtime = load(source('canvas/basic/runtime/index.tsx')).default
+  const props = (id, type, data = {}) => ({
+    id, env: { slot: { type } }, data: { files: [], _errors: [], ...data },
+  })
+  const render = props => renderToStaticMarkup(React.createElement(Runtime, props))
+
+  const current = props('current', 'first-id')
+  emit('slotCreate', { comId: current.id, type: current.env.slot.type })
+  getEditors(current, {})
+  assert.equal(current.data._skillId, 'first-id')
+  assert.match(render(current), /first-id/)
+  assert.equal(canvas.getComponentContext('current').config.getEntryFile(), 'first-id')
+
+  const legacy = props('legacy', 'legacy-name')
+  emit('slotCreate', { comId: legacy.id, type: legacy.env.slot.type })
+  assert.equal(canvas.getActiveManifestPath(legacy.id), undefined)
+  assert.match(render(legacy), /first-id/)
+  assert.equal(legacy.data._skillId, 'first-id')
+
+  const persisted = props('persisted', 'legacy-name', { _skillId: 'second-id' })
+  getEditors(persisted, {})
+  assert.match(render(persisted), /second-id/)
+  assert.equal(persisted.data._skillId, 'second-id')
+  assert.equal(canvas.getComponentContext('persisted').config.getEntryFile(), 'second-id')
+  assert.equal(canvas.getSourceRoot(persisted.id), 'second-id')
+
+  const missing = props('missing', 'legacy-name', { _skillId: 'removed-id' })
+  getEditors(missing, {})
+  assert.match(render(missing), /当前环境未加载该扩展节点/)
+  assert.equal(missing.data._skillId, 'removed-id')
+
+  const unknown = props('unknown', 'unknown-name')
+  assert.match(render(unknown), /当前环境未加载该扩展节点/)
+  assert.equal(Object.hasOwn(unknown.data, '_skillId'), false)
 })

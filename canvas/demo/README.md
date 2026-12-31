@@ -2,7 +2,7 @@
 
 本指南用于开发可安装到 Lingstyle 无限画布中的扩展节点（节点类型）。扩展节点通过 Skill 定义 Agent 任务，通过 TypeScript 脚本实现程序逻辑（按需提供），通过 React UI 提供操作入口和结果展示。
 
-**开发任务的文件约定优先于通用无限画布项目的文件约定。** 当用户要求开发或修改扩展节点时，遵循第 1、2 节。在当前开发项目根目录直接创建 `SKILL.md`、`ui/index.ts`、`ui/runtime.tsx` 等文件，禁止额外创建以节点名称命名的外层目录、`canvas.yaml` 或无关的 `note.md`。节点类型由 `SKILL.md` 的 `name` 和 `ui/index.ts` 的 `type` 声明。
+**开发任务的文件约定优先于通用无限画布项目的文件约定。** 当用户要求开发或修改扩展节点时，遵循第 1、2 节。在当前开发项目根目录直接创建 `SKILL.md`、`ui/index.ts`、`ui/runtime.tsx` 等文件，禁止额外创建以节点名称命名的外层目录、`canvas.yaml` 或无关的 `note.md`。节点类型由 `SKILL.md` 的 `name` 声明，宿主通过技能注册时的 `id` 匹配节点。
 
 ## 1. 扩展节点开发
 
@@ -29,7 +29,7 @@
 
 ```md
 ---
-name: text-statistics # Skill 唯一标识，与 UI type 一致
+name: text-statistics # Skill 唯一名称及画布类型
 description: 当需要统计上游节点 Markdown 文件的行数和字符数时使用，生成文本统计报告。
 ---
 
@@ -62,7 +62,7 @@ export default function count(file: string, source: string) {
 
 ### 1.4 UI
 
-`ui/index.ts` 默认导出 UI 配置对象，仅包含 `type`、`title` 和 `runtime`。
+`ui/index.ts` 默认导出 UI 配置对象，仅包含 `title` 和 `runtime`。
 
 所有自定义 React 组件（包括 `runtime` 根组件和内部子组件）都必须从 `mybricks` 导入 `comRef` 并使用 `comRef` 包裹。UI 配置中的 `runtime` 指向包裹后的组件。
 
@@ -70,7 +70,6 @@ export default function count(file: string, source: string) {
 import runtime from './runtime'
 
 export default {
-  type: 'text-statistics', // 节点唯一类型，与 SKILL.md 的 name 一致
   title: '文本统计', // 节点显示名称
   runtime, // React 组件
 }
@@ -80,10 +79,10 @@ UI 样式统一使用 CSS Modules（Less），样式文件放在对应组件同�
 
 ### 1.5 交付检查
 
-- 项目根目录包含 `SKILL.md` 和 `ui/index.ts`，UI 入口默认导出包含 `type`、`title`、`runtime` 的配置对象，且 `runtime` 指向实际 React 组件。
+- 项目根目录包含 `SKILL.md` 和 `ui/index.ts`，UI 入口默认导出包含 `title`、`runtime` 的配置对象，且 `runtime` 指向实际 React 组件。
 - 所有自定义 React 组件均使用从 `mybricks` 导入的 `comRef` 包裹。
 - UI 样式使用 `*.module.less`，通过 CSS Modules 类名映射应用到对应组件。
-- Skill 的 `name` 与 UI 的 `type` 一致，参考文档及脚本路径有效。
+- Skill 的 `name` 有效且唯一，参考文档及脚本路径有效。
 - 开发产物中没有 `canvas.yaml`、额外节点外层目录或无关说明文件。
 
 ## 2. UI SDK
@@ -203,7 +202,7 @@ export default comRef(function TextStatisticsUI({ sdk }: { sdk: SDK }) {
 ```yaml
 id: u_sd23d # 唯一实例 ID
 title: 需求文档统计 # 展示标题
-type: text-statistics # 对应 UI 配置中的 type
+type: text-statistics # 对应 SKILL.md 的 name
 ```
 
 同一类型可创建多个节点实例，各自使用独立 ID 和目录。创建后系统会用宿主返回的组件 ID 替换清单中的临时 ID，并同步更新连接引用。后续编辑应使用保存后的 ID。实例目录保存业务文件、执行报告或生成的源码。

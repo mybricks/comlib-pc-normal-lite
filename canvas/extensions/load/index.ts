@@ -63,7 +63,17 @@ export function initializeCanvasData(data: Partial<CanvasData>): CanvasData {
 
 export default async function(params: LoadParams) {
   console.log("@load:start", params)
-  extensionSkillRegistry.registerSkills([prototype, ...(window.LINGSTYLE_SKILLS ?? [])]);
+  extensionSkillRegistry.registerSkills([prototype, ...(window.LINGSTYLE_SKILLS?.map(({ id, ui, files, scripts }) => {
+    return {
+      id,
+      ui: ui && {
+        title: ui.title,
+        runtime: ui.runtime,
+      },
+      files,
+      scripts
+    }
+  }) ?? [])]);
   // 宿主节点随后注册自身文件，避免把尚未注册的节点清单误当成新画布创建。
   canvasContext.setLoadParams({ ...params, data: initializeCanvasData(params.data) });
 

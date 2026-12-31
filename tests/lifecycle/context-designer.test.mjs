@@ -102,23 +102,30 @@ test('原型节点通过入口注入 Context 策略，实例缓存和刷新后�
   const load = createSourceLoader(new Map([
     [path('src/mix/context/next.ts'), () => ({ Context: context.constructor })],
     [path('canvas/default-nodes/prototype/ui/runtime.tsx'), () => ({ default: () => null })],
+    [path('canvas/default-nodes/skill-development/ui/runtime.tsx'), () => ({ default: () => null })],
+    [path('src/mix/context/config.ts'), () => ({ default: { getFrontendMode: () => 'default' } })],
   ]))
   const registry = load(path('canvas/global/canvasContext/index.ts')).default
-  registry.setComponentDataSource({ files: [], components: {} })
+  registry.setComponentDataSource({ unassignedFiles: [] })
   const { getBasicContext } = load(path('canvas/basic/context.ts'))
-  const mix = getBasicContext({ id: 'mix', env: { slot: { type: 'app.prototype' } }, data: { files: [] } })
+  const mixProps = { id: 'mix', env: { slot: { type: 'builtin:app.prototype' } }, data: { files: [] } }
+  const mix = getBasicContext(mixProps)
+  assert.equal(mixProps.data._skillId, 'builtin:app.prototype')
   const actions = { notifyChanged() {}, addUserAction() {}, removeUserAction() {} }
-  mix.setComponent({ params: { data: { files: [] } }, actions })
+  mix.setComponent({ params: mixProps, actions })
   assert.match(await mix.getDesigner().exportDesignerToMessage(), /页面渲染/)
   const { extensionSkillRegistry } = load(path('canvas/global/extension-nodes.ts'))
   extensionSkillRegistry.registerSkills([...extensionSkillRegistry.getSkills(), {
-    name: 'card', ui: {
-      type: 'app.card', title: '卡片', runtime: () => null,
+    id: 'app.card',
+    files: [{ path: 'SKILL.md', content: '---\nname: card\ndescription: 卡片技能\n---' }],
+    ui: {
+      title: '卡片', runtime: () => null,
       config: () => ({ getFrontendMode: () => 'gui_card', getEntryFile: () => 'card/index.tsx' }),
     },
   }])
   const cardProps = { id: 'card', env: { slot: { type: 'app.card' } }, data: { files: [], _errors: [] } }
   const card = getBasicContext(cardProps)
+  assert.equal(cardProps.data._skillId, 'app.card')
   card.setComponent({ params: cardProps, actions })
   assert.equal(getBasicContext(cardProps), card)
   assert.equal(mix.config.getFrontendMode(), 'prototype')
@@ -142,9 +149,11 @@ test('非原型节点初始化前后均返回固定的设计器摘要', async t 
   const load = createSourceLoader(new Map([
     [path('src/mix/context/next.ts'), () => ({ Context: context.constructor })],
     [path('canvas/default-nodes/prototype/ui/runtime.tsx'), () => ({ default: () => null })],
+    [path('canvas/default-nodes/skill-development/ui/runtime.tsx'), () => ({ default: () => null })],
+    [path('src/mix/context/config.ts'), () => ({ default: { getFrontendMode: () => 'default' } })],
   ]))
   const registry = load(path('canvas/global/canvasContext/index.ts')).default
-  registry.setComponentDataSource({ files: [], components: {} })
+  registry.setComponentDataSource({ unassignedFiles: [] })
   const { getBasicContext } = load(path('canvas/basic/context.ts'))
   const node = getBasicContext({ id: 'report', env: { slot: { type: 'text-statistics' } }, data: { files: [] } })
   assert.equal(await node.getDesigner().exportDesignerToMessage(), '渲染正常')
@@ -162,13 +171,17 @@ test('原型节点按宿主组件 ID 查询页面，普通 Context 保留全局�
   const load = createSourceLoader(new Map([
     [path('src/mix/context/next.ts'), () => ({ Context })],
     [path('canvas/default-nodes/prototype/ui/runtime.tsx'), () => ({ default: () => null })],
+    [path('canvas/default-nodes/skill-development/ui/runtime.tsx'), () => ({ default: () => null })],
+    [path('src/mix/context/config.ts'), () => ({ default: { getFrontendMode: () => 'default' } })],
   ]))
   const registry = load(path('canvas/global/canvasContext/index.ts')).default
-  registry.setComponentDataSource({ files: [], components: {} })
+  registry.setComponentDataSource({ unassignedFiles: [] })
   const { getBasicContext } = load(path('canvas/basic/context.ts'))
-  const env = { slot: { type: 'app.prototype' } }
-  const a = getBasicContext({ id: 'mix:a', env, data: {} })
-  const b = getBasicContext({ id: 'mix:b', env, data: {} })
+  const env = { slot: { type: 'builtin:app.prototype' } }
+  const aProps = { id: 'mix:a', env, data: {} }
+  const bProps = { id: 'mix:b', env, data: {} }
+  const a = getBasicContext(aProps)
+  const b = getBasicContext(bProps)
   const standalone = new Context()
   const names = instance => Array.from(instance.getCanvasList(), element => element.getAttribute('data-widget-name'))
   assert.deepEqual(names(a), [])
@@ -190,8 +203,8 @@ test('原型节点按宿主组件 ID 查询页面，普通 Context 保留全局�
   assert.deepEqual(names(b), ['B页面'])
   assert.deepEqual(names(standalone), ['A页面', 'A弹窗', 'B页面'])
   const actions = { notifyChanged() {}, addUserAction() {}, removeUserAction() {} }
-  a.setComponent({ params: { data: { files: [] } }, actions })
-  b.setComponent({ params: { data: { files: [] } }, actions })
+  a.setComponent({ params: aProps, actions })
+  b.setComponent({ params: bProps, actions })
   const messageA = await a.getDesigner().exportDesignerToMessage()
   const messageB = await b.getDesigner().exportDesignerToMessage()
   assert.match(messageA, /A页面/)
@@ -208,7 +221,7 @@ test('原型节点按宿主组件 ID 查询页面，普通 Context 保留全局�
   replacement.innerHTML = '<div data-desn-page="new.tsx" data-widget-name="新页面"></div>'
   root.append(replacement)
   assert.deepEqual(names(a), ['新页面'])
-  assert.equal(getBasicContext({ id: 'mix:a', env }), a)
+  assert.equal(getBasicContext(aProps), a)
 })
 
 test('同一 Context 注册多个运行时，源码更新、删除及撤销策略按实例分发', async t => {

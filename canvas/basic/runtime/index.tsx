@@ -13,7 +13,9 @@ import styles from './index.less'
 
 export default function BasicRuntime(props: any) {
   const context = getBasicContext(props)
-  const extensionNode = extensionSkillRegistry.getNode(props.env.slot.type)
+  const extensionNode = props.data._skillId != null
+    ? extensionSkillRegistry.getNode(props.data._skillId)
+    : undefined
   const Runtime = extensionNode?.runtime
   const testDirectory = extensionNode?.testRoot && `${extensionNode.testRoot}/`
   const components = useMemo(() => ({

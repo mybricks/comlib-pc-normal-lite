@@ -442,15 +442,17 @@ export class CanvasContext {
         if (typeof slot?.comId !== 'string' || !slot.comId || this.creatingManifests.size) return;
         const componentId = slot.comId;
         if (!this.hasComponent(componentId)) this.pendingComponentIds.add(componentId);
-        // 事件缺少节点类型时，等待 runtime 注册后再读取节点的初始化配置。
+        // 新节点的 slot.type 为技能 ID；旧节点的类型兼容由 basic/context.ts 处理。
         if (typeof slot.type !== 'string' || !slot.type) return;
-        this.registerSourceRoot(componentId, slot.type);
+        const node = extensionSkillRegistry.getNode(slot.type);
+        if (!node) return;
+        this.registerSourceRoot(componentId, node.id);
         this.selectManifests();
-        const customFilesCreated = this.createInitialFiles(componentId, slot.type);
+        const customFilesCreated = this.createInitialFiles(componentId, node.id);
         if (customFilesCreated) this.selectManifests();
         const defaultCreated = !this.activeManifests.has(componentId)
-          && this.createDefaultManifest(componentId, slot.type,
-            this.nodeData.get(componentId)?.files ?? this.data.unassignedFiles);
+          && this.createDefaultManifest(componentId, node.id,
+            this.data.unassignedFiles);
         if (!customFilesCreated && !defaultCreated) return;
         if (customFilesCreated) this.reconcileFileOwnership();
         this.flushConnectionEvents();
@@ -495,16 +497,16 @@ export class CanvasContext {
       this.creatingManifests.add(file.fileName);
       try {
         const title = typeof manifest.title === 'string' && manifest.title.trim() ? manifest.title : '未命名';
-        const extension = extensionSkillRegistry.getNode(manifest.type);
+        const extension = extensionSkillRegistry.getNodeByName(manifest.type);
         if (!extension) throw new Error(`不支持的画布类型：${String(manifest.type)}`);
-        const slot = { type: extension.type, comNS: BASIC_COM_NS, title };
+        const slot = { type: extension.id, comNS: BASIC_COM_NS, title };
         console.log("创建", fileNames)
         const { comId } = this.apiSet.nodeCreate(slot);
         if (typeof comId !== 'string' || !comId) throw new Error('nodeCreate 未返回有效的 comId。');
         if (!this.nodeData.has(comId)) this.pendingComponentIds.add(comId);
         created.set(temporaryId, comId);
-        createdTypes.set(comId, extension.type);
-        this.registerSourceRoot(comId, extension.type);
+        createdTypes.set(comId, extension.id);
+        this.registerSourceRoot(comId, extension.id);
       } catch (error) {
         this.creationErrors.set(file.fileName, { source: file.source, message: String(error) });
       } finally {
@@ -691,10 +693,11 @@ export class CanvasContext {
   }
 
   private createDefaultManifest(componentId: string, canvasType: string, files: CanvasData['unassignedFiles']): boolean {
-    if (extensionSkillRegistry.getNode(canvasType)?.createDefaultCanvas === false) return false;
+    const node = extensionSkillRegistry.getNode(canvasType);
+    if (node?.createDefaultCanvas === false) return false;
     const fileName = `untitled-${componentId}/canvas.yaml`;
     files.push({ fileName, source: encodeURIComponent(YAML.stringify({
-      id: componentId, title: '未命名标题', ...(canvasType ? { type: canvasType } : {}),
+      id: componentId, title: '未命名标题', ...(node?.name ? { type: node.name } : {}),
     })) });
     this.activeManifests.set(componentId, fileName);
     return true;
@@ -719,7 +722,7 @@ export class CanvasContext {
       component.params = { ...component.params, data };
     }
     if (this.creatingManifests.size && !this.activeManifests.has(componentId)) return;
-    // runtime 可能先于 slotCreate 注册；已有持久化文件的节点无需初始化。
+    // 重新加载已有持久化文件的节点时，无需再次初始化。
     if (!pending && dataChanged && data.files.length) this.initializedComponentIds.add(componentId);
     if (this.createInitialFiles(componentId, canvasType)) {
       sourceFilesChanged = true;
@@ -742,8 +745,9 @@ export class CanvasContext {
       const file = this.getManifestFile(componentId);
       if (file) {
         const document = YAML.parseDocument(decodeURIComponent(file.source));
-        if (!document.errors.length && !document.has('type')) {
-          document.set('type', canvasType);
+        const name = extensionSkillRegistry.getNode(canvasType)?.name;
+        if (name && !document.errors.length && !document.has('type')) {
+          document.set('type', name);
           file.source = encodeURIComponent(String(document));
           sourceFilesChanged = true;
         }

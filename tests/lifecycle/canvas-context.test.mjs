@@ -5,14 +5,18 @@ import { createSourceLoader, projectRoot } from './helpers/source-loader.mjs'
 
 const { Events } = createSourceLoader(new Map())(resolve(projectRoot, 'src/utils/events.ts'))
 
-test('画布 Skill 经 Designer 提供，脚本工具经插件提供并读取最新注册', async () => {
+test('画布 Skill 经 Designer 提供，脚本工具经插件提供并读取最新注册', async t => {
+  const previousWindow = globalThis.window
+  globalThis.window = {}
+  t.after(() => { globalThis.window = previousWindow })
   const source = name => resolve(projectRoot, name)
   const load = createSourceLoader(new Map([
     [source('canvas/default-nodes/prototype/ui/runtime.tsx'), () => ({ default() {} })],
+    [source('canvas/default-nodes/skill-development/ui/runtime.tsx'), () => ({ default() {} })],
     [source('canvas/global/sandbox/source-files.ts'), () => ({ CanvasSourceFiles: class {} })],
     [source('canvas/global/sandbox/dom-chip-info.ts'), () => ({})],
     [source('canvas/global/canvasContext/index.ts'), () => ({
-      default: { setLoadParams() {}, createManifestComponents() {} },
+      default: { setLoadParams() {}, createManifestComponents() {}, getSourceFiles: () => [] },
     })],
     [source('src/mix/context/next.ts'), () => ({ Context: class {} })],
     [source('src/mix/global-context.ts'), () => ({ default: { agentId: 'canvas' } })],
@@ -35,24 +39,34 @@ test('画布 Skill 经 Designer 提供，脚本工具经插件提供并读取最
   assert.equal(plugin.skills, undefined)
   const [tool] = plugin.tools
 
-  await initialize({ data: {}, skills: [
+  window.LINGSTYLE_SKILLS = [
     {
-      name: 'report',
-      ui: { type: 'report-view', title: '报告', runtime() {} },
-      files: [{ path: 'references/task.md', content: '任务说明' }],
+      id: 'report-view',
+      ui: { title: '报告', runtime() {} },
+      files: [
+        { path: 'SKILL.md', content: '---\nname: report\ndescription: 报告技能\n---' },
+        { path: 'references/task.md', content: '任务说明' },
+      ],
       scripts: { count: () => 3 },
     },
-    { name: 'headless', files: [{ path: 'references/task.md', content: '任务说明' }] },
-  ] })
+    {
+      id: 'headless-id',
+      files: [{ path: 'SKILL.md', content: '---\nname: headless\ndescription: 无界面技能\n---' }],
+    },
+  ]
+  await initialize({ data: {} })
   const updated = designer.getMultiCanvasesList()
-  assert.deepEqual(updated.map(node => node.type), ['report-view'])
-  assert.equal(updated.some(node => node.isPrototypeCanvas), false)
+  assert.deepEqual(updated.map(node => node.type), ['app.prototype', 'report'])
   const { extensionSkillRegistry } = load(source('canvas/global/extension-nodes.ts'))
+  const report = updated.find(node => node.type === 'report')
+  assert.equal(report.isPrototypeCanvas, undefined)
   assert.equal(extensionSkillRegistry.getNode('report-view').title, '报告')
-  assert.equal(updated[0].skill.name, 'report')
-  assert.match(updated[0].skill.files[0].content, /call_skill_func/)
-  assert.equal(updated[0].skill.files[1].content, '任务说明')
-  assert.deepEqual(tool.parameters.properties.skill.enum, ['report', 'headless'])
+  assert.equal(extensionSkillRegistry.getNode('report'), undefined)
+  assert.equal(extensionSkillRegistry.getNodeByName('report').id, 'report-view')
+  assert.equal(report.skill.name, 'report')
+  assert.match(report.skill.files[0].content, /call_skill_func/)
+  assert.equal(report.skill.files[1].content, '任务说明')
+  assert.deepEqual(extensionSkillRegistry.getAgentSkills().map(skill => skill.name), ['app.prototype', 'report', 'headless'])
   const params = { skill: 'report', func: 'count' }
   tool.validate(params)
   assert.equal((await tool.execute(params)).output, '3')
@@ -116,7 +130,7 @@ test('canvas context 动态读取 load 数据源，并按组件复用实例', ()
   const sourceData = { components }
   initialize({ data: sourceData })
   const { getBasicContext, getBasicProps } = load(resolve(projectRoot, 'canvas/basic/context.ts'))
-  const env = { slot: { type: 'app.prototype' } }
+  const env = { slot: { type: 'builtin:app.prototype' } }
   const getEditor = (props, actions) => getEditors(props, actions)['[data-docs-type="web-page"]']
   const props = { id: 'a', env, data: { count: -1 } }
   const runtimeContext = getBasicContext(props)
@@ -371,6 +385,8 @@ test('canvas 子组件就绪后初始化 designer，聚合刷新覆盖已有和�
     refreshDesigner(id) { refreshes.push(id) }
   }
   const load = createSourceLoader(new Map([
+    [source('canvas/default-nodes/prototype/ui/runtime.tsx'), () => ({ default() {} })],
+    [source('canvas/default-nodes/skill-development/ui/runtime.tsx'), () => ({ default() {} })],
     [source('src/mix/context/next.ts'), () => ({ Context })],
     [source('src/mix/global-context.ts'), () => ({ default: {} })],
     [source('src/mix/availableLibraries/index.ts'), () => ({ getEffectiveLibraries: () => [] })],
@@ -379,18 +395,20 @@ test('canvas 子组件就绪后初始化 designer，聚合刷新覆盖已有和�
   const sandbox = load(source('canvas/global/sandbox/index.ts')).getCanvasSandboxContext()
   sandbox.refreshDesigner('canvas-agent')
   const { getBasicContext } = load(source('canvas/basic/context.ts'))
-  const env = { slot: { type: 'app.prototype' } }
-  const mix = getBasicContext({ id: 'app', env })
+  const env = { slot: { type: 'builtin:app.prototype' } }
+  const props = { id: 'app', env, data: { files: [], _errors: [] } }
+  const mix = getBasicContext(props)
+  assert.equal(props.data._skillId, 'builtin:app.prototype')
   sandbox.refreshDesigner('canvas-agent')
   assert.deepEqual(refreshes, [])
   mix.events.emit('componentReady', false)
   assert.deepEqual(refreshes, [])
-  mix.component = {}
+  mix.component = { params: props }
   mix.events.emit('componentReady', true)
   assert.deepEqual(refreshes, ['app'])
   sandbox.refreshDesigner('canvas-agent')
   assert.deepEqual(refreshes, ['app', 'app'])
-  assert.equal(getBasicContext({ id: 'app', env }), mix)
+  assert.equal(getBasicContext(props), mix)
   sandbox.refreshDesigner('canvas-agent')
   assert.deepEqual(refreshes, ['app', 'app', 'app'])
 })
@@ -429,24 +447,31 @@ test('统一文件系统独立写入、组件视图回写、序列化和清单�
   assert.equal(registry.getFileDiagnostics().length, 1)
 })
 
-test('load 注入 nodeCreate，清单创建后关联组件并分发，同批文件顺序无关', () => {
+test('load 注入 nodeCreate，清单创建后关联组件并分发，同批文件顺序无关', t => {
+  const previousWindow = globalThis.window
+  globalThis.window = {}
+  t.after(() => { globalThis.window = previousWindow })
   const source = name => resolve(projectRoot, name)
   const load = createSourceLoader(new Map([
     [source('canvas/global/sandbox/index.ts'), () => ({ registerSandbox() {} })],
+    [source('canvas/default-nodes/prototype/ui/runtime.tsx'), () => ({ default() {} })],
+    [source('canvas/default-nodes/skill-development/ui/runtime.tsx'), () => ({ default() {} })],
   ]))
   const registry = load(source('canvas/global/canvasContext/index.ts')).default
   const initialize = load(source('canvas/extensions/load/index.ts')).default
   const { CanvasSourceFiles } = load(source('canvas/global/sandbox/source-files.ts'))
   const data = {}
   const creations = [], writes = []
+  const ownData = { files: [], _errors: [], initialized: true }
   const apiSet = {
     nodeCreate(slot) {
       creations.push(slot)
       const comId = `component-${creations.length}`
       // 宿主可能在返回 comId 前同步初始化组件。
-      registry.setComponentData(comId, { _errors: [], initialized: true })
+      registry.ensureComponentCanvas(comId, slot.type, ownData)
       registry.setComponentContext(comId, {
-        component: { params: { data: registry.getComponentData(comId) } },
+        component: { params: { id: comId, data: ownData } },
+        getSourceFiles: () => ownData.files,
         updateFile(file) { writes.push({ comId, file }) },
       })
       return { comId }
@@ -462,13 +487,15 @@ test('load 注入 nodeCreate，清单创建后关联组件并分发，同批文�
   ])
   assert.equal(result.success, true)
   assert.deepEqual(creations, [
-    { type: 'app.prototype', comNS: 'basic', title: '首页' },
+    { type: 'builtin:app.prototype', comNS: 'basic', title: '首页' },
   ])
-  assert.deepEqual(Object.fromEntries(Object.entries(data.components).map(([id, component]) => [id, component.canvasId])), { 'component-1': 'u_abc12' })
-  assert.equal(registry.getComponentData('component-1').initialized, true)
+  assert.equal(registry.getCanvasId('home/canvas.yaml'), 'component-1')
+  assert.equal(registry.getActiveManifestPath('component-1'), 'home/canvas.yaml')
+  assert.equal(ownData.initialized, true)
+  assert.deepEqual(ownData.files.map(file => file.fileName).sort(), ['home/canvas.yaml', 'home/index.tsx', 'home/nested/canvas.yaml'])
   assert.equal(writes.find(write => write.file.fileName === 'home/index.tsx').comId, 'component-1')
   router.updateFile({ fileName: 'home/canvas.yaml', content: 'id: u_abc12\ntitle: 新标题\ntype: app.prototype' })
-  initialize({ data: JSON.parse(JSON.stringify(data)), apiSet })
+  initialize({ data: JSON.parse(JSON.stringify(data)), apiSet, canvas: { slots: [{ comId: 'component-1' }] } })
   assert.equal(creations.length, 1)
 })
 

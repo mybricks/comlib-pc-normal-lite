@@ -20,7 +20,8 @@ export function buildSkillDevelopment(): (CanvasSkill & ExtensionSkill) | undefi
   const skill = parseCanvasSkill({ files })
   if (!skill) return
 
-  const context = canvasContext.getComponentContexts().find(([id]) => canvasContext.getSourceRoot(id) === 'src')?.[1]
+  const [comId, context] = canvasContext.getComponentContexts().find(([id]) => canvasContext.getSourceRoot(id) === 'src') ?? []
+  if (!comId) return
   const loadModule = (path: string) => {
     const fileName = root + path
     const fileSystem = context?.getRuntimeFileSystems(fileName).find(fs => fs.filesMap[fileName])
@@ -30,7 +31,7 @@ export function buildSkillDevelopment(): (CanvasSkill & ExtensionSkill) | undefi
   const uiFile = sourceFiles.find(file => file.fileName === root + 'ui/index.ts' || file.fileName === root + 'ui/index.tsx')
   if (!uiFile) return
   const node = loadModule(uiFile.fileName.slice(root.length))
-  if (!node || typeof node.type !== 'string' || typeof node.title !== 'string') return
+  if (!node || typeof node.title !== 'string') return
 
   const scripts: NonNullable<ExtensionSkill['scripts']> = {}
   for (const file of sourceFiles) {
@@ -43,9 +44,9 @@ export function buildSkillDevelopment(): (CanvasSkill & ExtensionSkill) | undefi
 
   return {
     ...skill,
-    id: node.type,
+    id: `${skillDevelopment.id}.${comId}`,
     scripts,
-    ui: { type: node.type, title: node.title, runtime: node.runtime },
+    ui: { title: node.title, runtime: node.runtime },
   }
 }
 

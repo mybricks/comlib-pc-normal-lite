@@ -2,11 +2,9 @@ import type { ComponentType } from 'react'
 import { parseCanvasSkill, toSkillFile } from '../extensions/load/skill-plugin'
 import type { CanvasSkill } from '../extensions/load/skill-plugin'
 import prototype from '../default-nodes/prototype'
-import skillDevelopment from '../default-nodes/skill-development/ui'
-import { buildSkillDevelopment } from '../default-nodes/skill-development'
+import skillDevelopment, { buildSkillDevelopment } from '../default-nodes/skill-development'
 
 export interface ExtensionNode {
-  type: string
   title: string
   runtime: ComponentType<any>
   config?: (getFiles: () => Array<{ fileName: string }>) => Partial<typeof import('../../src/mix/context/config').default>
@@ -32,7 +30,7 @@ export interface ExtensionSkill extends Pick<CanvasSkill, 'files' | 'scripts'> {
 }
 
 /** Lingstyle Skill 模式下额外提供的内置 UI 节点。 */
-const lingstyleSkillNodes: ExtensionNode[] = [skillDevelopment]
+const lingstyleSkillNodes = [{ ...skillDevelopment.ui, id: skillDevelopment.id, name: parseCanvasSkill(skillDevelopment)?.name }]
 
 class ExtensionSkillRegistry {
   private skills: ExtensionSkill[] = [prototype]
@@ -52,19 +50,25 @@ class ExtensionSkillRegistry {
     return config.getFrontendMode() === 'lingstyle-skill'
   }
 
-  getNode(type: string) {
-    return this.getNodes().find(node => node.type === type)
+  getNode(id: string) {
+    return this.getNodes().find(node => node.id === id)
+  }
+
+  getNodeByName(name: string) {
+    if (typeof name !== 'string' || !name) return undefined
+    return this.getNodes().reverse().find(node => node.name === name)
   }
 
   getNodes() {
-    const nodes = this.skills.flatMap(skill => skill.ui ? [skill.ui] : [])
+    const nodes = this.skills.flatMap(skill => skill.ui ? [{ ...skill.ui, id: skill.id, name: parseCanvasSkill(skill)?.name }] : [])
     if (this.isLingstyleSkillMode()) {
-      const registeredTypes = new Set(nodes.map(node => node.type))
-      nodes.push(...lingstyleSkillNodes.filter(node => !registeredTypes.has(node.type)))
+      const registeredIds = new Set(nodes.map(node => node.id))
+      nodes.push(...lingstyleSkillNodes.filter(node => !registeredIds.has(node.id)))
     }
-    const node = buildSkillDevelopment()?.ui
-    if (node) {
-      const index = nodes.findIndex(item => item.type === node.type)
+    const development = buildSkillDevelopment()
+    if (development?.ui) {
+      const node = { ...development.ui, id: development.id, name: development.name }
+      const index = nodes.findIndex(item => item.id === node.id)
       if (index === -1) nodes.push(node)
       else nodes[index] = node
     }
@@ -75,24 +79,28 @@ class ExtensionSkillRegistry {
     const development = this.isLingstyleSkillMode() ? buildSkillDevelopment() : undefined
     const skills = this.skills.flatMap(source => {
       const skill = parseCanvasSkill(source)
-      return skill && (!development || (skill.name !== development.name && skill.ui?.type !== development.ui?.type)) ? [skill] : []
+      return skill && (!development || (skill.name !== development.name && skill.id !== development.id)) ? [skill] : []
     })
     return development ? [...skills, development] : skills
   }
 
   getMultiCanvasesList() {
-    return this.getAgentSkills().flatMap(skill => {
+    const res = this.getAgentSkills().flatMap(skill => {
       if (!skill.ui || skill.ui.showInMultiCanvasesList === false) return []
-      const { type, title, isPrototypeCanvas } = skill.ui
+      const { title, isPrototypeCanvas } = skill.ui
       const { name, files } = toSkillFile(skill)
       return [{
-        type,
+        type: name,
         title,
         whenToUse: skill.description,
         isPrototypeCanvas,
         skill: { name, files },
       }]
     })
+
+    console.log("getMultiCanvasesList:", res)
+
+    return res
   }
 }
 

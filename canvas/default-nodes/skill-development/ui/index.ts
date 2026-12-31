@@ -12,7 +12,6 @@ declare global {
 
 export default {
   title: '新技能节点',
-  type: 'skill.development',
   isPrototypeCanvas: true,
   showInMultiCanvasesList: false,
   createDefaultCanvas: false,
@@ -37,7 +36,6 @@ description: 示例扩展节点模板，根据实际使用场景填写。
             content: `import runtime from './runtime'
 
 export default {
-  type: 'example-node',
   title: '示例节点',
   runtime,
 }

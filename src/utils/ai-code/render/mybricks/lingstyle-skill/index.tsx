@@ -9,7 +9,6 @@ import createLogger from '../utils/createLogger'
 import { createSDK, type SkillSDK } from './sdk'
 
 interface SkillDefinition {
-  type: string
   title: string
   runtime: React.ComponentType<{ sdk: SkillSDK }>
 }
@@ -53,13 +52,13 @@ export default function createMyBricks(props: CreateMyBricksProps, sdk?: SkillSD
           showCanvasToolbar={showCanvasToolbar}
           title={ui.title}
           debugging={debugging}
-          onDebug={!env.runtime || debugging ? () => togglePageDebug(props, context.config ?? configDefault, containerRef.current, debugging, ui.type, ui.title) : undefined}
+          onDebug={!env.runtime || debugging ? () => togglePageDebug(props, context.config ?? configDefault, containerRef.current, debugging, entryFile, ui.title) : undefined}
         >
           <div
             ref={containerRef}
             data-zone-type='page'
             data-zone-kind='page'
-            data-desn-page={ui.type}
+            data-desn-page={entryFile}
             data-zone-title={ui.title}
             data-zone-filename={entryFile}
             // style={{ width, height, ...debugTarget?.style }}

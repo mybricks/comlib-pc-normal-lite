@@ -24,7 +24,7 @@ function setup(path) {
     nodeCreate(slot) { created.push(slot); return { comId: 'new' } },
   })
   const nodeData = { files: [], _errors: [] }
-  registry.ensureComponentCanvas('u_abc12', 'app.prototype', nodeData)
+  registry.ensureComponentCanvas('u_abc12', 'builtin:app.prototype', nodeData)
   return { nodeData, registry, router: new CanvasSourceFiles(), data, content, deleted, created }
 }
 
@@ -37,33 +37,33 @@ test('扩展节点添加菜单按全局前端模式注入技能开发节点', t 
   const load = createSourceLoader(new Map([
     [source('src/utils/echarts-for-react.tsx'), () => ({ default: () => null })],
     [source('canvas/default-nodes/skill-development/ui/runtime.tsx'), () => ({ default: () => null })],
-    [source('canvas/default-nodes/prototype/index.ts'), () => ({ default: { name: 'test', ui: {
-      type: 'test', title: '测试节点', runtime: () => null,
+    [source('canvas/default-nodes/prototype/index.ts'), () => ({ default: { id: 'test-id', name: 'test', ui: {
+      title: '测试节点', runtime: () => null,
     } } })],
   ]))
   const getAddItems = load(source('canvas/extensions/getAddItems/index.ts')).default
   assert.deepEqual(getAddItems(), [
-    { type: 'test', comNS: 'basic', title: '测试节点' },
-    { type: 'skill.development', comNS: 'basic', title: '新技能节点' },
+    { type: 'test-id', comNS: 'basic', title: '测试节点' },
+    { type: 'builtin:skill.development', comNS: 'basic', title: '新技能节点' },
   ])
   const { extensionSkillRegistry } = load(source('canvas/global/extension-nodes.ts'))
-  assert.equal(typeof extensionSkillRegistry.getNode('skill.development').runtime, 'function')
-  const config = extensionSkillRegistry.getNode('skill.development').config(() => [{ fileName: 'existing/canvas.yaml' }])
+  assert.equal(typeof extensionSkillRegistry.getNode('builtin:skill.development').runtime, 'function')
+  const config = extensionSkillRegistry.getNode('builtin:skill.development').config(() => [{ fileName: 'existing/canvas.yaml' }])
   assert.equal(config.getEntryFile(), 'ui')
   assert.equal(config.getFrontendMode(), 'lingstyle-skill')
-  assert.equal(extensionSkillRegistry.getSkills().some(skill => skill.ui?.type === 'skill.development'), false)
+  assert.equal(extensionSkillRegistry.getSkills().some(skill => skill.id === 'builtin:skill.development'), false)
   componentRuntime.mode = 'prototype'
-  assert.deepEqual(getAddItems(), [{ type: 'test', comNS: 'basic', title: '测试节点' }])
+  assert.deepEqual(getAddItems(), [{ type: 'test-id', comNS: 'basic', title: '测试节点' }])
   componentRuntime.mode = 'lingstyle-skill'
   extensionSkillRegistry.registerSkills([])
-  assert.deepEqual(getAddItems(), [{ type: 'skill.development', comNS: 'basic', title: '新技能节点' }])
-  assert.equal(typeof extensionSkillRegistry.getNode('skill.development').runtime, 'function')
+  assert.deepEqual(getAddItems(), [{ type: 'builtin:skill.development', comNS: 'basic', title: '新技能节点' }])
+  assert.equal(typeof extensionSkillRegistry.getNode('builtin:skill.development').runtime, 'function')
   assert.deepEqual(extensionSkillRegistry.getSkills(), [])
   componentRuntime.mode = 'default'
   assert.deepEqual(getAddItems(), [])
-  assert.equal(extensionSkillRegistry.getNode('skill.development'), undefined)
+  assert.equal(extensionSkillRegistry.getNode('builtin:skill.development'), undefined)
   componentRuntime.mode = 'lingstyle-skill'
-  assert.deepEqual(getAddItems(), [{ type: 'skill.development', comNS: 'basic', title: '新技能节点' }])
+  assert.deepEqual(getAddItems(), [{ type: 'builtin:skill.development', comNS: 'basic', title: '新技能节点' }])
 })
 
 test('宿主已有节点的清单先于组件注册被推送时不创建节点', () => {
@@ -79,7 +79,7 @@ test('宿主已有节点的清单先于组件注册被推送时不创建节点',
   assert.deepEqual(created, [])
 
   const nodeData = { files: [], _errors: [] }
-  registry.ensureComponentCanvas('u_abc12', 'app.prototype', nodeData)
+  registry.ensureComponentCanvas('u_abc12', 'builtin:app.prototype', nodeData)
   assert.deepEqual(nodeData.files.map(file => file.fileName), ['existing/canvas.yaml'])
 })
 
@@ -93,11 +93,11 @@ test('源码面板先于节点注册时，自动收到持久化源码', async ()
     { fileName: 'late/canvas.yaml', source: encodeURIComponent('id: late\ntype: app.prototype') },
     { fileName: 'late/index.tsx', source: 'source' },
   ], _errors: [] }
-  registry.ensureComponentCanvas('late', 'app.prototype', data)
+  registry.ensureComponentCanvas('late', 'builtin:app.prototype', data)
   await Promise.resolve()
   assert.equal(snapshots.length, 1)
   assert.ok(snapshots[0].includes('late/index.tsx'))
-  registry.ensureComponentCanvas('late', 'app.prototype', data)
+  registry.ensureComponentCanvas('late', 'builtin:app.prototype', data)
   await Promise.resolve()
   assert.equal(snapshots.length, 1)
   unsubscribe()
@@ -110,7 +110,7 @@ test('同一批节点注册只通知源码面板一次，下一批仍会刷新',
     snapshots.push(registry.getSourceFiles().map(file => file.fileName))
   })
   for (const id of ['first', 'second', 'third']) {
-    registry.ensureComponentCanvas(id, 'app.prototype', { files: [], _errors: [] })
+    registry.ensureComponentCanvas(id, 'builtin:app.prototype', { files: [], _errors: [] })
   }
   assert.equal(snapshots.length, 0)
   await Promise.resolve()
@@ -118,7 +118,7 @@ test('同一批节点注册只通知源码面板一次，下一批仍会刷新',
   for (const id of ['first', 'second', 'third']) {
     assert.ok(snapshots[0].includes(`untitled-${id}/canvas.yaml`))
   }
-  registry.ensureComponentCanvas('fourth', 'app.prototype', { files: [], _errors: [] })
+  registry.ensureComponentCanvas('fourth', 'builtin:app.prototype', { files: [], _errors: [] })
   await Promise.resolve()
   assert.equal(snapshots.length, 2)
   assert.ok(snapshots[1].includes('untitled-fourth/canvas.yaml'))
@@ -210,7 +210,7 @@ test('重写已存在的清单也能接管，重载从组件自身清单恢复�
   assert.equal(s.registry.isActiveFile('second/index.tsx'), true)
   const restored = JSON.parse(JSON.stringify(s.data))
   s.registry.setComponentDataSource(restored)
-  s.registry.ensureComponentCanvas('u_abc12', 'app.prototype', JSON.parse(JSON.stringify(s.nodeData)))
+  s.registry.ensureComponentCanvas('u_abc12', 'builtin:app.prototype', JSON.parse(JSON.stringify(s.nodeData)))
   assert.equal(s.registry.isActiveFile('first/index.tsx'), false)
   assert.equal(s.registry.isActiveFile('second/index.tsx'), true)
 })

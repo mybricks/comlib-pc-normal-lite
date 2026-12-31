@@ -3,7 +3,6 @@ import { isCanvasManifest } from '../../../global/source-path'
 
 export default {
   title: '绘制原型',
-  type: 'app.prototype',
   isPrototypeCanvas: true,
   runtime,
   config: (getFiles: () => Array<{ fileName: string }>) => ({

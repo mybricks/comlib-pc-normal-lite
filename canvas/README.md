@@ -15,7 +15,7 @@
 ```yaml
 id: u_wwUPd 画布id
 title: 画布标题
-type: 画布类型
+type: 技能 SKILL.md 的 name
 ```
 组件节点的 `props.data.files` 保存所属目录的文件，项目数据的 `unassignedFiles` 保存根目录文件、公共文件和尚未归属组件的目录文件。文件格式为 `{ fileName, source }`，路径相对项目根目录，`source` 使用 URI 编码。`canvasContext.getSourceFiles()` 聚合两处文件供 AI、代码面板及版本管理读取。
 
@@ -29,7 +29,9 @@ type: 画布类型
 
 删除最后一份清单时删除宿主组件及连接，将剩余源码转回 `unassignedFiles`。如果还有相同 ID 的有效清单则复用组件并切换目录。宿主主动删除组件时清理该 ID 对应的目录文件。清单存在但无效时报告诊断，保留组件以便修复。
 
-手动添加节点时直接在节点 `data.files` 中生成 `untitled-{comId}/canvas.yaml`。AI 创建清单时按清单 `type` 查找扩展节点并调用 `apiSet.nodeCreate`，标题取清单 `title`，缺省为“未命名”。创建失败保留无归属文件并报告诊断，重新写入清单可以重试。
+技能注册的 `id` 用于宿主节点匹配，应保持稳定。 节点首次进入编辑器或运行时时，将匹配到的技能 ID 写入节点 `data._skillId`。已有该字段时始终按其匹配；字段缺失时先按宿主 `slot.type` 查找技能 ID，再按技能名称兼容旧节点。匹配不到时保留原有数据。技能的 `name` 用于清单、Agent 技能列表和脚本调用。开发中的技能使用自身稳定的注册 ID，修改技能名称后已有节点仍按 ID 匹配；同名技能在清单匹配时优先使用开发中的技能。
+
+手动添加节点时直接在节点 `data.files` 中生成 `untitled-{comId}/canvas.yaml`。AI 创建清单时按清单 `type` 匹配技能 SKILL.md 的 `name`，再使用技能的 `id` 作为宿主节点的 `type` 调用 `apiSet.nodeCreate`，标题取清单 `title`，缺省为“未命名”。创建失败保留无归属文件并报告诊断，重新写入清单可以重试。
 
 ### 组件与连接存储
 
