@@ -31,15 +31,14 @@ export interface ExtensionSkill extends Pick<CanvasSkill, 'files' | 'scripts'> {
   ui?: ExtensionNode
 }
 
-const defaultSkills: ExtensionSkill[] = [prototype]
 /** Lingstyle Skill 模式下额外提供的内置 UI 节点。 */
 const lingstyleSkillNodes: ExtensionNode[] = [skillDevelopment]
 
 class ExtensionSkillRegistry {
-  private skills: ExtensionSkill[] = [...defaultSkills]
+  private skills: ExtensionSkill[] = [prototype]
 
-  registerSkills(skills: ExtensionSkill[] = defaultSkills, additionalSkills: ExtensionSkill[] = []) {
-    this.skills = [...skills, ...additionalSkills]
+  registerSkills(skills: ExtensionSkill[]) {
+    this.skills = [...skills]
   }
 
   getSkills(): readonly ExtensionSkill[] {
