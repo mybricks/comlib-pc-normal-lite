@@ -190,9 +190,42 @@ export function renderUIDesignPage(
       top: `${(page.top - origin.top) / zoom - parent.clientTop + parent.scrollTop}px`,
       width: `${page.width / zoom}px`,
       height: `${Math.max(page.height / zoom, height)}px`,
-      background: '#fff',
+      // 补底只作用于画布外壳，不进入可编辑内容和源码回写。
+      background: readCanvasBackground(),
     })
     if (content.parentNode) alignTextVisuals()
+  }
+
+  function readCanvasBackground() {
+    if (
+      iframe ||
+      fromEle.hasAttribute('data-zone-type') ||
+      containerEle.closest('[data-ui-design-page-id]')
+    ) return '#fff'
+
+    function paintsBackground(cs: CSSStyleDeclaration) {
+      if (cs.display === 'contents' || cs.backgroundClip === 'text') return false
+      const image = cs.backgroundImage
+      const color = cs.backgroundColor
+      return (
+        (!!image && !/^none(?:,\s*none)*$/.test(image)) ||
+        (!!color &&
+          color !== 'transparent' &&
+          !/^rgba\([^)]*,\s*0(?:\.0+)?\)$/.test(color) &&
+          !/\/\s*0(?:\.0+)?%?\s*\)$/.test(color))
+      )
+    }
+
+    // 选区自己的背景已由内容层绘制，避免重复叠加半透明底色。
+    if (!paintsBackground(getComputedStyle(fromEle))) {
+      for (let parent = fromEle.parentElement; parent; parent = parent.parentElement) {
+        const cs = getComputedStyle(parent)
+        if (paintsBackground(cs)) return cs.background
+        // 允许使用区域根节点的背景，但不能取到区域外的背景。
+        if (parent.hasAttribute('data-zone-type')) break
+      }
+    }
+    return '#fff'
   }
 
   function renderContent() {
