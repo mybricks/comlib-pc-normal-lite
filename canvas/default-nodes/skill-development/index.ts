@@ -1,29 +1,24 @@
 import type { ExtensionSkill } from '../../global/extension-nodes'
 import canvasContext from '../../global/canvasContext'
-import YAML from 'yaml'
+import { parseCanvasSkill } from '../../extensions/load/skill-plugin'
+import type { CanvasSkill } from '../../extensions/load/skill-plugin'
 import skillMd from './SKILL.md'
 import ui from './ui'
 
 const skillDevelopment = {
   id: 'skill.development',
-  name: 'skill.development',
-  displayName: '新技能节点',
-  description: '新技能节点',
   files: [{ path: 'SKILL.md', content: skillMd }],
   ui,
 } satisfies ExtensionSkill
 
 /** 将当前项目的源码转换为技能目录相对路径，每次调用读取最新文件。 */
-export function buildSkillDevelopment(): ExtensionSkill | undefined {
+export function buildSkillDevelopment(): (CanvasSkill & ExtensionSkill) | undefined {
   const root = 'src/'
   const sourceFiles = canvasContext.getSourceFiles().filter(file => file.fileName.startsWith(root) && file.fileName.length > root.length)
   const files = sourceFiles.filter(file => file.fileName.endsWith('.md'))
     .map(file => ({ path: file.fileName.slice(root.length), content: decodeURIComponent(file.source) }))
-  const skillFile = files.find(file => file.path === 'SKILL.md')
-  const frontmatter = skillFile?.content.match(/^\uFEFF?---[ \t]*\r?\n([\s\S]*?)\r?\n---[ \t]*(?:\r?\n|$)/)
-  const document = frontmatter && YAML.parseDocument(frontmatter[1])
-  const metadata = document && !document.errors.length ? document.toJSON() : undefined
-  if (typeof metadata?.name !== 'string' || !metadata.name.trim() || typeof metadata.description !== 'string') return
+  const skill = parseCanvasSkill({ files })
+  if (!skill) return
 
   const context = canvasContext.getComponentContexts().find(([id]) => canvasContext.getSourceRoot(id) === 'src')?.[1]
   const loadModule = (path: string) => {
@@ -47,10 +42,8 @@ export function buildSkillDevelopment(): ExtensionSkill | undefined {
   }
 
   return {
-    name: metadata.name,
-    displayName: node.title,
-    description: metadata.description,
-    files,
+    ...skill,
+    id: node.type,
     scripts,
     ui: { type: node.type, title: node.title, runtime: node.runtime },
   }

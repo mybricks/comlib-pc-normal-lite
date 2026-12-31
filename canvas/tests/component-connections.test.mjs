@@ -515,7 +515,8 @@ test('节点创建配置初始化项目文件，支持宿主事件、runtime 和
   const { registerExtensionSkills } = load(resolve(projectRoot, 'canvas/global/extension-nodes.ts'))
   const calls = []
   const skill = {
-    name: 'custom',
+    id: 'custom',
+    files: [{ path: 'SKILL.md', content: '---\nname: custom\ndescription: 自定义节点\n---' }],
     ui: {
       type: 'custom', title: '自定义节点', runtime() {}, createDefaultCanvas: false,
       createFiles({ comId }) {

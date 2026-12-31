@@ -5,6 +5,12 @@ import { registerExtensionSkills } from '../../global/extension-nodes';
 import type { ExtensionSkill } from '../../global/extension-nodes';
 
 export type { CanvasSkill, CanvasSkillFile } from './skill-plugin';
+
+declare global {
+  interface Window {
+    LINGSTYLE_SKILLS?: ExtensionSkill[];
+  }
+}
 export { createCallSkillFuncsTool, toSkillFile } from './skill-plugin';
 
 export interface CanvasData {
@@ -58,9 +64,16 @@ export function initializeCanvasData(data: Partial<CanvasData>): CanvasData {
 
 export default async function(params: LoadParams) {
   console.log("@load:start", params)
-  const lingstyleSkills = typeof window !== 'undefined'
-    ? (window as Window & { LINGSTYLE_SKILLS?: ExtensionSkill[] }).LINGSTYLE_SKILLS
-    : undefined;
+  let lingstyleSkills = window.LINGSTYLE_SKILLS;
+
+  if (lingstyleSkills) {
+    lingstyleSkills = lingstyleSkills.map(({ files, scripts, id, ui }) => { 
+      return {
+        files, scripts, id, ui
+      }
+    })
+  }
+
   registerExtensionSkills(params.skills, lingstyleSkills);
   // 宿主节点随后注册自身文件，避免把尚未注册的节点清单误当成新画布创建。
   canvasContext.setLoadParams({ ...params, data: initializeCanvasData(params.data) });

@@ -8,22 +8,22 @@ export interface CanvasSkillFile {
 
 export interface CanvasSkill {
   name: string;
-  displayName?: string;
-  description?: string;
-  /** 技能目录内的文件列表；未提供 SKILL.md 时自动生成。 */
-  files?: CanvasSkillFile[];
+  description: string;
+  /** 技能目录内的文件列表，必须包含 SKILL.md。 */
+  files: CanvasSkillFile[];
   /** 可通过 call_skill_func 调用的方法集合。 */
   scripts?: Record<string, (...args: any[]) => any>;
 }
 
-export function getSkillDescription(skill: CanvasSkill): string {
+export function parseCanvasSkill<T extends Pick<CanvasSkill, 'files' | 'scripts'>>(skill: T): (T & CanvasSkill) | undefined {
   const skillMd = skill.files?.find(file => file.path === 'SKILL.md');
   const frontmatter = skillMd?.content.match(/^\uFEFF?---[ \t]*\r?\n([\s\S]*?)\r?\n---[ \t]*(?:\r?\n|$)/);
-  if (frontmatter) {
-    const metadata = YAML.parse(frontmatter[1]);
-    if (typeof metadata?.description === 'string') return metadata.description;
-  }
-  return skill.description ?? skill.displayName ?? skill.name;
+  if (!frontmatter) return;
+  const document = YAML.parseDocument(frontmatter[1]);
+  if (document.errors.length) return;
+  const metadata = document.toJSON();
+  if (typeof metadata?.name !== 'string' || !metadata.name.trim() || typeof metadata.description !== 'string') return;
+  return { ...skill, name: metadata.name, description: metadata.description };
 }
 
 function createValidationError(message: string) {
@@ -51,39 +51,15 @@ function buildMethodsSection(skill: CanvasSkill): string {
   ].join('\n');
 }
 
-function buildSkillMd(skill: CanvasSkill): string {
-  const frontmatter = [
-    '---',
-    `name: ${skill.name}`,
-    `description: ${skill.description ?? skill.displayName ?? skill.name}`,
-    '---',
-  ].join('\n');
-  const methods = buildMethodsSection(skill);
-  const body = [
-    `# ${skill.displayName ?? skill.name}`,
-    '',
-    skill.description ?? '',
-    '',
-    ...(methods ? [methods] : []),
-  ].join('\n');
-  return `${frontmatter}\n\n${body}\n`;
-}
-
 /** 将外部 Skill 转为 plugin-ai 的 SkillFile：保留全部 files，并为 SKILL.md 注入可用方法。 */
 export function toSkillFile(skill: CanvasSkill) {
-  const files = (skill.files ?? []).map(file => ({ ...file }));
+  const files = skill.files.map(file => ({ ...file }));
   const methods = buildMethodsSection(skill);
-  const skillMd = files.find(file => file.path === 'SKILL.md');
-  if (!skillMd) {
-    files.unshift({ path: 'SKILL.md', content: buildSkillMd(skill) });
-  } else if (methods) {
+  const skillMd = files.find(file => file.path === 'SKILL.md')!;
+  if (methods) {
     skillMd.content = `${skillMd.content.trimEnd()}\n\n${methods}\n`;
   }
-  return {
-    name: skill.name,
-    ...(skill.displayName ? { displayName: skill.displayName } : {}),
-    files,
-  };
+  return { name: skill.name, files };
 }
 
 export function createCallSkillFuncsTool(source: readonly CanvasSkill[] | (() => readonly CanvasSkill[])) {

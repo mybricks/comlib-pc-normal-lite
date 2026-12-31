@@ -169,7 +169,7 @@ export class CanvasSourceFiles {
   }
 
   private notifyEdited(): void {
-    if (typeof window !== 'undefined') (window as any)._mybricksOnEdit_?.();
+    (window as any)._mybricksOnEdit_?.();
   }
 
   updateFile(file: Parameters<Context['updateFile']>[0], options?: any): void {

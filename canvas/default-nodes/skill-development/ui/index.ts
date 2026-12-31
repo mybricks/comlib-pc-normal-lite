@@ -19,7 +19,7 @@ export default {
   sourceRoot: 'src',
   // testRoot,
   createFiles: (/* { comId }: { comId: string } */) => {
-    const files = typeof window !== 'undefined' ? window._lingstyle_skill_default_data_?.files : undefined
+    const files = window._lingstyle_skill_default_data_?.files
     const sourceFiles = Array.isArray(files)
       ? files.map(({ fileName, source }) => ({ fileName: `src/${fileName}`, content: decodeURIComponent(source) }))
       : [

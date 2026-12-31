@@ -5,9 +5,7 @@ import count from './scripts/count'
 import ui from './ui'
 
 export default {
-  name: 'text-statistics',
-  displayName: '文本统计',
-  description: '统计上游节点的 Markdown 文件行数和字符数，并生成报告。',
+  id: 'text-statistics',
   files: [
     { path: 'SKILL.md', content: skillMd },
     { path: 'references/report.md', content: reportMd },

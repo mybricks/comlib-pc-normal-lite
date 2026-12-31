@@ -25,7 +25,8 @@ export interface ExtensionNode {
 
 export const BASIC_COM_NS = 'basic'
 
-export interface ExtensionSkill extends CanvasSkill {
+export interface ExtensionSkill extends Pick<CanvasSkill, 'files' | 'scripts'> {
+  id: string
   ui?: ExtensionNode
 }
 

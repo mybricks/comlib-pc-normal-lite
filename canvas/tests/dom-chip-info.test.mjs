@@ -40,7 +40,8 @@ test('canvas 注入通过 comId 查询当前关联；未命中保留默认描述
   const { getExtensionSkills, registerExtensionSkills } = load(source('canvas/global/extension-nodes.ts'))
   const skillDevelopment = load(source('canvas/default-nodes/skill-development/index.ts')).default
   registerExtensionSkills([...getExtensionSkills(), skillDevelopment, {
-    name: 'hidden',
+    id: 'hidden',
+    files: [{ path: 'SKILL.md', content: '---\nname: hidden\ndescription: 隐藏节点\n---' }],
     ui: { type: 'hidden', title: '隐藏节点', showInMultiCanvasesList: false, runtime: () => null },
   }])
   assert.deepEqual(designer.getMultiCanvasesList().map(node => node.type), ['app.prototype'])
@@ -72,7 +73,13 @@ test('canvas 注入通过 comId 查询当前关联；未命中保留默认描述
 test('技能开发模式从当前 src 文件动态组装多画布技能', async t => {
   const previousWindow = globalThis.window
   let mode = 'lingstyle-skill'
-  globalThis.window = { _sandbox_: { config: {} } }
+  const externalMd = '---\nname: external-skill\ndescription: 外部技能说明\n---'
+  globalThis.window = { _sandbox_: { config: {} }, LINGSTYLE_SKILLS: [{
+    id: 'external-id',
+    files: [{ path: 'SKILL.md', content: externalMd }],
+    scripts: { run: () => 'external' },
+    ui: { type: 'external-node', title: '外部节点', runtime: () => null },
+  }] }
   t.after(() => { globalThis.window = previousWindow })
   const source = name => resolve(projectRoot, name)
   let plugin
@@ -102,7 +109,11 @@ test('技能开发模式从当前 src 文件动态组装多画布技能', async 
   ]
   await load(source('canvas/extensions/load/index.ts')).default({ data: { unassignedFiles: files } })
   const tool = plugin.tools.find(tool => tool.name === 'call_skill_func')
-  assert.equal(tool.parameters.properties.skill.enum.includes('text-statistics'), false)
+  assert.throws(() => tool.validate({ skill: 'text-statistics', func: 'count' }), /未知 Skill/)
+  const externalCall = { skill: 'external-skill', func: 'run' }
+  tool.validate(externalCall)
+  assert.equal((await tool.execute(externalCall)).output, 'external')
+  assert.throws(() => tool.validate({ ...externalCall, skill: 'external-id' }), /未知 Skill/)
   registry.ensureComponentCanvas('development', 'skill.development', { files: [], _errors: [] })
   const node = { type: 'text-statistics', title: '文本统计', runtime: () => null }
   const count = () => 1
@@ -113,6 +124,11 @@ test('技能开发模式从当前 src 文件动态组装多画布技能', async 
   }] })
   const sandbox = load(source('canvas/global/sandbox/index.ts'))
   const designer = sandbox.getCanvasSandboxContext().getDesigner()
+  const external = designer.getMultiCanvasesList().find(item => item.type === 'external-node')
+  assert.equal(external.whenToUse, '外部技能说明')
+  assert.equal(external.skill.name, 'external-skill')
+  assert.match(external.skill.files[0].content, /`run`/)
+  assert.equal(window.LINGSTYLE_SKILLS[0].files[0].content, externalMd)
   const getDevelopment = () => designer.getMultiCanvasesList().find(item => item.type === node.type)
   const getAddItems = load(source('canvas/extensions/getAddItems/index.ts')).default
   const { getExtensionNode } = load(source('canvas/global/extension-nodes.ts'))
@@ -135,7 +151,6 @@ test('技能开发模式从当前 src 文件动态组装多画布技能', async 
   assert.deepEqual(getDevelopment().skill.files.map(file => file.path), ['SKILL.md'])
   assert.equal(sandbox.getAgentExtensionSkills().find(skill => skill.name === 'text-statistics').scripts.count, count)
   const call = { skill: 'text-statistics', func: 'count' }
-  assert.ok(tool.parameters.properties.skill.enum.includes(call.skill))
   tool.validate(call)
   assert.equal((await tool.execute(call)).output, '1')
   node.type = 'updated-type'
@@ -149,7 +164,7 @@ test('技能开发模式从当前 src 文件动态组装多画布技能', async 
   assert.equal(getDevelopment(), undefined)
   assert.equal(getAddItems().some(item => item.type === node.type), false)
   assert.equal(getExtensionNode(node.type), undefined)
-  assert.equal(tool.parameters.properties.skill.enum.includes(call.skill), false)
+  assert.throws(() => tool.validate(call), /未知 Skill/)
   md.source = encodeURIComponent(skillMd)
   mode = 'default'
   assert.equal(getDevelopment(), undefined)

@@ -1,6 +1,6 @@
 import { getExtensionSkills, isLingstyleSkillMode } from '../extension-nodes';
 import { buildSkillDevelopment } from '../../default-nodes/skill-development';
-import { getSkillDescription, toSkillFile } from '../../extensions/load/skill-plugin';
+import { parseCanvasSkill, toSkillFile } from '../../extensions/load/skill-plugin';
 import { CanvasSourceFiles } from './source-files';
 import { buildCanvasDomChipInfo } from './dom-chip-info';
 import canvasContext from '../canvasContext';
@@ -15,7 +15,10 @@ type CanvasSandboxContext = Extract<SandboxDependencies, { tasksEnabled: false }
 
 export function getAgentExtensionSkills() {
   const development = isLingstyleSkillMode() ? buildSkillDevelopment() : undefined;
-  const skills = getExtensionSkills().filter(skill => !development || (skill.name !== development.name && skill.ui?.type !== development.ui?.type));
+  const skills = getExtensionSkills().flatMap(source => {
+    const skill = parseCanvasSkill(source);
+    return skill && (!development || (skill.name !== development.name && skill.ui?.type !== development.ui?.type)) ? [skill] : [];
+  });
   return development ? [...skills, development] : skills;
 }
 
@@ -109,7 +112,7 @@ class SandboxContext extends Context implements CanvasSandboxContext {
         return [{
           type,
           title,
-          whenToUse: getSkillDescription(skill),
+          whenToUse: skill.description,
           isPrototypeCanvas,
           skill: { name, files },
         }];
