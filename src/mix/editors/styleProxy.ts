@@ -12,10 +12,10 @@ import { getElementLabel, buildElementStyleUpdateAiRequest, buildElementImageUpd
 import { patchJsxInlineStyle, patchDataStyleInfo, injectStyleAttrIntoJSX, appendToInlineStyleAttr, removeFromInlineStyleAttr, StyleInfoEntry,removeInlineStylePropertiesByRange, rewriteInlineShorthandStyle, isInlineShorthandProperty } from './style/helpers/patchJsxInlineStyle'
 import { resolveLessFilePath } from './style/helpers/resolveLessFilePath'
 import { createResolvedLessRulePatcher } from './style/helpers/createResolvedLessRulePatcher'
-import { patchInteractionMediaRule } from './style/helpers/patchInteractionMediaRule'
+import { patchLessRuleByAtRules } from './style/helpers/patchLessRuleByAtRules'
 import { findUniqueGlobalLessRule, parseGlobalSelector, splitSharedGlobalRule } from './style/helpers/findUniqueGlobalLessRule'
 import type { GlobalLessRule } from './style/helpers/findUniqueGlobalLessRule'
-import { prepareGlobalLessAppend } from './style/helpers/prepareGlobalLessAppend'
+import { findGlobalAppendScope, prepareGlobalLessAppend } from './style/helpers/prepareGlobalLessAppend'
 import { createFreedomPlanWithInline } from './style/helpers/createFreedomPlanWithInline'
 import type { FreedomPlan } from './style/helpers/createFreedomPlanWithInline'
 import { createInlineStyleHistory } from './style/helpers/createInlineStyleHistory'
@@ -113,6 +113,16 @@ function getExplicitClearPatch(
   return { writes, deletions };
 }
 
+
+// 三方表格勾选时，公共地址以 " > td" 结尾。还原 .ant-table-tbody 供原有 global 查找和预览共用，
+// 单格 " > td:nth-child(4)" 和带源码标记的组件仍按完整地址写入。
+function getLibraryBatchSelector(params: any): string | undefined {
+  const address = params.selector;
+  const ele = params.focusArea?.ele;
+  if (!address?.atRules || !ele || !address.selector.endsWith(` ${ele.localName}`)) return;
+  if (ele.hasAttribute('data-zone-selector') || !ele.closest('[data-library-source]')) return;
+  return address.selector.replace(/:global\((\.[\w-]+)\)/g, '$1');
+}
 
 function getBaseSelector(selector: string) {
   return selector.replace(/:{1,2}[a-zA-Z-]+(\([^)]*\))?$/, '').trim();
@@ -1980,9 +1990,10 @@ export function genStyleValue(props: StyleContextProps & { id: string }) {
       // 源码更新触发 DOM 重编译后，宿主可能仍基于已断开的旧焦点回退 selector。
       // 属性级规划器在同步 value.set 调用期间会通过 side-channel 保留实际写入目标。
       const explicitSelector = (window as any).__mybricks_style_explicit_selector;
+      const libraryBatchSelector = getLibraryBatchSelector(params);
       const rawSelector: string = typeof explicitSelector === 'string' && explicitSelector.trim()
         ? explicitSelector
-        : params.selector;
+        : libraryBatchSelector ?? params.selector;
 
       // .A:hover .B 的状态在父级，直接从本次实际地址识别。
       const isAncestorStateWrite = isAncestorStateStyleSelector(rawSelector);
@@ -1995,9 +2006,15 @@ export function genStyleValue(props: StyleContextProps & { id: string }) {
         legacyDeletions?.some(isInlineShorthandProperty) &&
         Object.keys(value).length > 0;
       const explicitClearPatch = rewritingInlineShorthand ? null : getExplicitClearPatch(rawSelector, value);
-      const deletions: string[] | null = explicitClearPatch
+      let deletions: string[] | null = explicitClearPatch
         ? explicitClearPatch.deletions
         : legacyDeletions;
+      // 公共 td 的 { padding: null, color: 'red' } 仍按原批量逻辑删除 padding、写入 color。
+      const isPlainLibraryBatch = libraryBatchSelector && !params.selector.atRules.length;
+      if (isPlainLibraryBatch && !explicitClearPatch && Object.values(value).includes(null)) {
+        deletions = Object.keys(value).filter(key => value[key] === null);
+        value = Object.fromEntries(Object.entries(value).filter(([, next]) => next !== null));
+      }
       const aiComParams = context.component?.params;
       // 子目录 tsx 未 import less 时：先看入口文件的 less import，再按文件名兜底
       let lessPath = resolveLessFilePath(
@@ -2009,19 +2026,43 @@ export function genStyleValue(props: StyleContextProps & { id: string }) {
       // 编辑器已按属性选好写入位置。例：开启「减少动态效果」后，同时改按钮的时长和缩放。
       //   transitionDuration → '.btn:active'，字符串仍走下方原有的普通样式写入。
       //   transform → { selector: '.btn:active', atRules: [{ name: 'media', condition: '(prefers-reduced-motion: reduce)' }] }
-      // 只有带 atRules 的地址进入这里。找不到目标就跳过，避免把缩放写到外层同名规则。
+      // 公共 td 的 atRules: [] 继续走下方 global 批量写入。带 @media 时只改条件内的同名规则。
       // 多选择器批量修改 freedomPlan（含 inline）和 AI 样式请求仍由上方各自的入口处理。
-      if (params.selector?.atRules) {
-        const file = aiComParams.data.files?.find((item: { fileName: string }) => item.fileName === lessPath);
-        // 例如目标 page.less 缺失时跳过本次修改，避免把 styleSource 里的同名规则写进新文件。
-        if (!file?.source) return;
-        const previous = decodeURIComponent(file.source);
-        const cssObj = tryParseLess(previous);
-        if (!cssObj || !patchInteractionMediaRule(
+      if (params.selector?.atRules && !isPlainLibraryBatch) {
+        const files = aiComParams.data.files;
+        const { selector } = params.selector;
+        // 只允许三方组件内部的 td:nth-child(4) 等单独地址新增覆盖，已有源码标记的节点沿用原路径。
+        const isLibrarySolo = !!ele && !ele.hasAttribute('data-zone-selector') &&
+          selector.includes(` ${ele.localName}:nth-child(`) && !!ele.closest('[data-library-source]');
+        let previous: string;
+        let cssObj: ReturnType<typeof tryParseLess>;
+        if (ele && !cn.files?.less && (isLibrarySolo || libraryBatchSelector)) {
+          // 首次改色还没有单格规则。仅查文件时把 tr:nth-child(2) > td:nth-child(4) 还原为 tr > td，
+          // 复用批量查找和业务块定位。写入时仍传完整 selector，不改公共 td。
+          if (!files?.length) return;
+          const lookup = findUniqueGlobalLessRule(
+            files,
+            libraryBatchSelector ?? selector.replace(/:nth-child\(\d+\)(?=\s*>|$)/g, ''),
+            ele,
+            { expandNestedSelector, extractOriginalClassName },
+          );
+          if (lookup.status === 'unresolved') return;
+          const source = lookup.status === 'matched' ? lookup.rule : findGlobalAppendScope(files, ele);
+          if ('reason' in source) return;
+          ({ path: lessPath, previous, cssObj } = source);
+        } else {
+          const file = files?.find((item: { fileName: string }) => item.fileName === lessPath);
+          // 例如目标 page.less 缺失时跳过本次修改，避免把 styleSource 里的同名规则写进新文件。
+          if (!file?.source) return;
+          previous = decodeURIComponent(file.source);
+          cssObj = tryParseLess(previous);
+        }
+        if (!cssObj || !patchLessRuleByAtRules(
           cssObj,
           params.selector,
           value,
           {
+            isLibrarySolo,
             parseGlobalSelectorForMatch,
             splitTopLevelCommaKeys,
             expandNestedSelector,
@@ -2029,7 +2070,7 @@ export function genStyleValue(props: StyleContextProps & { id: string }) {
             preserveExistingImportant,
           },
         )) {
-          console.warn('[style-proxy] 未定位到唯一的交互媒体规则，已跳过写入', lessPath, params.selector);
+          console.warn('[style-proxy] 未定位到唯一的样式规则，已跳过写入', lessPath, params.selector);
           return;
         }
         // 同一次操作先写普通时长，再在最新 Less 上改媒体缩放。沿用原文件历史，一次撤销恢复两处。
@@ -2850,6 +2891,9 @@ export function genStyleValue(props: StyleContextProps & { id: string }) {
       });
     },
     previewBatch(params: any, value: any) {
+      // @media 内的公共 td 只写对应条件，不能再叠加无条件的 AI 预览。
+      const libraryBatchSelector = getLibraryBatchSelector(params);
+      if (libraryBatchSelector && params.selector.atRules.length) return this.set(params, value);
       const selector = (window as any).__mybricks_style_explicit_selector ?? params.selector;
       // AI 批量预览只处理元素值，祖先条件必须按完整 CSS 规则提交。
       if (isAncestorStateStyleSelector(selector)) return this.set(params, value);
@@ -2866,7 +2910,11 @@ export function genStyleValue(props: StyleContextProps & { id: string }) {
       if (!isAIOnlyNode) {
         return this.set(params, value);
       }
-      upsertBatchSnapshot(params, value || {}, deletions);
+      upsertBatchSnapshot(
+        libraryBatchSelector ? { ...params, selector: libraryBatchSelector } : params,
+        value || {},
+        deletions,
+      );
     },
     commitBatch() {
       sendBatchAIRequest();
