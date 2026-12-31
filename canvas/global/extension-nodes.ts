@@ -2,6 +2,7 @@ import type { ComponentType } from 'react'
 import type { CanvasSkill } from '../extensions/load/skill-plugin'
 import prototype from '../default-nodes/prototype'
 import skillDevelopment from '../default-nodes/skill-development/ui'
+import { buildSkillDevelopment } from '../default-nodes/skill-development'
 
 export interface ExtensionNode {
   type: string
@@ -54,7 +55,15 @@ export function isLingstyleSkillMode() {
 
 export function getExtensionNodes() {
   const nodes = extensionSkills.flatMap(skill => skill.ui ? [skill.ui] : [])
-  if (!isLingstyleSkillMode()) return nodes
-  const registeredTypes = new Set(nodes.map(node => node.type))
-  return [...nodes, ...lingstyleSkillNodes.filter(node => !registeredTypes.has(node.type))]
+  if (isLingstyleSkillMode()) {
+    const registeredTypes = new Set(nodes.map(node => node.type))
+    nodes.push(...lingstyleSkillNodes.filter(node => !registeredTypes.has(node.type)))
+  }
+  const node = buildSkillDevelopment()?.ui
+  if (node) {
+    const index = nodes.findIndex(item => item.type === node.type)
+    if (index === -1) nodes.push(node)
+    else nodes[index] = node
+  }
+  return nodes
 }

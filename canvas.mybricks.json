@@ -7,7 +7,8 @@
     "@load": "./canvas/extensions/load",
     "@codeview": "./canvas/extensions/codeview",
     "@getAddItems": "./canvas/extensions/getAddItems",
-    "@getCode": "./canvas/extensions/getCode"
+    "@getCode": "./canvas/extensions/getCode",
+    "@switchMode": "./canvas/extensions/switchMode"
   },
   "domain": "",
   "sceneType": "PC",

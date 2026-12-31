@@ -69,12 +69,13 @@ test('canvas 注入通过 comId 查询当前关联；未命中保留默认描述
   }
 })
 
-test('技能开发模式从当前 src 文件动态组装多画布技能', t => {
+test('技能开发模式从当前 src 文件动态组装多画布技能', async t => {
   const previousWindow = globalThis.window
   let mode = 'lingstyle-skill'
   globalThis.window = { _sandbox_: { config: {} } }
   t.after(() => { globalThis.window = previousWindow })
   const source = name => resolve(projectRoot, name)
+  let plugin
   const load = createSourceLoader(new Map([
     [source('canvas/default-nodes/prototype/ui/runtime.tsx'), () => ({ default: () => null })],
     [source('canvas/default-nodes/skill-development/ui/runtime.tsx'), () => ({ default: () => null })],
@@ -82,7 +83,12 @@ test('技能开发模式从当前 src 文件动态组装多画布技能', t => {
     [source('src/mix/context/next.ts'), () => ({ Context: class {} })],
     [source('src/mix/global-context.ts'), () => ({ default: {} })],
     [source('src/mix/availableLibraries/index.ts'), () => ({ getEffectiveLibraries: () => [] })],
-    [source('src/mix/sandbox/create-context-sandbox.ts'), () => ({ createContextSandbox() {} })],
+    [source('src/mix/sandbox/create-context-sandbox.ts'), () => ({
+      createContextSandbox(params) {
+        plugin = params.plugins[0]
+        return { registerSandbox: async () => {} }
+      },
+    })],
   ]))
   const registry = load(source('canvas/global/canvasContext/index.ts')).default
   const skillMd = '---\nname: text-statistics\ndescription: 统计文本\n---\n\n# 文本统计'
@@ -94,7 +100,9 @@ test('技能开发模式从当前 src 文件动态组装多画布技能', t => {
     { fileName: 'src/ui/runtime.module.less', source: encodeURIComponent('.container {}') },
     { fileName: 'other/SKILL.md', source: 'other' },
   ]
-  registry.setComponentDataSource({ unassignedFiles: files })
+  await load(source('canvas/extensions/load/index.ts')).default({ data: { unassignedFiles: files } })
+  const tool = plugin.tools.find(tool => tool.name === 'call_skill_func')
+  assert.equal(tool.parameters.properties.skill.enum.includes('text-statistics'), false)
   registry.ensureComponentCanvas('development', 'skill.development', { files: [], _errors: [] })
   const node = { type: 'text-statistics', title: '文本统计', runtime: () => null }
   const count = () => 1
@@ -106,6 +114,10 @@ test('技能开发模式从当前 src 文件动态组装多画布技能', t => {
   const sandbox = load(source('canvas/global/sandbox/index.ts'))
   const designer = sandbox.getCanvasSandboxContext().getDesigner()
   const getDevelopment = () => designer.getMultiCanvasesList().find(item => item.type === node.type)
+  const getAddItems = load(source('canvas/extensions/getAddItems/index.ts')).default
+  const { getExtensionNode } = load(source('canvas/global/extension-nodes.ts'))
+  assert.ok(getAddItems().some(item => item.type === node.type && item.title === node.title && item.comNS === 'basic'))
+  assert.equal(getExtensionNode(node.type).runtime, node.runtime)
   assert.equal(getDevelopment().whenToUse, '统计文本')
   assert.equal(getDevelopment().title, '文本统计')
   assert.equal(designer.getMultiCanvasesList().some(item => item.type === 'skill.development'), false)
@@ -114,23 +126,30 @@ test('技能开发模式从当前 src 文件动态组装多画布技能', t => {
     files: [
       { path: 'SKILL.md', content: skillMd },
       { path: 'references/report.md', content: '报告 100%' },
-      { path: 'ui/index.ts', content: 'export default {}' },
-      { path: 'ui/runtime.tsx', content: 'export default () => null' },
-      { path: 'ui/runtime.module.less', content: '.container {}' },
     ],
   })
   const nodeFiles = registry.getSourceFiles()
   const report = nodeFiles.find(file => file.fileName === 'src/references/report.md')
   report.fileName = 'src/scripts/count.ts'
   report.source = encodeURIComponent('export default () => 1')
-  assert.ok(getDevelopment().skill.files.some(file => file.path === 'scripts/count.ts'))
+  assert.deepEqual(getDevelopment().skill.files.map(file => file.path), ['SKILL.md'])
   assert.equal(sandbox.getAgentExtensionSkills().find(skill => skill.name === 'text-statistics').scripts.count, count)
+  const call = { skill: 'text-statistics', func: 'count' }
+  assert.ok(tool.parameters.properties.skill.enum.includes(call.skill))
+  tool.validate(call)
+  assert.equal((await tool.execute(call)).output, '1')
   node.type = 'updated-type'
   node.title = '更新标题'
   assert.equal(getDevelopment().title, '更新标题')
+  assert.ok(getAddItems().some(item => item.type === node.type && item.title === node.title))
+  assert.equal(getExtensionNode('text-statistics'), undefined)
+  assert.equal(getExtensionNode(node.type).runtime, node.runtime)
   const md = nodeFiles.find(file => file.fileName === 'src/SKILL.md')
   md.source = encodeURIComponent('')
   assert.equal(getDevelopment(), undefined)
+  assert.equal(getAddItems().some(item => item.type === node.type), false)
+  assert.equal(getExtensionNode(node.type), undefined)
+  assert.equal(tool.parameters.properties.skill.enum.includes(call.skill), false)
   md.source = encodeURIComponent(skillMd)
   mode = 'default'
   assert.equal(getDevelopment(), undefined)

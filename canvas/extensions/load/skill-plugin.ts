@@ -95,17 +95,22 @@ export function createCallSkillFuncsTool(source: readonly CanvasSkill[] | (() =>
       name: 'call_skill_func',
       title: '调用 Skill 内方法',
       get description() {
-        const catalog = getSkills().map(skill => {
-          const funcs = Object.keys(skill.scripts ?? {});
-          return `- ${skill.name}：${funcs.length ? funcs.join('、') : '（无）'}`;
-        }).join('\n');
-        return `可以通过参数调用 Skill 内方法。可用的方法：\n${catalog || '（无）'}`;
+        // const catalog = getSkills().map(skill => {
+        //   const funcs = Object.keys(skill.scripts ?? {});
+        //   return `- ${skill.name}：${funcs.length ? funcs.join('、') : '（无）'}`;
+        // }).join('\n');
+        // return `可以通过参数调用 Skill 内方法。可用的方法：\n${catalog || '（无）'}`;
+        return `可以通过参数调用 Skill 内方法。`
       },
       get parameters() {
         return {
           type: 'object',
           properties: {
-            skill: { type: 'string', description: 'Skill 名称', enum: getSkills().map(skill => skill.name) },
+            skill: {
+              type: 'string',
+              description: 'Skill 名称',
+              // enum: getSkills().map(skill => skill.name)
+            },
             func: { type: 'string', description: '要调用的方法名' },
             args: { type: 'object', description: '方法参数，按顺序或对象传入' },
           },
