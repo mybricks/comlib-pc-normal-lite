@@ -1,4 +1,6 @@
 import type { ComponentType } from 'react'
+import canvasContext from './canvasContext'
+import { CanvasSourceFiles } from './sandbox/source-files'
 import { parseCanvasSkill, toSkillFile } from '../extensions/load/skill-plugin'
 import type { CanvasSkill } from '../extensions/load/skill-plugin'
 import prototype from '../default-nodes/prototype'
@@ -32,11 +34,74 @@ export interface ExtensionSkill extends Pick<CanvasSkill, 'files' | 'scripts'> {
 /** Lingstyle Skill 模式下额外提供的内置 UI 节点。 */
 const lingstyleSkillNodes = [{ ...skillDevelopment.ui, id: skillDevelopment.id, name: parseCanvasSkill(skillDevelopment)?.name }]
 
+type SkillTypeUpdates = ReturnType<typeof canvasContext.getSkillTypeUpdates>
+type WriteSkillTypeUpdates = (files: SkillTypeUpdates) => void
+
 class ExtensionSkillRegistry {
   private skills: ExtensionSkill[] = [prototype]
+  private readonly skillNames = new Map<string, string | undefined>([[prototype.id, parseCanvasSkill(prototype)?.name]])
+  private readonly listeners = new Map<string, Set<() => void>>()
+  private developmentRefreshPending = false
 
   registerSkills(skills: ExtensionSkill[]) {
+    const previousIds = new Set(this.skills.map(skill => skill.id))
     this.skills = [...skills]
+    for (const skill of skills) {
+      previousIds.delete(skill.id)
+      this.publishSkillChange(skill.id, parseCanvasSkill(skill)?.name)
+    }
+    for (const id of previousIds) this.publishSkillChange(id)
+  }
+
+  updateSkill(skill: ExtensionSkill) {
+    const index = this.skills.findIndex(item => item.id === skill.id)
+    if (index === -1) this.skills.push(skill)
+    else this.skills[index] = skill
+    this.publishSkillChange(skill.id, parseCanvasSkill(skill)?.name, true)
+  }
+
+  onSkillChange(skillId: string, listener: () => void): () => void {
+    const listeners = this.listeners.get(skillId) ?? new Set()
+    this.listeners.set(skillId, listeners)
+    listeners.add(listener)
+    return () => {
+      listeners.delete(listener)
+      if (!listeners.size) this.listeners.delete(skillId)
+    }
+  }
+
+  /** 组件内直接编辑也会发出 fileChange；合并同一批编译通知。 */
+  scheduleDevelopmentSkillRefresh() {
+    if (this.developmentRefreshPending) return
+    this.developmentRefreshPending = true
+    queueMicrotask(() => {
+      if (this.developmentRefreshPending) this.refreshDevelopmentSkill()
+    })
+  }
+
+  /** 开发技能仍从当前编译后的源码动态读取，避免与普通注册技能重复保存。 */
+  refreshDevelopmentSkill(writeUpdates?: WriteSkillTypeUpdates) {
+    this.developmentRefreshPending = false
+    const [comId] = canvasContext.getComponentContexts().find(([id]) => canvasContext.getSourceRoot(id) === 'src') ?? []
+    if (!comId) return
+    const id = `${skillDevelopment.id}.${comId}`
+    const file = canvasContext.getSourceFiles().find(item => item.fileName === 'src/SKILL.md')
+    const skill = file && parseCanvasSkill({ files: [{ path: 'SKILL.md', content: decodeURIComponent(file.source) }] })
+    this.publishSkillChange(id, skill?.name, true, writeUpdates)
+  }
+
+  private publishSkillChange(id: string, name?: string, syncType = false, writeUpdates: WriteSkillTypeUpdates = files => {
+    new CanvasSourceFiles().updateSkillTypeFiles(files)
+  }) {
+    const previousName = this.skillNames.get(id)
+    if (name) {
+      if (previousName !== name && (syncType || previousName !== undefined || this.listeners.has(id))) {
+        const updates = canvasContext.getSkillTypeUpdates(id, name)
+        if (updates.length) writeUpdates(updates)
+      }
+      this.skillNames.set(id, name)
+    }
+    this.listeners.get(id)?.forEach(listener => listener())
   }
 
   getSkills(): readonly ExtensionSkill[] {

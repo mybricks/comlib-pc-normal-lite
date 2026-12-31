@@ -44,7 +44,7 @@ export default function createMyBricks(props: CreateMyBricksProps, sdk?: SkillSD
       }
       const Runtime = ui.runtime
 
-      const { width = 580, height } = context.component?.params?.data?._canvas?.style ?? {}
+      // const { width = 580, height } = context.component?.params?.data?._canvas?.style ?? {}
 
       const canvas = (
         <CanvasWrapper

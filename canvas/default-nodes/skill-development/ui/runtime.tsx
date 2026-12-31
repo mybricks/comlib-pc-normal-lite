@@ -2,6 +2,7 @@ import React, { useLayoutEffect, useMemo, useState } from 'react'
 import Runtime from '../../../../src/mix/runtime'
 import RuntimeEditView from '../../../../src/mix/runtime.edit.view'
 import canvasContext from '../../../global/canvasContext'
+import { extensionSkillRegistry } from '../../../global/extension-nodes'
 import styles from './runtime.less'
 
 export default function PrototypeRuntime({ runtimeProps, context, sdk }: any) {
@@ -45,6 +46,7 @@ export default function PrototypeRuntime({ runtimeProps, context, sdk }: any) {
   useLayoutEffect(() => {
     if (!ready) return
     return context.component?.events.on('fileChange', () => {
+      extensionSkillRegistry.scheduleDevelopmentSkillRefresh()
       setDirectoryRevision(revision => revision + 1)
     }, false)
   }, [context, ready])

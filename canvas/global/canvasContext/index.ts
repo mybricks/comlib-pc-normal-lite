@@ -26,7 +26,7 @@ export class CanvasContext {
     return this.loadParams.apiSet;
   }
   // 引用宿主 props.data，组件 Context 尚未就绪时也能读取真实文件。
-  private readonly nodeData = new Map<string, { files: CanvasData['unassignedFiles']; _errors: any[] }>();
+  private readonly nodeData = new Map<string, { _skillId?: string; files: CanvasData['unassignedFiles']; _errors: any[] }>();
   private readonly pendingRefresh = new Set<string>();
   // 宿主连接事件可能早于节点 runtime 注册，暂存待写入清单的操作。
   private readonly pendingConnectionEvents = new Map<string, { connection: Connection; create: boolean }>();
@@ -116,7 +116,7 @@ export class CanvasContext {
     return true;
   }
 
-  private notifyConnectionChange(canvasIds: string[], notifySourceFiles = true): void {
+  private notifyManifestChange(canvasIds: string[], notifySourceFiles = true): void {
     for (const canvasId of new Set(canvasIds)) {
       this.componentContexts.get(canvasId)?.component?.events?.emit('fileChange', null);
     }
@@ -127,7 +127,7 @@ export class CanvasContext {
     const changed: string[] = [];
     if (this.writeConnection(fromId, 'outputs', toId, create)) changed.push(fromId);
     if (this.writeConnection(toId, 'inputs', fromId, create)) changed.push(toId);
-    if (changed.length) this.notifyConnectionChange(changed);
+    if (changed.length) this.notifyManifestChange(changed);
   }
 
   private applyHostConnection(connection: Connection, create: boolean): boolean {
@@ -211,7 +211,7 @@ export class CanvasContext {
         }
       }
     }
-    if (changed.length) this.notifyConnectionChange(changed);
+    if (changed.length) this.notifyManifestChange(changed);
     this.flushConnectionEvents();
     if (errors.length) throw new Error(errors.join('\n'));
   }
@@ -227,7 +227,7 @@ export class CanvasContext {
       const outputChanged = this.writeConnection(peerId, 'outputs', comId, false);
       if (inputChanged || outputChanged) changed.push(peerId);
     }
-    if (changed.length) this.notifyConnectionChange(changed, false);
+    if (changed.length) this.notifyManifestChange(changed, false);
     this.pendingComponentIds.delete(comId);
   }
 
@@ -236,8 +236,12 @@ export class CanvasContext {
     return () => { this.sourceFilesListeners.delete(listener); };
   }
 
-  /** 测试目录由项目文件路由持久化，需要独立通知其订阅者。 */
-  notifyTestFilesChange(paths: Iterable<string>): void {
+  /** 测试目录和 Skill 类型同步需要通知项目源码订阅者。 */
+  notifySourceFilesChange(paths: Iterable<string>, skillTypeChanged = false): void {
+    if (skillTypeChanged) {
+      this.scheduleSourceFilesChange();
+      return;
+    }
     for (const path of paths) {
       if (path.includes('/') && this.isTestManifest(`${path.split('/')[0]}/canvas.yaml`)) {
         this.scheduleSourceFilesChange();
@@ -366,7 +370,7 @@ export class CanvasContext {
       if (!this.hasComponent(id) && !this.getSourceFiles().some(item => isCanvasManifest(item.fileName)
         && this.getCanvasId(item.fileName) === id)) replacements.set(id, comId);
     }
-    if (replacements.size) this.notifyConnectionChange(this.replaceManifestIds(replacements, false), false);
+    if (replacements.size) this.notifyManifestChange(this.replaceManifestIds(replacements, false), false);
   }
 
   /** 保存前记录归属；删除后已无法从路径反查画布。 */
@@ -520,7 +524,7 @@ export class CanvasContext {
     for (const [comId, type] of createdTypes) this.createInitialFiles(comId, type);
     this.selectManifests();
     this.reconcileFileOwnership();
-    this.notifyConnectionChange(changed);
+    this.notifyManifestChange(changed);
   }
 
   private replaceManifestIds(replacements: Map<string, string>, replaceIds = true): string[] {
@@ -608,6 +612,23 @@ export class CanvasContext {
         return [{ file: file.fileName, message: String(error), type: 'validate' as const }];
       }
     });
+  }
+
+  /** 生成关联节点的清单更新，由项目文件路由统一写入。 */
+  getSkillTypeUpdates(skillId: string, name: string): Array<{ fileName: string; content: string }> {
+    const updates: Array<{ fileName: string; content: string }> = [];
+    for (const [componentId, data] of this.nodeData) {
+      if (data._skillId !== skillId) continue;
+      const file = this.getManifestFile(componentId);
+      if (!file) continue;
+      const document = YAML.parseDocument(decodeURIComponent(file.source));
+      if (document.errors.length || document.get('type') === name) continue;
+      const type = document.get('type', true);
+      if (typeof type?.value === 'string') type.value = name;
+      else document.set('type', name);
+      updates.push({ fileName: file.fileName, content: String(document) });
+    }
+    return updates;
   }
 
   /** 读取画布当前生效的清单路径。 */
@@ -704,7 +725,7 @@ export class CanvasContext {
   }
 
   /** 注册实际节点数据；同步 nodeCreate 回调期间暂缓生成默认清单。 */
-  ensureComponentCanvas(componentId: string, canvasType: string, data: { files: CanvasData['unassignedFiles']; _errors: any[] }): void {
+  ensureComponentCanvas(componentId: string, canvasType: string, data: { _skillId?: string; files: CanvasData['unassignedFiles']; _errors: any[] }): void {
     data.files ??= [];
     data._errors ??= [];
     const pending = this.pendingComponentIds.delete(componentId);

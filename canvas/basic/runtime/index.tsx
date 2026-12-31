@@ -1,4 +1,4 @@
-import React, { useMemo } from 'react'
+import React, { useLayoutEffect, useMemo, useReducer } from 'react'
 import { getBasicContext } from '../context'
 import { extensionSkillRegistry } from '../../global/extension-nodes'
 import canvasContext from '../../global/canvasContext'
@@ -13,8 +13,13 @@ import styles from './index.less'
 
 export default function BasicRuntime(props: any) {
   const context = getBasicContext(props)
-  const extensionNode = props.data._skillId != null
-    ? extensionSkillRegistry.getNode(props.data._skillId)
+  const skillId = props.data._skillId
+  const [, refresh] = useReducer(revision => revision + 1, 0)
+  useLayoutEffect(() => {
+    if (skillId != null) return extensionSkillRegistry.onSkillChange(skillId, refresh)
+  }, [skillId])
+  const extensionNode = skillId != null
+    ? extensionSkillRegistry.getNode(skillId)
     : undefined
   const Runtime = extensionNode?.runtime
   const testDirectory = extensionNode?.testRoot && `${extensionNode.testRoot}/`

@@ -1,6 +1,7 @@
 import type { Context } from '../../../src/mix/context/next';
 import { updateComponentFiles } from '../../../src/mix/agent/vibeCoding/tools/utils/files';
 import canvasContext from '../canvasContext';
+import { extensionSkillRegistry } from '../extension-nodes';
 import { isCanvasManifest } from '../source-path';
 
 type File = Parameters<Context['updateSourceFiles']>[0][number];
@@ -41,11 +42,30 @@ export class CanvasSourceFiles {
     return result;
   }
 
-  /** 先确定整批文件的最终归属，再对就绪组件进行编译。 */
-  private applyUpdates(pending: FileUpdate[], options?: any) {
+  private applyUpdates(pending: FileUpdate[], options?: any, skillTypeChanged = false) {
     const errors: Array<{ file: string; message: string; type: 'compile' }> = [];
-    const names = new Set<string>(pending.map(file => file.fileName));
+    const names = new Set<string>();
     if (!pending.length) return { errors, names };
+    try {
+      this.applyFileUpdates(pending, options, errors, names);
+      if ([...names].some(name => name.startsWith('src/'))) {
+        extensionSkillRegistry.refreshDevelopmentSkill(files => {
+          // 类型更新属于这次源码修改，沿用同一批文件事务的通知。
+          skillTypeChanged = true;
+          this.applyFileUpdates(files, { ...options, init: true }, errors, names);
+        });
+      }
+    } finally {
+      canvasContext.notifySourceFilesChange(names, skillTypeChanged);
+      this.notifyEdited();
+    }
+    return { errors, names };
+  }
+
+  /** 先确定整批文件的最终归属，再对就绪组件进行编译。 */
+  private applyFileUpdates(pending: FileUpdate[], options: any,
+    errors: Array<{ file: string; message: string; type: 'compile' }>, names: Set<string>): void {
+    for (const file of pending) names.add(file.fileName);
     const manifestChanges = pending.filter(file => isCanvasManifest(file.fileName));
     const before = manifestChanges.length ? canvasContext.snapshotManifests() : undefined;
     const connectionsBefore = manifestChanges.length ? canvasContext.snapshotConnections() : undefined;
@@ -54,41 +74,35 @@ export class CanvasSourceFiles {
       const removed = this.persist(file);
       if (removed) deleted.set(file.fileName, removed);
     }
-    try {
-      let switched: string[] = [];
-      if (before && connectionsBefore) {
-        const written = manifestChanges.filter(file => file.type !== 'delete').map(file => file.fileName);
-        canvasContext.normalizeManifestIds(before, written);
-        switched = canvasContext.selectManifests(written);
-        canvasContext.reconcileDeletedManifests(before);
-        canvasContext.createManifestComponents(written);
-        canvasContext.reconcileFileOwnership();
-        try { canvasContext.reconcileConnectionEdits(connectionsBefore); }
-        catch (error) {
-          errors.push({ file: 'canvas.yaml', message: String(error), type: 'compile' });
-        }
+    let switched: string[] = [];
+    if (before && connectionsBefore) {
+      const written = manifestChanges.filter(file => file.type !== 'delete').map(file => file.fileName);
+      canvasContext.normalizeManifestIds(before, written);
+      switched = canvasContext.selectManifests(written);
+      canvasContext.reconcileDeletedManifests(before);
+      canvasContext.createManifestComponents(written);
+      canvasContext.reconcileFileOwnership();
+      try { canvasContext.reconcileConnectionEdits(connectionsBefore); }
+      catch (error) {
+        errors.push({ file: 'canvas.yaml', message: String(error), type: 'compile' });
       }
-      const refresh = new Set([...switched, ...this.getPendingRefreshCanvasIds()]);
-      for (const file of pending) {
-        const canvasId = canvasContext.getActiveComponentId(file.fileName);
-        if (canvasId && refresh.has(canvasId)) continue;
-        try {
-          const persisted = canvasContext.getSourceFiles().find(item => item.fileName === file.fileName);
-          this.dispatch(file.type !== 'delete' && persisted
-            ? { ...file, content: decodeURIComponent(persisted.source) } : file, options, deleted.get(file.fileName));
-        }
-        catch (error) { errors.push({ file: file.fileName, message: String(error), type: 'compile' }); }
-      }
-      for (const id of refresh) {
-        try {
-          for (const file of this.refreshCanvas(id, options)) names.add(file.fileName);
-        } catch (error) { errors.push({ file: id, message: String(error), type: 'compile' }); }
-      }
-    } finally {
-      canvasContext.notifyTestFilesChange(names);
-      this.notifyEdited();
     }
-    return { errors, names };
+    const refresh = new Set([...switched, ...this.getPendingRefreshCanvasIds()]);
+    for (const file of pending) {
+      const canvasId = canvasContext.getActiveComponentId(file.fileName);
+      if (canvasId && refresh.has(canvasId)) continue;
+      try {
+        const persisted = canvasContext.getSourceFiles().find(item => item.fileName === file.fileName);
+        this.dispatch(file.type !== 'delete' && persisted
+          ? { ...file, content: decodeURIComponent(persisted.source) } : file, options, deleted.get(file.fileName));
+      }
+      catch (error) { errors.push({ file: file.fileName, message: String(error), type: 'compile' }); }
+    }
+    for (const id of refresh) {
+      try {
+        for (const file of this.refreshCanvas(id, options)) names.add(file.fileName);
+      } catch (error) { errors.push({ file: id, message: String(error), type: 'compile' }); }
+    }
   }
 
   private persist(file: FileUpdate): SourceFile | undefined {
@@ -173,8 +187,17 @@ export class CanvasSourceFiles {
   }
 
   updateFile(file: Parameters<Context['updateFile']>[0], options?: any): void {
-    const normalized = { ...file, fileName: this.normalize(file.fileName) };
-    const { errors } = this.applyUpdates([normalized], options);
+    this.writeFiles([file], options);
+  }
+
+  updateSkillTypeFiles(files: FileUpdate[]): void {
+    // 组件文件分发照常执行，整批清单只由项目文件路由通知保存。
+    this.writeFiles(files, { init: true }, true);
+  }
+
+  private writeFiles(files: FileUpdate[], options?: any, skillTypeChanged = false): void {
+    const normalized = files.map(file => ({ ...file, fileName: this.normalize(file.fileName) }));
+    const { errors } = this.applyUpdates(normalized, options, skillTypeChanged);
     if (errors.length) throw new Error(errors.map(error => error.message).join('\n'));
   }
 }
