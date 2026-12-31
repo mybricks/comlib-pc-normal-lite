@@ -199,7 +199,7 @@ export function renderUIDesignPage(
   function readCanvasBackground() {
     if (
       iframe ||
-      fromEle.hasAttribute('data-zone-type') ||
+      fromEle.getAttribute('data-zone-type') === 'page' ||
       containerEle.closest('[data-ui-design-page-id]')
     ) return '#fff'
 
@@ -221,8 +221,8 @@ export function renderUIDesignPage(
       for (let parent = fromEle.parentElement; parent; parent = parent.parentElement) {
         const cs = getComputedStyle(parent)
         if (paintsBackground(cs)) return cs.background
-        // 允许使用区域根节点的背景，但不能取到区域外的背景。
-        if (parent.hasAttribute('data-zone-type')) break
+        // 允许使用页面根节点的背景，但不能取到页面外的背景。
+        if (parent.getAttribute('data-zone-type') === 'page') break
       }
     }
     return '#fff'
