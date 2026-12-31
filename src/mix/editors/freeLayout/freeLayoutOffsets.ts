@@ -8,6 +8,8 @@ const margins = [
   'marginLeft',
 ] as const
 const offsetProperties = ['translate', ...insets, ...margins] as const
+const inlineTextTags =
+  /^(a|abbr|b|bdi|bdo|cite|code|del|dfn|em|i|ins|kbd|label|mark|q|s|samp|small|span|strong|sub|sup|time|u|var)$/
 
 type OffsetProperty = (typeof offsetProperties)[number]
 type BoxShorthand = 'inset' | 'margin'
@@ -20,6 +22,7 @@ export type FreeLayoutStyle = {
   blockFlowParent?: Element
   hasOrderDependentBlockLayout?: () => boolean
   tableCell?: boolean
+  inlineText?: boolean
   values: Partial<Record<OffsetProperty, string>>
   canUseRelativePosition?: () => boolean
   canUseTransform?: () => boolean
@@ -155,6 +158,13 @@ export function readFreeLayoutStyle(
     /^(td|th)$/.test(element.localName) &&
     style.display === 'table-cell' &&
     parentDisplay === 'table-row'
+  // 仅识别原生行内文字，不包含可应用 transform 的图片、SVG 或原生控件。
+  const inlineText =
+    style.display === 'inline' &&
+    element.namespaceURI === 'http://www.w3.org/1999/xhtml' &&
+    inlineTextTags.test(element.localName) &&
+    !element.childElementCount &&
+    !!element.textContent?.trim()
   const blockFlowParent =
     parent &&
     parent === element.parentElement &&
@@ -178,9 +188,13 @@ export function readFreeLayoutStyle(
         true,
       )),
     tableCell,
+    inlineText,
     values,
     canUseRelativePosition: () =>
-      element.isConnected && !!view && !hasExternalAbsolute(),
+      element.isConnected &&
+      !!view &&
+      (!inlineText || style.zIndex === 'auto') &&
+      !hasExternalAbsolute(),
     canOmitRelativeInsets,
     canOmitRelativePosition: () =>
       // relative 本身也可能提供层叠顺序或给后代建立定位基准。
@@ -192,6 +206,7 @@ export function readFreeLayoutStyle(
       [style.translate, style.rotate, style.scale].every(value => !value || value === 'none') &&
       !hasLayoutRule(element, /^(?:all|transform)$/),
     canUseTransform: () =>
+      !inlineText &&
       element.isConnected &&
       !!view &&
       !hasExternalAbsolute() &&
@@ -303,7 +318,7 @@ export function planFreeLayoutOffsets(
   }
 
   function adjustTranslate(dx: number, dy: number) {
-    if (preserveAnchor) return false
+    if (preserveAnchor || style?.inlineText) return false
     const translate = read('translate')
     if (typeof translate !== 'string' || translate === 'none') return false
     const parts = splitValues(translate)
@@ -335,7 +350,7 @@ export function planFreeLayoutOffsets(
   )
   const useRelativePosition =
     !preserveAnchor &&
-    (flexOrGrid || style?.blockInFlow || style?.tableCell) &&
+    (flexOrGrid || style?.blockInFlow || style?.tableCell || style?.inlineText) &&
     position === 'static' &&
     !hasLogicalInsets &&
     (!inline.has('position') || inline.get('position') === 'static') &&
